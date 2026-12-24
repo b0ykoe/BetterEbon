@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to BetterEbon. The newest version comes first; the section of a version is also
+the text of its GitHub release.
+
+## 1.7.0 - 2026-12-24
+
+First public release.
+
+### Added
+- Notice about new versions: BetterEbon compares its version with guild and group members who use it
+  and tells you once when a newer one is out. `/be update` shows the download link. Can be turned off
+  under Options.
+
+## 1.6.0 - 2026-12-24
+
+### Added
+- Hero Board: open world contracts can be limited to those within 200 to 1500 yards of you, the
+  nearest first. More are accepted as you move through the zone.
+- Quest Summary: "Show mats" and "Show finished items".
+- Quest Summary: amounts up to the daily limit, e.g. 2x 10 for a contract you can turn in twice.
+- Quest Summary: remembers the lowest buyout of every item you search at the auction house, shows it
+  with its age, adds up what is missing and tells whether crafting or buying is cheaper.
+
+### Changed
+- Open world contracts are accepted within 400 yards by default. Set "Which ones" to "the whole zone"
+  for the old behavior.
+
+## 1.5.0 - 2026-12-24
+
+### Added
+- Quest Summary: every material your quests need, with what you already have in bags and bank. A click
+  on an item searches the auction house for it.
+- The same list beside the auction house.
+
+## 1.4.0 - 2026-12-24
+
+### Added
+- Mass Abandon in the quest log and in the Hero's Call Board, with one shared selection.
+- The confirmation lists the quests by name.
+
+### Fixed
+- Pages opened in the Hero's Call Board could be empty and covered its buttons.
+
+## 1.3.0 - 2026-12-24
+
+### Added
+- `/be` opens a large window with every page; the small menu stays at the minimap button.
+- The version is shown in every window.
+- Custom List: search for daily, weekly or once.
+
+## 1.2.0 - 2026-12-24
+
+### Added
+- Skill tree: filter by currency.
+- Custom List: search and filter by reward.
+
+### Changed
+- Skill tree: stronger highlight for hits.
+
+### Fixed
+- Skill tree: results show the currency a node really costs.
+
+## 1.1.0 - 2026-12-24
+
+### Added
+- Settings and Custom List inside the Hero's Call Board, with checkboxes on every contract and area.
+- Mass Abandon: one checkbox for a whole area.
+- Small menu at the minimap button.
+
+### Fixed
+- The skill tree was empty when it was opened for the first time.
+
+## 1.0.0 - 2026-12-24
+
+### Added
+- AutoHeroBoard: accepts and turns in contracts for the current instance, the current area or a list
+  of your own.
+- Mass Abandon: check quests and abandon them together.
+- Skill tree search that also reads the descriptions.

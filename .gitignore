@@ -1,0 +1,8 @@
+# other people's addons, kept only to read
+ReferenceAddons/
+
+# built zips, published as GitHub releases
+release/
+
+# local tool settings
+.claude/

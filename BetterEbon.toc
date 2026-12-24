@@ -2,7 +2,7 @@
 ## Title: Better|cffb048f8Ebon|r
 ## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests and a skill tree search that also reads the descriptions. Event driven, no background polling.
 ## Author: BetterEbon
-## Version: 1.8.0
+## Version: 1.9.0
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariables: BetterEbonDB
 

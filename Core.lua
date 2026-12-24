@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.8.0"
+BE.version = "1.9.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -47,7 +47,8 @@ local DEFAULTS = {
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
   },
-  update = { enabled = true, version = "", at = 0 },   -- newest version heard of, and when
+  update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
+                                                                  -- and the last one the window came up for
   prices = {},               -- [realm][lower case item name] = { copper each, time seen, all seen }
 }
 

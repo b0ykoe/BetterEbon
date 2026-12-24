@@ -3,6 +3,17 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.9.0 - 2026-12-24
+
+### Added
+- The notice about new versions comes with a window and a button that opens the download page in your
+  browser. It comes up once for each new version. `/be update` and a click on the version in the lower
+  left corner of any window open it too.
+
+### Changed
+- New versions are found through a hidden chat channel of all BetterEbon users, not only through guild
+  and group. Only the version number is sent. Turning the notice off under Options leaves the channel.
+
 ## 1.8.0 - 2026-12-24
 
 ### Added

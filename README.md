@@ -50,8 +50,10 @@ Toolbelt's Call Board.
 
 ### Update notice
 
-Tells you when a guild or group member uses a newer version. Only the version number is sent. You can turn
-it off under Options.
+Tells you when a newer version is out, with a button that opens the download page in your browser. An addon
+cannot look on the internet, so BetterEbon compares its version with other players who use it: through a hidden
+chat channel, your guild and your group. Only the version number is sent. The channel uses one of your ten
+chat channels; turning the notice off under Options leaves it.
 
 ## Installation
 
@@ -87,7 +89,7 @@ Left click the minimap button for the menu, right click it to turn AutoHeroBoard
 | `/be board` | the Hero's Call Board |
 | `/be tree` | the skill tree |
 | `/be toggle` | turns AutoHeroBoard on or off |
-| `/be update` | the download link |
+| `/be update` | the download page |
 
 ## Problems and ideas
 

@@ -275,15 +275,24 @@ local versions = {}
 function UI.PaintVersions()
   local newer = BE.Update.Newer()
   for i = 1, #versions do
-    versions[i]:SetText("BetterEbon v" .. BE.version .. (newer and "  |cffffd100(v" .. newer .. " is out)|r" or ""))
+    local button = versions[i]
+    button.text:SetText("BetterEbon v" .. BE.version .. (newer and "  |cffffd100(get v" .. newer .. ")|r" or ""))
+    button:SetWidth(button.text:GetStringWidth())
   end
 end
 
--- The running version, in the lower left corner of every window of ours.
+-- The running version, in the lower left corner of every window of ours. A click leads to the download.
 function UI.Version(parent)
-  local text = UI.Text(parent, "GameFontDisableSmall")
-  text:SetPoint("BOTTOMLEFT", 12, 8)
-  versions[#versions + 1] = text
+  local button = CreateFrame("Button", nil, parent)
+  button:SetPoint("BOTTOMLEFT", 12, 6)
+  button:SetHeight(14)
+  button.text = UI.Text(button, "GameFontDisableSmall")
+  button.text:SetPoint("LEFT")
+  UI.Tip(button, "BetterEbon v" .. BE.version, "Click: download page")
+  button:SetScript("OnEnter", showTip)
+  button:SetScript("OnLeave", hideTip)
+  button:SetScript("OnClick", function() BE.Update.ShowLink() end)
+  versions[#versions + 1] = button
   UI.PaintVersions()
 end
 

@@ -39,8 +39,8 @@ local function buildOptionsPage()
   page:Heading("Updates", -212)
   page:Add(UI.Check(page, "Tell me about new versions",
     function() return BE.db.update.enabled end,
-    function(value) BE.db.update.enabled = value; UI.PaintVersions() end,
-    "Compares versions with guild and group members who use BetterEbon. Only the version number is sent. /be update shows the download link."), 0, -234)
+    function(value) BE.Update.SetEnabled(value) end,
+    "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Off: the channel is left. /be update opens the download."), 0, -234)
 
   local help = UI.Text(page, "GameFontHighlight")
   help:SetPoint("TOPLEFT", 4, -278)

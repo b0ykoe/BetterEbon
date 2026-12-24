@@ -6,6 +6,8 @@
 --   * a search starts when typing pauses and only touches nodes whose look changes
 --   * hits get a ring and a halo made once per node; one slow timer lets all of them pulse
 --   * the list only owns the rows that are visible
+-- Nodes that stay when you Prestige have a turquoise ring, as hits a turquoise glow and a star. The
+-- class constellations stay as a whole: they get no ring, but the star.
 -- The game also builds the tree itself only when it is opened for the first time, which shows an
 -- empty window for seconds. That build is started in the background after the login.
 
@@ -26,6 +28,9 @@ local LIST_WIDTH = 390
 local READABLE_ZOOM = 0.55
 local GLOW = "Interface\\AddOns\\BetterEbon\\Textures\\Glow"
 local RING = "Interface\\AddOns\\BetterEbon\\Textures\\Ring"
+local KEPT_RING = "Interface\\AddOns\\BetterEbon\\Textures\\Kept"
+local STAR = "Interface\\AddOns\\BetterEbon\\Textures\\Star"
+local STAR_TEXT = "|T" .. STAR .. ":13:13|t "
 
 -- What a node is paid with: name, colour, icon.
 local CURRENCIES = {
@@ -44,7 +49,9 @@ local results, current = {}, 0
 local terms, searched = {}, ""
 local look = {}                -- nodeId -> "dim" | "hit"; nil = untouched
 local glows = {}               -- nodeId -> { button, halo, ring, key }
-local learnedFilter, treeFilter = "all", "all"
+local learnedFilter, treeFilter, keptOnly = "all", "all", false
+local kept = {}                -- nodeId -> true: stays when you Prestige
+local keptRings, ringsShown = {}, false
 
 -- --------------------------------------------------------------- index --
 
@@ -69,6 +76,8 @@ local function buildEntries()
   local nodes = TalentDatabase and TalentDatabase[0] and TalentDatabase[0].nodes or {}
   for i = 1, #nodes do
     local node = nodes[i]
+    -- the two marks behind the tree's own line "Stays when you Prestige"
+    kept[node.id] = (node.permanent or node.infinite) and true or nil
     index[i] = { id = node.id, spells = node.spells or {}, classId = node.classId, node = node,
       currency = CURRENCIES[node.currency] and node.currency or "ash", names = "", desc = "" }
   end
@@ -139,17 +148,22 @@ end
 local glowZoom, glowLimit, glowKey = 1, 10, ""
 local veil, pulsing
 
-local function makeGlow(button)
+local function makeGlow(button, stays)
   local glow = { button = button }
   glow.halo = button:CreateTexture(nil, "BACKGROUND")
   glow.halo:SetTexture(GLOW)
-  glow.halo:SetVertexColor(1, 0.7, 0.05)
+  if stays then glow.halo:SetVertexColor(0.1, 0.65, 1) else glow.halo:SetVertexColor(1, 0.7, 0.05) end
   glow.halo:SetPoint("CENTER", button, "CENTER", 0, 0)
   glow.ring = button:CreateTexture(nil, "OVERLAY")
   glow.ring:SetTexture(RING)
   glow.ring:SetBlendMode("ADD")
-  glow.ring:SetVertexColor(1, 0.9, 0.3)
+  if stays then glow.ring:SetVertexColor(0.35, 0.9, 1) else glow.ring:SetVertexColor(1, 0.9, 0.3) end
   glow.ring:SetPoint("CENTER", button, "CENTER", 0, 0)
+  if stays then
+    glow.star = button:CreateTexture(nil, "OVERLAY")
+    glow.star:SetTexture(STAR)
+    glow.star:SetPoint("CENTER", button, "TOPRIGHT", 1, 1)
+  end
   return glow
 end
 
@@ -165,7 +179,7 @@ local function paint(nodeId, want)
   local glow = glows[nodeId]
   if want == "hit" then
     if not glow then
-      glow = makeGlow(button)
+      glow = makeGlow(button, kept[nodeId])
       glows[nodeId] = glow
     end
     if glow.key ~= glowKey then
@@ -175,15 +189,49 @@ local function paint(nodeId, want)
       local halo, ring = glowSize(base, 3.4, 60), glowSize(base, 1.7, 30)
       glow.halo:SetSize(halo, halo)
       glow.ring:SetSize(ring, ring)
+      if glow.star then
+        local star = glowSize(base, 0.6, 14)
+        glow.star:SetSize(star, star)
+      end
     end
     glow.halo:SetAlpha(1)
     glow.halo:Show()
     glow.ring:Show()
+    if glow.star then glow.star:Show() end
   elseif glow then
     glow.halo:Hide()
     glow.ring:Hide()
+    if glow.star then glow.star:Hide() end
   end
   look[nodeId] = want
+end
+
+-- The ring around every node that stays. Made once, a few per frame; from then on it is a part of
+-- the node, which hides, moves and dims it along.
+local function updateKeptRings()
+  if ringsShown == cfg.kept then return end
+  ringsShown = cfg.kept          -- now, not at the end: a change meanwhile starts over
+  local at = 0
+  BE.Work("tree.kept", function()
+    for _ = 1, 10 do
+      at = at + 1
+      local entry = index[at]
+      if not entry then return true end
+      if kept[entry.id] and not entry.classId then
+        local ring, button = keptRings[entry.id], _G["skillTreeNode" .. entry.id]
+        if not ring and button and cfg.kept then
+          ring = button:CreateTexture(nil, "BORDER")
+          ring:SetTexture(KEPT_RING)
+          ring:SetVertexColor(0.25, 0.85, 1)
+          ring:SetPoint("CENTER", button, "CENTER", 0, 0)
+          local size = (button._size or 30) * 1.6      -- just outside of the tree's own frame
+          ring:SetSize(size, size)
+          keptRings[entry.id] = ring
+        end
+        if ring then BE.UI.Show(ring, cfg.kept) end
+      end
+    end
+  end)
 end
 
 local function pulseStep(self, elapsed)
@@ -262,6 +310,7 @@ local function rankOf(entry)
 end
 
 local function passes(entry)
+  if keptOnly and not kept[entry.id] then return false end
   if treeFilter == "class" then
     if not entry.classId then return false end
   elseif treeFilter ~= "all" and (entry.classId or entry.currency ~= treeFilter) then
@@ -455,6 +504,7 @@ local function createRow(row)
     if not spellId then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetHyperlink("spell:" .. spellId)
+    if kept[self.item.id] then GameTooltip:AddLine(STAR_TEXT .. "Stays when you Prestige", 0.35, 0.9, 1) end
     GameTooltip:AddLine("Click to show it in the tree", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
@@ -464,7 +514,7 @@ end
 local function updateRow(row, entry)
   local _, _, icon = GetSpellInfo(entry.spells[1] or 0)
   row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-  row.name:SetText(entry.name)
+  row.name:SetText((kept[entry.id] and STAR_TEXT or "") .. (entry.name or "?"))
   row.info:SetText(infoText(entry))
   row.desc:SetText(snippet(entry))
   BE.UI.Show(row.mark, results[current] == entry)
@@ -503,6 +553,11 @@ local function buildPanel()
     function(value) cfg.descriptions = value; search() end,
     "Off: only the names are searched.")
   panel.descriptions:SetPoint("TOPLEFT", 6, -54)
+  panel.kept = UI.Check(panel, STAR_TEXT .. "Only what stays",
+    function() return keptOnly end,
+    function(value) keptOnly = value; search() end,
+    "Only nodes that stay when you Prestige. They have a star here and a turquoise ring in the tree.")
+  panel.kept:SetPoint("TOPLEFT", 200, -54)
 
   panel.list = UI.List(panel, 46, createRow, updateRow)
   panel.list:SetPoint("TOPLEFT", 8, -80)
@@ -518,9 +573,16 @@ refreshPanel = function(keep)
   panel.learned:Sync()
   panel.tree:Sync()
   panel.descriptions:Sync()
+  panel.kept:Sync()
   local text = format("%d result%s", #results, #results == 1 and "" or "s")
   if cfg.descriptions and not textsDone then
     text = text .. format("  |cff909090(reading descriptions: %d%%)|r", (nodeAt - 1) * 100 / max(1, #index))
+  elseif not keptOnly then
+    local stay = 0
+    for i = 1, #results do
+      if kept[results[i].id] then stay = stay + 1 end
+    end
+    if stay > 0 then text = format("%s, %s%d of them stay%s", text, STAR_TEXT, stay, stay == 1 and "s" or "") end
   end
   panel.count:SetText(text)
   panel:Show()
@@ -592,6 +654,8 @@ local function attach()
   nativeBox = _G.skillTreeSearchBox
   showNotice(not nativeBox)
   if not nativeBox then return BE.After("tree.attach", 0.2, attach) end
+  if not index then buildEntries() end
+  updateKeptRings()
   if not cfg.enabled then
     if box then box:Hide() end
     nativeBox:Show()
@@ -601,7 +665,6 @@ local function attach()
   nativeBox:SetText("")
   nativeBox:Hide()
   box:Show()
-  if not index then buildEntries() end
   runIndex()
 end
 

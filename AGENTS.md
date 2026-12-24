@@ -38,6 +38,12 @@ A new Lua file has to be added to `BetterEbon.toc` as well.
 `CHANGELOG.md`, in English, newest version first. Every change a player notices gets a line under
 `Added`, `Changed` or `Fixed`, written for players and not for developers.
 
+## Readme
+
+`README.md`, in English, tells players what the addon can do. Keep it up to date: a new, changed or removed
+feature, setting or slash command changes the readme in the same commit. It describes the current state;
+what is new in a version belongs in the changelog.
+
 ## Versions
 
 The version is in two places that must match: `BE.version` in `Core.lua` and `## Version` in
@@ -45,12 +51,19 @@ The version is in two places that must match: `BE.version` in `Core.lua` and `##
 released yet carries a suffix, e.g. `1.8.0-dev`; such a build stays silent. The suffix goes away in the
 release commit.
 
+## After a change
+
+Finish every change by asking the maintainer whether to push it and build a release. Ask once, at the
+end of the answer, and name the version it would become. Until the answer is yes, nothing is
+committed, pushed or published. A yes to "push and build" covers all steps below.
+
 ## Release
 
-Publish only when the maintainer asks for it. The zip is built from the committed files and contains
+Publish only after that yes. The zip is built from the committed files and contains
 one folder, `BetterEbon`. In Git Bash, from the repository root:
 
-1. Set the version in both places, date its section in `CHANGELOG.md`, commit and push.
+1. Set the version in both places, date its section in `CHANGELOG.md`, check `README.md` against the
+   changes, commit and push.
 2. Build the zip and the notes:
 
    ```bash

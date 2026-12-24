@@ -3,6 +3,13 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.8.0 - 2026-12-24
+
+### Added
+- Skill tree: nodes that stay when you Prestige have a turquoise ring. Can be turned off under Options.
+- Skill tree search: hits that stay have a star and glow turquoise instead of gold, and "Only what
+  stays" hides all others.
+
 ## 1.7.0 - 2026-12-24
 
 First public release.

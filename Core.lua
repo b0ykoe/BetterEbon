@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.7.0"
+BE.version = "1.8.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -39,7 +39,7 @@ local DEFAULTS = {
     chat = true,
     custom = {},             -- [questId] = title
   },
-  tree = { enabled = true, descriptions = true, list = true, prebuild = true },
+  tree = { enabled = true, descriptions = true, list = true, prebuild = true, kept = true },
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
     auction = true,          -- list beside the auction house

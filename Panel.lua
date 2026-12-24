@@ -27,22 +27,24 @@ local function buildOptionsPage()
   treeCheck("list", "Show the result list", -70, "Off: hits are only marked in the tree.")
   treeCheck("prebuild", "Prepare the tree after the login", -94,
     "Builds the tree in the background, so it is not empty when you open it for the first time. Used at the next login.")
+  treeCheck("kept", "Mark what stays when you Prestige", -118,
+    "A turquoise ring around every node that stays. The class constellations always stay and get no ring.")
 
-  page:Heading("Minimap", -130)
+  page:Heading("Minimap", -154)
   page:Add(UI.Check(page, "Show the minimap button",
     function() return not BE.db.minimap.hide end,
     function(value) BE.db.minimap.hide = not value; UI.Show(minimapButton, value) end,
-    "Its left click opens the small menu. /be works without the button."), 0, -152)
+    "Its left click opens the small menu. /be works without the button."), 0, -176)
 
-  page:Heading("Updates", -188)
+  page:Heading("Updates", -212)
   page:Add(UI.Check(page, "Tell me about new versions",
     function() return BE.db.update.enabled end,
     function(value) BE.db.update.enabled = value; UI.PaintVersions() end,
-    "Compares versions with guild and group members who use BetterEbon. Only the version number is sent. /be update shows the download link."), 0, -210)
+    "Compares versions with guild and group members who use BetterEbon. Only the version number is sent. /be update shows the download link."), 0, -234)
 
   local help = UI.Text(page, "GameFontHighlight")
-  help:SetPoint("TOPLEFT", 4, -254)
-  help:SetPoint("TOPRIGHT", -4, -254)
+  help:SetPoint("TOPLEFT", 4, -278)
+  help:SetPoint("TOPRIGHT", -4, -278)
   help:SetText("Searching the skill tree:\n\n"
     .. "|cffffd100fire damage|r  finds nodes with both words in name or description\n"
     .. "|cffffd100\"critical strike\"|r  finds exactly this phrase\n\n"

@@ -268,6 +268,38 @@ function UI.List(parent, rowHeight, create, update)
   return list
 end
 
+-- The regions of a row for something to buy: icon, name and a line below it, two values on the right.
+function UI.ItemRow(row)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(28, 28)
+  row.icon:SetPoint("LEFT", 4, 0)
+  row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  row.count = UI.Text(row, "GameFontHighlight", "RIGHT")
+  row.count:SetPoint("TOPRIGHT", -4, -3)
+  row.name = UI.Text(row, "GameFontHighlight")
+  row.name:SetPoint("TOPRIGHT", row.count, "TOPLEFT", -6, 0)
+  row.name:SetHeight(14)
+  row.note = UI.Text(row, "GameFontDisableSmall")
+  row.price = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
+  row.price:SetPoint("TOPRIGHT", -4, -19)
+  row.note:SetPoint("TOPRIGHT", row.price, "TOPLEFT", -6, 0)
+  row.note:SetHeight(12)
+end
+
+-- Fills what every such row has in common. Returns true for a header, which has nothing else.
+function UI.FillItemRow(row, item)
+  local x = item.header and 6 or 38
+  row.name:SetPoint("TOPLEFT", x, -3)
+  row.note:SetPoint("TOPLEFT", x, -19)
+  row.note:SetText(item.note)
+  UI.Show(row.icon, not item.header)
+  if not item.header then return false end
+  row.count:SetText("")
+  row.price:SetText("")
+  row.name:SetText("|cffffd100" .. item.header .. "|r")
+  return true
+end
+
 -- ----------------------------------------------------------------- pages --
 
 local versions = {}

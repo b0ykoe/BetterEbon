@@ -3,6 +3,25 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.10.0 - 2026-12-25
+
+### Added
+- Affixes: a list of every affix you have not learned yet, by kind, with search and a filter for your
+  class. Choose the rank you want: an affix stays on the list until you know that rank or a higher one.
+- Affixes: a click searches the auction house for the affix, a right click for all of its ranks. The
+  lowest buyout is remembered, and the list adds up what buying and extracting would cost.
+- Affixes: items in your bags that teach you a missing affix are listed first, so you do not buy it twice.
+- Affix Plan: the affix on every piece you wear, and which piece should carry which of your affixes so
+  that as many as possible fit. It knows which kinds each slot takes, keeps what can stay where it is and
+  shows what to engrave and what that costs.
+- Affix Plan: a star gives an affix its place first, a right click leaves it out. Kept per character.
+- `/be affixes`, `/be plan` and two new entries in the minimap menu.
+
+### Changed
+- The BetterEbon window is a little wider.
+- The list beside the auction house has two pages, Quest Summary and Affixes. Its button is now called
+  BetterEbon.
+
 ## 1.9.0 - 2026-12-24
 
 ### Added

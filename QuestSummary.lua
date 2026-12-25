@@ -7,7 +7,8 @@
 -- when it opens and when one of them changes; nothing runs while it is closed.
 --
 -- Prices are taken from the auction list on screen, whoever searched for it: the lowest buyout for
--- one piece. Nothing is searched for the sake of a price.
+-- one piece. Nothing is searched for the sake of a price. Affixes.lua shares the prices, the search and
+-- the place beside the auction house.
 
 local _, BE = ...
 local UI, Q = BE.UI, BE.Quests
@@ -66,14 +67,32 @@ end
 
 local function priceOf(name) return name and prices and prices[lower(name)] or nil end
 
+-- "12s 50c  2h"; ~ while not every auction of it was seen.
+local function priceText(price)
+  if not price then return "" end
+  if price[1] == 0 then return "|cff909090none  " .. age(price[2]) .. "|r" end
+  return format("%s%s  |cff909090%s|r", price[3] and "" or "~", coins(price[1]), age(price[2]))
+end
+
+S.Coins, S.PriceOf, S.PriceText = coins, priceOf, priceText
+
 -- Copper for one piece, nil while unknown or when nobody sells it.
 local function unitPrice(name)
   local price = priceOf(name)
   return price and price[1] > 0 and price[1] or nil
 end
 
--- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, and
--- of the item that was searched by its full name.
+local function keepLowest(lowest, key, each)
+  if not lowest[key] or each < lowest[key] then lowest[key] = each end
+end
+
+local function showPrices()
+  S.Refresh()
+  BE.Affixes.Refresh()
+end
+
+-- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, of
+-- the item that was searched by its full name, and of every affix.
 local function readAuctions()
   if not prices or not query then return end
   local count, total = GetNumAuctionItems("list")
@@ -87,8 +106,9 @@ local function readAuctions()
     if not name or name == "" then
       loaded = false
     elseif (buyout or 0) > 0 and (amount or 0) > 0 then
-      local key, each = lower(name), buyout / amount
-      if not page.lowest[key] or each < page.lowest[key] then page.lowest[key] = each end
+      local affix = BE.Affixes.Key(GetAuctionItemLink("list", i))
+      keepLowest(page.lowest, lower(name), buyout / amount)
+      if affix then keepLowest(page.lowest, affix, buyout / amount) end
     end
   end
   scan.pages[query.page] = page
@@ -96,9 +116,7 @@ local function readAuctions()
   local seen, lowest = 0, {}
   for _, part in pairs(scan.pages) do
     seen = seen + part.count
-    for key, each in pairs(part.lowest) do
-      if not lowest[key] or each < lowest[key] then lowest[key] = each end
-    end
+    for key, each in pairs(part.lowest) do keepLowest(lowest, key, each) end
   end
   local all, now = seen >= total, time()
   for key, each in pairs(lowest) do
@@ -107,7 +125,8 @@ local function readAuctions()
   if all and loaded and not query.filtered and wanted[scan.text] and not lowest[scan.text] then
     prices[scan.text] = { 0, now, true }
   end
-  BE.Once("summary.prices", 0.1, S.Refresh)
+  BE.Affixes.StorePrices(prices, lowest, scan.text, all and loaded and not query.filtered)
+  BE.Once("summary.prices", 0.1, showPrices)
 end
 
 local function above(value, limit) return (tonumber(value) or limit) > limit end
@@ -330,10 +349,15 @@ local function send(name)
   end
 end
 
-local function search(name)
+-- tab: the page of our list beside the auction house that belongs to the search.
+local function search(name, tab)
+  cfg.tab = tab
   if AuctionFrame and AuctionFrame:IsVisible() then
     -- the same list is beside the auction house: do not cover the results with the big window
-    if pane and pane:IsVisible() and BetterEbonWindow then BetterEbonWindow:Hide() end
+    if pane then
+      pane:Select(tab)
+      if pane:IsVisible() and BetterEbonWindow then BetterEbonWindow:Hide() end
+    end
     if not AuctionFrameBrowse:IsVisible() then AuctionFrameTab_OnClick(AuctionFrameTab1) end
     AuctionFrameBrowse_Reset(BrowseResetButton)
     BrowseName:SetText(name)
@@ -347,9 +371,10 @@ local function search(name)
   if state and state.owned and state.owned.auction then
     toolbelt.OpenAuctionHouse()
   else
-    BE.Print(format("%s is searched as soon as you open the auction house.", name))
+    BE.Print(format("\"%s\" is searched as soon as you open the auction house.", name))
   end
 end
+S.Search = search
 
 -- ---------------------------------------------------------------- page --
 
@@ -376,30 +401,8 @@ local function addPriceLines(item)
   end
 end
 
--- "12s 50c  2h"; ~ while not every auction of it was seen.
-local function priceText(item)
-  local price = priceOf(item.name)
-  if not price then return "" end
-  if price[1] == 0 then return "|cff909090none  " .. age(price[2]) .. "|r" end
-  return format("%s%s  |cff909090%s|r", price[3] and "" or "~", coins(price[1]), age(price[2]))
-end
-
 local function createRow(row)
-  row.icon = row:CreateTexture(nil, "ARTWORK")
-  row.icon:SetSize(28, 28)
-  row.icon:SetPoint("LEFT", 4, 0)
-  row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  row.count = UI.Text(row, "GameFontHighlight", "RIGHT")
-  row.count:SetPoint("TOPRIGHT", -4, -3)
-  row.name = UI.Text(row, "GameFontHighlight")
-  row.name:SetPoint("TOPRIGHT", row.count, "TOPLEFT", -6, 0)
-  row.name:SetHeight(14)
-  row.note = UI.Text(row, "GameFontDisableSmall")
-  row.price = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
-  row.price:SetPoint("TOPRIGHT", -4, -19)
-  row.note:SetPoint("TOPRIGHT", row.price, "TOPLEFT", -6, 0)
-  row.note:SetHeight(12)
-
+  UI.ItemRow(row)
   row:SetScript("OnClick", function(self)
     local item = self.item
     if not item or item.header or not item.name then return end
@@ -408,7 +411,7 @@ local function createRow(row)
       if link and ChatEdit_InsertLink(link) then return end
     end
     PlaySound("igMainMenuOptionCheckBoxOn")
-    search(item.name)
+    search(item.name, "quests")
   end)
   row:SetScript("OnEnter", function(self)
     local item = self.item
@@ -441,17 +444,8 @@ local function createRow(row)
 end
 
 local function updateRow(row, item)
-  local x = item.header and 6 or 38
-  row.name:SetPoint("TOPLEFT", x, -3)
-  row.note:SetPoint("TOPLEFT", x, -19)
-  row.note:SetText(item.note)
-  UI.Show(row.icon, not item.header)
-  row.price:SetText(item.header and "" or priceText(item))
-  if item.header then
-    row.count:SetText("")
-    row.name:SetText("|cffffd100" .. item.header .. "|r")
-    return
-  end
+  if UI.FillItemRow(row, item) then return end
+  row.price:SetText(priceText(priceOf(item.name)))
   row.icon:SetTexture(item.id and GetItemIcon(item.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
   row.count:SetText(format("|cff%s%d|r / %d", lacks(item) and "ff6060" or "40ff40", item.have, item.need))
   row.name:SetText(item.name or "|cff909090loading ...|r")
@@ -545,6 +539,11 @@ end
 
 -- -------------------------------------------- beside the auction house --
 
+local TABS = {
+  { "quests", "Quest Summary", function() return S.BuildPage(pane, 36) end },
+  { "affixes", "Affixes", function() return BE.Affixes.BuildPage(pane, 36) end },
+}
+
 local function buildPane()
   pane = CreateFrame("Frame", "BetterEbonAuctionPane", AuctionFrame)
   pane:Hide()
@@ -553,25 +552,36 @@ local function buildPane()
   pane:SetClampedToScreen(true)
   pane:EnableMouse(true)
   UI.Skin(pane)
-  local title = UI.Text(pane, "GameFontNormal")
-  title:SetPoint("TOPLEFT", 14, -12)
-  title:SetText("Quest Summary")
   UI.Version(pane)
 
+  local pages, tabs = {}, {}
+  for i, info in ipairs(TABS) do
+    tabs[i] = UI.Button(pane, info[2], 110, function() pane:Select(info[1]) end)
+    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 114, -9)
+  end
+  function pane:Select(tab)
+    cfg.tab = tab
+    for i, info in ipairs(TABS) do
+      local open = info[1] == tab
+      tabs[i]:SetSelected(open)
+      if open and not pages[i] then pages[i] = info[3]() end
+      if pages[i] then UI.Show(pages[i], open) end
+    end
+  end
+
   local function setShown(shown)
-    BE.db.summary.auction = shown
+    cfg.auction = shown
     UI.Show(pane, shown)
   end
   local close = CreateFrame("Button", nil, pane, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 2, 2)
   close:SetScript("OnClick", function() setShown(false) end)
-  S.BuildPage(pane, 36):Show()
 
   local button = CreateFrame("Button", nil, AuctionFrame, "UIPanelButtonTemplate")
   button:SetSize(116, 20)
   button:SetPoint("RIGHT", AuctionFrameCloseButton, "LEFT", 2, 0)
   button:SetFrameLevel(AuctionFrame:GetFrameLevel() + 3)
-  button:SetText("Quest Summary")
+  button:SetText("BetterEbon")
   button:SetScript("OnClick", function()
     PlaySound("igMainMenuOptionCheckBoxOn")
     setShown(not pane:IsShown())
@@ -583,9 +593,10 @@ BE.On("AUCTION_HOUSE_SHOW", function()
   BE.After("summary.auction", 0.1, function()
     if not (AuctionFrame and AuctionFrame:IsVisible()) then return end
     if not pane then buildPane() end
-    UI.Show(pane, BE.db.summary.auction)
+    pane:Select(cfg.tab)
+    UI.Show(pane, cfg.auction)
     local name = waiting
     waiting = nil
-    if name and GetTime() - waitingSince < SEARCH_KEPT then search(name) end
+    if name and GetTime() - waitingSince < SEARCH_KEPT then search(name, cfg.tab) end
   end)
 end)

@@ -1,7 +1,7 @@
 # BetterEbon
 
 An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts,
-mass quest abandon, a shopping list for your quests and a better skill tree search.
+mass quest abandon, shopping lists for your quests and missing affixes, and a better skill tree search.
 
 It is event driven and does its longer work in small steps, so it does not cost you frames.
 
@@ -40,6 +40,25 @@ Toolbelt's Call Board.
 - Can include contracts you have not accepted yet, to shop ahead.
 - One click on an item searches the auction house. The list also sits beside the auction house window.
 - Remembers the lowest buyout of every item you searched, and tells whether crafting or buying is cheaper.
+
+### Affixes
+
+- Lists every affix you have not learned yet, by kind. Search it by name or effect, and leave out what
+  only other classes can use.
+- Choose the rank you want, for example only V, or III or better.
+- One click searches the auction house for items with the affix, a right click for all of its ranks. The
+  list also sits beside the auction house window.
+- Remembers the lowest buyout and adds the cost of extracting the affix.
+- Shows which missing affixes are already in your bags. The bank and the mailbox are not looked at.
+
+### Affix Plan
+
+- Shows the affix on every piece you wear, and all affixes you have learned.
+- Not every slot takes every affix: the plan spreads yours so that as many as possible fit, and names the
+  pieces that stay free and the affixes that find no place.
+- What can stay where it is stays. The rest is listed with the cost of engraving it at the Enchanted Anvil.
+- Left click gives an affix a star, it then gets its place first. Right click leaves it out. Both are kept
+  for each character.
 
 ### Skill tree
 
@@ -85,6 +104,8 @@ Left click the minimap button for the menu, right click it to turn AutoHeroBoard
 | `/be list` | Custom List |
 | `/be abandon` | Mass Abandon |
 | `/be mats` | Quest Summary |
+| `/be affixes` | Affixes |
+| `/be plan` | Affix Plan |
 | `/be options` | skill tree and other options |
 | `/be board` | the Hero's Call Board |
 | `/be tree` | the skill tree |

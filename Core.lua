@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.9.0"
+BE.version = "1.10.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -43,13 +43,21 @@ local DEFAULTS = {
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
     auction = true,          -- list beside the auction house
+    tab = "quests",          -- the page of it: "quests" | "affixes"
     mats = true,             -- list the materials
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
   },
+  affixes = {
+    rank = 5,                -- an affix is done once this rank or a higher one is learned
+    category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book
+    class = true,            -- leave out what only other classes can use
+  },
+  plan = {},                 -- [character - realm][affix family] = 1 placed first, -1 left out
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for
-  prices = {},               -- [realm][lower case item name] = { copper each, time seen, all seen }
+  prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
+                             --   = { copper each, time seen, all seen }
 }
 
 local function fill(target, defaults)

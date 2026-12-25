@@ -1,6 +1,6 @@
 -- BetterEbon - the window with every page (/be), the small menu at the minimap button and the
 -- slash commands. The Hero Board pages come from BoardDock.lua, Mass Abandon from MassAbandon.lua,
--- Quest Summary from QuestSummary.lua.
+-- Quest Summary from QuestSummary.lua, Affixes from Affixes.lua, Affix Plan from AffixPlan.lua.
 
 local _, BE = ...
 local UI = BE.UI
@@ -8,7 +8,7 @@ local UI = BE.UI
 local ipairs = ipairs
 local lower = string.lower
 
-local WIDTH, HEIGHT = 570, 520
+local WIDTH, HEIGHT = 662, 520
 local window, pages, tabs, currentPage
 local minimapButton, menu
 
@@ -55,12 +55,14 @@ end
 
 -- -------------------------------------------------------------- window --
 
-local SETTINGS, CUSTOM, ABANDON, SUMMARY, OPTIONS = 1, 2, 3, 4, 5
+local SETTINGS, CUSTOM, ABANDON, SUMMARY, AFFIXES, PLAN, OPTIONS = 1, 2, 3, 4, 5, 6, 7
 local PAGES = {
   { "Hero Board", function() return BE.Dock.BuildSettings(window, 64) end },
   { "Custom List", function() return BE.Dock.BuildCustom(window, 64) end },
   { "Mass Abandon", function() return BE.Abandon.BuildPage(window, 64) end },
   { "Quest Summary", function() return BE.Summary.BuildPage(window, 64) end },
+  { "Affixes", function() return BE.Affixes.BuildPage(window, 64) end },
+  { "Affix Plan", function() return BE.Plan.BuildPage(window, 64) end },
   { "Options", buildOptionsPage },
 }
 
@@ -91,8 +93,8 @@ local function buildWindow()
   UI.Version(window)
   pages, tabs = {}, {}
   for i, info in ipairs(PAGES) do
-    tabs[i] = UI.Button(window, info[1], 106, function() openPage(i) end)
-    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 110, -34)
+    tabs[i] = UI.Button(window, info[1], 86, function() openPage(i) end)
+    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 92, -34)
   end
   window:SetScript("OnShow", function(self) openPage(self.last or SETTINGS) end)
   window:SetScript("OnHide", closePage)
@@ -155,6 +157,10 @@ local function buildMenu()
     function() toggleWindow(ABANDON) end)
   entry("Quest Summary", "Every material your quests need, with a click to search the auction house.",
     function() toggleWindow(SUMMARY) end)
+  entry("Affixes", "The affixes you have not learned yet, with a click to search the auction house.",
+    function() toggleWindow(AFFIXES) end)
+  entry("Affix Plan", "The affixes on your gear, and which piece should carry which so that as many as possible fit.",
+    function() toggleWindow(PLAN) end)
   entry("Skill Tree", "Opens the Soul Ash skill tree. Its search box also finds descriptions.", openTree)
   y = y - 6
   entry("All Settings", "Opens the big window with every page, like /be.",
@@ -272,6 +278,8 @@ local COMMANDS = {
   abandon = function() toggleWindow(ABANDON) end,
   summary = function() toggleWindow(SUMMARY) end,
   mats = function() toggleWindow(SUMMARY) end,
+  affixes = function() toggleWindow(AFFIXES) end,
+  plan = function() toggleWindow(PLAN) end,
   tree = openTree,
   options = function() toggleWindow(OPTIONS) end,
   update = function() BE.Update.ShowLink() end,

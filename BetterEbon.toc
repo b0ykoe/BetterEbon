@@ -1,8 +1,8 @@
 ## Interface: 30300
 ## Title: Better|cffb048f8Ebon|r
-## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests and a skill tree search that also reads the descriptions. Event driven, no background polling.
+## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests, a list of the affixes you still need, a plan which piece of gear carries which affix and a skill tree search that also reads the descriptions. Event driven, no background polling.
 ## Author: BetterEbon
-## Version: 1.9.0
+## Version: 1.10.0
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariables: BetterEbonDB
 
@@ -14,6 +14,8 @@ HeroBoard.lua
 MassAbandon.lua
 Recipes.lua
 QuestSummary.lua
+Affixes.lua
+AffixPlan.lua
 SkillTree.lua
 BoardDock.lua
 Panel.lua

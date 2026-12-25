@@ -8,6 +8,7 @@
 --   * the list only owns the rows that are visible
 -- Nodes that stay when you Prestige have a turquoise ring, as hits a turquoise glow and a star. The
 -- class constellations stay as a whole: they get no ring, but the star.
+-- The tooltip of a node with several ranks also says what all the missing ones cost together.
 -- The game also builds the tree itself only when it is opened for the first time, which shows an
 -- empty window for seconds. That build is started in the background after the login.
 
@@ -25,6 +26,7 @@ local VEIL = 0.65              -- darkness over the links and the background dur
 local PULSE_LIMIT = 600        -- more hits than this glow without pulsing
 local BUILD_DELAY = 6          -- seconds after the login
 local LIST_WIDTH = 390
+local ENDLESS = 1000           -- a node with more ranks than this has no last one
 local READABLE_ZOOM = 0.55
 local GLOW = "Interface\\AddOns\\BetterEbon\\Textures\\Glow"
 local RING = "Interface\\AddOns\\BetterEbon\\Textures\\Ring"
@@ -425,6 +427,37 @@ local function goTo(position)
   refreshPanel(true)
 end
 
+-- --------------------------------------------------------- until maxed --
+
+-- What all missing ranks of a node cost together, as a line for its tooltip. nil if only one is missing,
+-- the tooltip has that price already, and for endless nodes.
+local function untilMaxed(nodeId)
+  local bridge = ProjectEbonhold.SkillTree and ProjectEbonhold.SkillTree.RebuildBridge
+  local button = bridge and bridge.NodeButton(nodeId)
+  if not button or button.classId or button.isMultipleChoice then return nil end
+  local rank, most = bridge.Rank(nodeId) or 0, bridge.MaxRank(nodeId) or 1
+  if most - rank < 2 or most > ENDLESS then return nil end
+  local currency, cost = bridge.Currency(button), 0
+  for missing = rank + 1, most do cost = cost + (bridge.Cost(button, missing) or 0) end
+  return format("%s until maxed: |cff%s%s|r %s", tr((CURRENCIES[currency] or CURRENCIES.ash)[1]),
+    bridge.Pool(currency) >= cost and "00ff00" or "ffd100", bridge.FormatThousands(cost), bridge.CurrencyIcon(currency))
+end
+
+-- The tree fills the tooltip of a node in one go, when the mouse enters it and after every click: owner,
+-- text, rank and price, Show, then the hints. Our line goes in at that first Show, right below the price.
+local function extendTooltip(tip)
+  local node
+  hooksecurefunc(tip, "SetOwner", function(_, owner) node = owner end)
+  hooksecurefunc(tip, "Show", function(self)
+    local id = node and node.id
+    node = nil                   -- once for each owner; the Show below comes through here too
+    local line = id and untilMaxed(id)
+    if not line then return end
+    self:AddLine(line, 1, 1, 1)
+    self:Show()
+  end)
+end
+
 -- --------------------------------------------------------- result list --
 
 local function classTag(classId)
@@ -439,7 +472,7 @@ local function rankText(entry)
   local rank, most = rankOf(entry)
   if entry.classId then return rank > 0 and "|cff40ff40learned|r" or "" end
   local color = rank <= 0 and "909090" or rank >= most and "40ff40" or "ffd100"
-  if most > 1000 then return format("|cff%srank %d|r", color, rank) end
+  if most > ENDLESS then return format("|cff%srank %d|r", color, rank) end
   return format("|cff%s%d/%d|r", color, rank, most)
 end
 
@@ -504,6 +537,8 @@ local function createRow(row)
     if not spellId then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetHyperlink("spell:" .. spellId)
+    local line = untilMaxed(self.item.id)
+    if line then GameTooltip:AddLine(line, 1, 1, 1) end
     if kept[self.item.id] then GameTooltip:AddLine(STAR_TEXT .. "Stays when you Prestige", 0.35, 0.9, 1) end
     GameTooltip:AddLine("Click to show it in the tree", 0.6, 0.6, 0.6)
     GameTooltip:Show()
@@ -709,4 +744,5 @@ BE.OnReady(function()
   skillTreeFrame:HookScript("OnShow", function() BE.After("tree.attach", 0.05, attach) end)
   skillTreeFrame:HookScript("OnHide", onHide)
   if skillTreeFrame:IsVisible() then attach() end
+  if skillTreeCurrentRankTooltip then extendTooltip(skillTreeCurrentRankTooltip) end
 end)

@@ -3,6 +3,12 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.12.0 - 2026-12-25
+
+### Added
+- Skill tree: the tooltip of a node with several ranks says what all the missing ranks cost together, e.g.
+  "Soul Ashes until maxed". Green when you can afford it. Endless nodes have no last rank and do not show it.
+
 ## 1.11.0 - 2026-12-25
 
 ### Added

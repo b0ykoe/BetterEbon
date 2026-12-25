@@ -73,6 +73,7 @@ Toolbelt's Call Board.
 - Result list with cost and rank. A click flies to the node, Enter steps through the results.
 - Filters: learned or not, currency, and only what stays when you Prestige.
 - Nodes that stay when you Prestige have a turquoise ring, and a star in the search.
+- The tooltip of a node with several ranks says what it still costs until it is maxed.
 
 ### Update notice
 

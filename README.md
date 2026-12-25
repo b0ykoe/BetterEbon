@@ -54,9 +54,16 @@ Toolbelt's Call Board.
 ### Affix Plan
 
 - Shows the affix on every piece you wear, and all affixes you have learned.
-- Not every slot takes every affix: the plan spreads yours so that as many as possible fit, and names the
-  pieces that stay free and the affixes that find no place.
-- What can stay where it is stays. The rest is listed with the cost of engraving it at the Enchanted Anvil.
+- Rates every affix for your class, specialization and role. The role follows your talents, or you choose
+  damage, tank or healing. The ratings are an estimate made from what the affixes do, not measured.
+- Not every slot takes every affix: the plan spreads yours so that they do the most for you, counts an affix
+  on a two-handed weapon twice, and names the pieces that stay free and the affixes that find no place.
+- "Worth getting" lists the affixes to learn next, the best first, with the piece each one is for and its
+  price. A click searches the auction house, a shift click for all ranks, a right click takes one off.
+- What you wear stays unless something clearly better fits. The rest is listed with the cost of engraving it.
+- "Engrave now" engraves the whole plan, or a single piece, while you wear it. It asks first and names every
+  step and the cost. The server needs you next to an Enchanted Anvil, unless you own the Toolbelt's Portable
+  Affix-Anvil.
 - Left click gives an affix a star, it then gets its place first. Right click leaves it out. Both are kept
   for each character.
 

@@ -28,7 +28,8 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `Recipes.lua` | generated: what crafted items are made of |
 | `QuestSummary.lua` | materials, auction house search and prices |
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |
-| `AffixPlan.lua` | which worn piece should carry which learned affix |
+| `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate |
+| `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
 | `SkillTree.lua` | skill tree search |
 | `BoardDock.lua` | pages inside the Hero's Call Board |
 | `Panel.lua` | `/be` window, minimap button and menu, slash commands |

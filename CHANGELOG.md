@@ -3,6 +3,25 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.11.0 - 2026-12-25
+
+### Added
+- Affix Plan: "Engrave now" engraves the whole plan, and every piece has a button of its own. Nothing has
+  to be taken off. It asks first, names every step and the cost, and warns when an affix you have not
+  learned would be lost. Needs an Enchanted Anvil next to you, or the Toolbelt's Portable Affix-Anvil.
+- Affix Plan: "Worth getting" lists the affixes you should learn next, the best first, with the piece each
+  one is for and its price. A click searches the auction house, a shift click for all of its ranks, and a
+  right click takes one off the list.
+- Affix Plan: every affix is rated for your class, specialization and role; point at one to see its rating.
+  The role follows your talents, or choose damage, tank or healing yourself. The ratings are an estimate
+  made from what the affixes do, not measured.
+
+### Changed
+- Affix Plan: the most useful affixes get a piece first, no longer the highest ranks. Affixes that do
+  nothing for your role are left aside unless you give them a star.
+- Affix Plan: knows that an affix counts twice on a two-handed weapon and puts a strong one there.
+- Affix Plan: does not ask you to engrave a piece anew for a small gain.
+
 ## 1.10.0 - 2026-12-25
 
 ### Added

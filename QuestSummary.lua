@@ -89,6 +89,7 @@ end
 local function showPrices()
   S.Refresh()
   BE.Affixes.Refresh()
+  BE.Plan.Refresh()
 end
 
 -- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, of

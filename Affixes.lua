@@ -69,7 +69,7 @@ local function readFamilies()
     if not family then
       family = {
         id = affix.familyId, name = affix.familyName, icon = affix.icon, category = affix.category,
-        classMask = affix.classMask or 0, owner = ownerOf(affix), known = 0, ranks = {},
+        classMask = affix.classMask or 0, spec = affix.spec, owner = ownerOf(affix), known = 0, ranks = {},
       }
       byId[affix.familyId] = family
       families[#families + 1] = family
@@ -105,7 +105,7 @@ end
 local function isMine(family) return family.classMask == 0 or bit.band(family.classMask, myClass) ~= 0 end
 
 -- for AffixPlan.lua
-A.Families, A.Of, A.Random, A.Mine = readFamilies, affixOf, randomOf, isMine
+A.Families, A.Of, A.Random, A.Mine, A.EffectOf = readFamilies, affixOf, randomOf, isMine, effectOf
 
 function A.NameOf(affix) return ExtractionService.DisplayName(affix) end
 
@@ -128,6 +128,7 @@ local function inBags()
   end
   return found
 end
+A.InBags = inBags
 
 -- -------------------------------------------------------------- prices --
 
@@ -236,12 +237,35 @@ end
 
 -- ---------------------------------------------------------------- page --
 
-local function searchFor(item, everyRank)
-  local family = item.family
-  local top = #family.ranks
+-- Searches the auction house for an affix. top: only for its highest rank.
+function A.SearchFor(family, top)
   -- without a number the search finds every rank
-  local name = not everyRank and cfg.rank == top and family.ranks[top].affix.name or family.name
-  S.Search("of " .. name, "affixes")
+  S.Search("of " .. (top and family.ranks[#family.ranks].affix.name or family.name), "affixes")
+end
+
+-- What is known of an affix, how it is learned and what each better rank costs, for a tooltip.
+function A.AddHowToGet(family, rank, bag)
+  if family.known > 0 then
+    GameTooltip:AddLine(format("You have rank %s.", ROMAN[family.known]), 1, 1, 1)
+  else
+    GameTooltip:AddLine("You have no rank of it yet.", 1, 1, 1)
+  end
+  if bag and bag.rank > family.known then
+    GameTooltip:AddLine("In your bags: " .. bag.link, 1, 1, 1)
+  end
+  GameTooltip:AddLine(format("Learned by extracting any item with it. That destroys the item and costs %s for rank %s.",
+    S.Coins(family.ranks[rank].fee), ROMAN[rank]), 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine("Auction house:", 1, 0.82, 0)
+  for better = family.known + 1, #family.ranks do
+    local price = S.PriceText(S.PriceOf(family.ranks[better].key))
+    GameTooltip:AddDoubleLine("Rank " .. ROMAN[better], price ~= "" and price or "not searched yet", 1, 1, 1, 0.7, 0.7, 0.7)
+  end
+end
+
+-- How far it is learned, for the right side of a row.
+function A.StateOf(family)
+  if family.known > 0 then return "|cffffd100have " .. ROMAN[family.known] .. "|r" end
+  return "|cffff6060not learned|r"
 end
 
 local function showTip(self)
@@ -255,21 +279,7 @@ local function showTip(self)
   GameTooltip:AddLine(ExtractionUI.RenderAffixText(text, false) or text, 1, 0.5, 0, true)
   if family.owner ~= "" then GameTooltip:AddLine("For: " .. family.owner, 0.75, 0.63, 0.38) end
   GameTooltip:AddLine(" ")
-  if family.known > 0 then
-    GameTooltip:AddLine(format("You have rank %s.", ROMAN[family.known]), 1, 1, 1)
-  else
-    GameTooltip:AddLine("You have no rank of it yet.", 1, 1, 1)
-  end
-  if item.bag and item.bag.rank > family.known then
-    GameTooltip:AddLine("In your bags: " .. item.bag.link, 1, 1, 1)
-  end
-  GameTooltip:AddLine(format("Learned by extracting any item with it. That destroys the item and costs %s for rank %s.",
-    S.Coins(entry.fee), ROMAN[item.rank]), 0.7, 0.7, 0.7, true)
-  GameTooltip:AddLine("Auction house:", 1, 0.82, 0)
-  for rank = family.known + 1, #family.ranks do
-    local price = S.PriceText(S.PriceOf(family.ranks[rank].key))
-    GameTooltip:AddDoubleLine("Rank " .. ROMAN[rank], price ~= "" and price or "not searched yet", 1, 1, 1, 0.7, 0.7, 0.7)
-  end
+  A.AddHowToGet(family, item.rank, item.bag)
   GameTooltip:AddLine("Click: search the auction house", 0.1, 1, 0.1)
   if cfg.rank == #family.ranks then GameTooltip:AddLine("Right click: search all of its ranks", 0.1, 1, 0.1) end
   GameTooltip:Show()
@@ -282,7 +292,7 @@ local function createRow(row)
     local item = self.item
     if not item or item.header then return end
     PlaySound("igMainMenuOptionCheckBoxOn")
-    searchFor(item, mouse == "RightButton")
+    A.SearchFor(item.family, mouse ~= "RightButton" and cfg.rank == #item.family.ranks)
   end)
   row:SetScript("OnEnter", showTip)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -293,13 +303,7 @@ local function updateRow(row, item)
   row.icon:SetTexture(item.family.icon)
   row.name:SetText(item.name)
   row.price:SetText(S.PriceText(item.price))
-  if item.held then
-    row.count:SetText("|cff40ff40in your bags|r")
-  elseif item.family.known > 0 then
-    row.count:SetText("|cffffd100have " .. ROMAN[item.family.known] .. "|r")
-  else
-    row.count:SetText("|cffff6060not learned|r")
-  end
+  row.count:SetText(item.held and "|cff40ff40in your bags|r" or A.StateOf(item.family))
 end
 
 local views = {}

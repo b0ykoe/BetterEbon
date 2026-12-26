@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.12.0"
+BE.version = "1.13.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -53,7 +53,7 @@ local DEFAULTS = {
     category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book
     class = true,            -- leave out what only other classes can use
   },
-  plan = {},                 -- [character - realm][affix family] = 1 placed first, -1 left out
+  plan = {},                 -- [character - realm][affix family] = 1 on the wishlist, -1 left out
   planRole = {},             -- [character - realm] = "damage" | "tank" | "heal"; none = from the talents
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for

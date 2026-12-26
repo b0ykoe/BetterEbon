@@ -202,8 +202,9 @@ local function collect(terms)
         local group = held
         missing = missing + 1
         if not item.held then
-          group = groups[family.category] or {}
-          groups[family.category] = group
+          local key = BE.Plan.IsWished(family) and "wished" or family.category
+          group = groups[key] or {}
+          groups[key] = group
           if item.cost then
             priced, buy = priced + 1, buy + item.price[1]
             extract = extract + family.ranks[item.rank].fee
@@ -221,6 +222,7 @@ local function collect(terms)
     for _, item in ipairs(items) do rows[#rows + 1] = item end
   end
   section("In your bags", "extract them at the Enchanted Anvil to learn them", held)
+  section("On your wishlist", nil, groups.wished)
   for i = 2, #KINDS do section(KINDS[i][2], nil, groups[KINDS[i][1]]) end
 
   if total == 0 then return rows, "" end
@@ -264,7 +266,9 @@ end
 
 -- How far it is learned, for the right side of a row.
 function A.StateOf(family)
-  if family.known > 0 then return "|cffffd100have " .. ROMAN[family.known] .. "|r" end
+  if family.known > 0 then
+    return format("|cff%shave %s|r", family.known >= #family.ranks and "40ff40" or "ffd100", ROMAN[family.known])
+  end
   return "|cffff6060not learned|r"
 end
 

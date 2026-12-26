@@ -2,8 +2,9 @@
 --
 -- A piece takes only some kinds of affixes, an affix does not stack with itself, and only learned ones
 -- can be engraved. The page finds the best way to spread them: worth most in total by AffixWorth.lua,
--- those with a star first, and nothing moves for a small gain, since every engraving costs gold.
+-- those on the wishlist first, and nothing moves for a small gain, since every engraving costs gold.
 -- The same plan made as if everything were learned at the highest rank tells what is worth getting.
+-- Any affix can go on the wishlist, learned or not: the search above the list finds them all.
 -- It is engraved from here too, on the worn pieces, with the request the Enchanted Anvil sends. That
 -- costs gold, so it only happens after a confirmation that names every step.
 --
@@ -49,13 +50,14 @@ local GOES_ON = {
 
 -- What a place in the plan is worth, in hundredths of a point of AffixWorth.lua (0 to 100 points, twice
 -- that on a two-handed weapon), and what comes on top of it.
-local WORTH_STAR = 100000     -- outweighs everything else
+local WORTH_WISH = 100000     -- on the wishlist: outweighs everything else
 local WORTH_STAY = 1000       -- nothing to engrave, or planned like that before: it does not change its mind halfway
 local WORTH_PIECE = 10        -- same piece, better rank
 local WORTH_GET = 500         -- what an affix that is still to be learned has to be better by
+local WISHED = 80             -- points a wish has at least: what a build needs is good, whatever our rating says
 local FORBIDDEN = 1e9
 
-local marks                   -- this character's: familyId -> 1 (star) or -1 (left out)
+local marks                   -- this character's: familyId -> 1 (on the wishlist) or -1 (left out)
 local character               -- "Name - Realm"
 local last = {}               -- the plan before: familyId -> slot
 local page
@@ -88,8 +90,13 @@ end
 
 -- ---------------------------------------------------------------- plan --
 
+local function isWished(family) return marks[family.id] == 1 end
+
+-- for the list in Affixes.lua
+P.IsWished = isWished
+
 -- Worth an engraving at all: good for something, or the player wants it.
-local function isUseful(family) return marks[family.id] == 1 or W.Of(family) > 0 end
+local function isUseful(family) return isWished(family) or W.Of(family) > 0 end
 
 -- The rank an affix would have on a piece, nil where it cannot be, and whether it is there already.
 -- worn: piece number -> rank it has there. known: the rank that is learned, or taken for learned.
@@ -102,14 +109,16 @@ local function rankOn(family, worn, number, piece, known)
 end
 
 local function valueOf(family, rank, piece)
-  return floor(W.Of(family) * W.RANK[rank] * (piece.doubled and 200 or 100)) + rank
+  local points = W.Of(family)
+  if isWished(family) and points < WISHED then points = WISHED end
+  return floor(points * W.RANK[rank] * (piece.doubled and 200 or 100)) + rank
 end
 
 local function worthOf(family, worn, number, piece, known)
   local rank, stays = rankOn(family, worn, number, piece, known)
   if not rank then return nil end
   local worth = valueOf(family, rank, piece)
-  if marks[family.id] == 1 then worth = worth + WORTH_STAR end
+  if isWished(family) then worth = worth + WORTH_WISH end
   if stays or last[family.id] == piece.slot then
     worth = worth + WORTH_STAY
   elseif worn and worn[number] then
@@ -166,7 +175,7 @@ end
 
 -- Rows for the affixes worth getting, the most useful first: what gets a piece as soon as everything is
 -- learned at the highest rank. now: familyId -> its value in the plan with what is learned.
-local function findBetter(gear, wornOn, families, now)
+local function findBetter(gear, wornOn, families, now, bags)
   local worth, get = {}, {}
   for number, piece in ipairs(gear) do
     worth[number], get[number] = {}, {}
@@ -182,13 +191,13 @@ local function findBetter(gear, wornOn, families, now)
       worth[number][i] = best
     end
   end
-  local bags, rows = A.InBags(), {}
+  local rows = {}
   for number, i in pairs(assign(#gear, #families, worth)) do
     if get[number][i] then
       local family, piece = families[i], gear[number]
       rows[#rows + 1] = {
         family = family, rank = #family.ranks, target = piece, bag = bags[family.id],
-        gain = valueOf(family, #family.ranks, piece) - (now[family.id] or 0) + (marks[family.id] == 1 and WORTH_STAR or 0),
+        gain = valueOf(family, #family.ranks, piece) - (now[family.id] or 0),
       }
     end
   end
@@ -201,7 +210,6 @@ end
 
 -- The plan as rows for the list, two lines that sum it up, and how many pieces are to be engraved.
 local function makePlan()
-  if W.Read(BE.db.planRole[character]) then last = {} end
   local gear, wornOn = readGear(), {}
   for number, piece in ipairs(gear) do
     if piece.affix then
@@ -212,9 +220,10 @@ local function makePlan()
   end
 
   -- wanted: to be placed; useless: learned, but nothing for this role; possible: with those not learned yet
-  local wanted, useless, leftOut, possible = {}, {}, {}, {}
+  local wishes, wanted, useless, leftOut, possible = {}, {}, {}, {}, {}
   for _, family in ipairs(A.Families()) do
     if A.Mine(family) then
+      if isWished(family) then wishes[#wishes + 1] = family end
       if marks[family.id] == -1 then
         leftOut[#leftOut + 1] = family
       else
@@ -238,16 +247,15 @@ local function makePlan()
   end
   local plan = assign(#gear, #wanted, worth)
 
-  local rows, placed = {}, {}      -- placed: familyId -> what it is worth where it goes
+  local gearRows, placed, placeOf = {}, {}, {}   -- by familyId: what it is worth where it goes, and that row
   local count, changes, free, cost = 0, 0, 0, 0
   last = {}
-  if #gear > 0 then rows[1] = { header = "Your gear", note = "engraved while you wear it, next to an Enchanted Anvil" } end
   for number, piece in ipairs(gear) do
     local family = wanted[plan[number]]
     local item = { piece = piece, family = family }
     if family then
       item.rank, item.stays = rankOn(family, wornOn[family.id], number, piece, family.known)
-      placed[family.id], last[family.id] = valueOf(family, item.rank, piece), piece.slot
+      placed[family.id], last[family.id], placeOf[family.id] = valueOf(family, item.rank, piece), piece.slot, item
       count = count + 1
       if not item.stays then
         item.cost = family.ranks[item.rank].affix.applyCost or 0
@@ -256,13 +264,38 @@ local function makePlan()
     elseif not piece.problem then
       free = free + 1
     end
-    rows[#rows + 1] = item
+    gearRows[number] = item
   end
+  -- made like the plan will be once they are learned, with this one as the plan before
+  local bags = A.InBags()
+  local better = findBetter(gear, wornOn, possible, placed, bags)
+
+  local rows = {}
+  local function add(title, note, items)
+    if #items == 0 then return end
+    rows[#rows + 1] = { header = title, note = note }
+    for _, item in ipairs(items) do rows[#rows + 1] = item end
+  end
+  local toGet, others, wishRows, worn = {}, {}, {}, 0
+  for _, item in ipairs(better) do
+    if isWished(item.family) then toGet[item.family.id] = item else others[#others + 1] = item end
+  end
+  for i, family in ipairs(wishes) do
+    local at = placeOf[family.id]
+    local item = toGet[family.id] or { family = family, bag = bags[family.id],
+      rank = at and at.rank or family.known > 0 and family.known or #family.ranks }
+    item.wish, item.at = true, at
+    if at and at.stays then worn = worn + 1 end
+    wishRows[i] = item
+  end
+  add("Your wishlist", format("%d of %d on your gear, right click takes one off", worn, #wishes), wishRows)
+  add("Your gear", "engraved while you wear it, next to an Enchanted Anvil", gearRows)
+  add("Worth getting", "the best first, an estimate for: " .. W.Label(), others)
 
   local function section(title, note, families, filter)
     local header
     for _, family in ipairs(families) do
-      if not filter or not filter[family.id] then
+      if not filter or not (filter[family.id] or isWished(family)) then
         if not header then
           header = { header = title, note = note }
           rows[#rows + 1] = header
@@ -275,14 +308,8 @@ local function makePlan()
       end
     end
   end
-  -- made like the plan will be once they are learned, with this one as the plan before
-  local better = findBetter(gear, wornOn, possible, placed)
-  if #better > 0 then
-    rows[#rows + 1] = { header = "Worth getting", note = "the best first, an estimate for: " .. W.Label() }
-    for _, item in ipairs(better) do rows[#rows + 1] = item end
-  end
-  section("No piece left for", "left click gives one a star: it gets its place first", wanted, placed)
-  section("Nothing for your role", "left click gives one a star: it gets a place all the same", useless)
+  section("No piece left for", "left click puts one on your wishlist: it gets its place first", wanted, placed)
+  section("Nothing for your role", "left click puts one on your wishlist: it gets a place all the same", useless)
   section("Left out", "right click takes one back in", leftOut)
 
   if #gear == 0 or #A.Families() == 0 then return rows, "", 0 end
@@ -298,6 +325,28 @@ local function makePlan()
   summary = summary .. "\n" .. (changes > 0 and format("%d to engrave, together %s", changes, S.Coins(cost)) or "Nothing to engrave")
   if #better > 0 then summary = format("%s, %d worth getting", summary, #better) end
   return rows, summary, changes
+end
+
+-- Every affix of the class that fits the search, by kind, to choose the wishes from, and two lines on top.
+local function findAffixes(terms)
+  local bags, rows, wishes = A.InBags(), {}, 0
+  for kind, title in ipairs(KINDS) do
+    local header
+    for _, family in ipairs(A.Families()) do
+      if family.category == kind and A.Mine(family) then
+        if isWished(family) then wishes = wishes + 1 end
+        if BE.HasAll(family.text, terms) then
+          if not header then
+            header = { header = title, note = "goes on " .. GOES_ON[kind] }
+            rows[#rows + 1] = header
+          end
+          rows[#rows + 1] = { family = family, rank = #family.ranks, found = true, bag = bags[family.id] }
+        end
+      end
+    end
+  end
+  return rows, format("Click what your build needs: it goes on your wishlist and gets its place in the plan first."
+    .. "\n%d on your wishlist", wishes)
 end
 
 -- ------------------------------------------------------------- engrave --
@@ -416,7 +465,7 @@ local function showTip(self)
   if family then
     local affix = family.ranks[item.rank].affix
     local text = ExtractionService.DisplayText(affix) or ""
-    local place = piece or item.target
+    local place = piece or item.target or item.at and item.at.piece
     local doubled = place and place.doubled
     local worth = W.Of(family)
     if piece then
@@ -432,19 +481,29 @@ local function showTip(self)
     if isLost(item) then
       GameTooltip:AddLine(format("You have not learned %s. Engraving over it loses it.", A.NameOf(piece.affix)), 1, 0.38, 0.38, true)
     end
-    local mark = marks[family.id]
+    local mark, missing = marks[family.id], family.known < #family.ranks
     GameTooltip:AddLine(" ")
     if item.target then
       GameTooltip:AddLine(format("Best on: %s%s", place.place, place.affix and ", now " .. A.NameOf(place.affix) or ""), 1, 0.82, 0)
-      A.AddHowToGet(family, item.rank, item.bag)
+    end
+    if missing and (item.target or item.wish or item.found) then A.AddHowToGet(family, #family.ranks, item.bag) end
+    if not (item.target or item.wish) then
+      GameTooltip:AddLine(mark == 1 and "Left click: take it off your wishlist" or "Left click: put it on your wishlist", 0.1, 1, 0.1)
+    elseif missing then
       GameTooltip:AddLine("Left click: search the auction house", 0.1, 1, 0.1)
       GameTooltip:AddLine("Shift click: search all of its ranks", 0.1, 1, 0.1)
-    else
-      GameTooltip:AddLine(mark == 1 and "Left click: take the star away" or "Left click: star, gets its place first", 0.1, 1, 0.1)
     end
-    GameTooltip:AddLine(mark == -1 and "Right click: take it back in" or "Right click: leave it out", 0.1, 1, 0.1)
+    GameTooltip:AddLine(item.wish and "Right click: take it off your wishlist"
+      or mark == -1 and "Right click: take it back in" or "Right click: leave it out", 0.1, 1, 0.1)
   end
   GameTooltip:Show()
+end
+
+-- The wishlist or what is left out changed.
+local function onMarks()
+  last = {}
+  P.Refresh()
+  A.Refresh()
 end
 
 local function createRow(row)
@@ -455,16 +514,19 @@ local function createRow(row)
   UI.Tip(row.engrave, "Engrave", "Engraves this affix on the piece while you wear it. Asks first.")
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, mouse)
-    local family = self.item and self.item.family
+    local item = self.item
+    local family = item and item.family
     if not family then return end
     PlaySound("igMainMenuOptionCheckBoxOn")
-    if self.item.target and mouse ~= "RightButton" then return A.SearchFor(family, not IsShiftKeyDown()) end
     local mark = mouse == "RightButton" and -1 or 1
-    if marks[family.id] == mark then mark = nil end
+    if mark == 1 and (item.target or item.wish) then
+      if family.known < #family.ranks then A.SearchFor(family, not IsShiftKeyDown()) end
+      return
+    end
+    if item.wish or marks[family.id] == mark then mark = nil end
     marks[family.id] = mark
-    last = {}
     GameTooltip:Hide()
-    P.Refresh()
+    onMarks()
   end)
   row:SetScript("OnEnter", showTip)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -479,13 +541,34 @@ local function pieceNote(item)
   return note .. "now " .. (isLost(item) and "|cffff6060" .. A.NameOf(piece.affix) .. ", not learned|r" or A.NameOf(piece.affix))
 end
 
+-- The line below the name, for a row without a piece.
+local function affixNote(item)
+  local family = item.family
+  local effect = A.EffectOf(family.ranks[item.rank].affix)
+  if item.target then return format("|cffc0a060for %s|r  %s", item.target.place, effect) end
+  if item.found then return effect end
+  if item.wish then
+    return (item.at and "|cffc0a060on " .. item.at.piece.place or "|cffff6060no piece left for it") .. "|r  " .. effect
+  end
+  return format("|cffc0a060%s|r  %s", KINDS[family.category], GOES_ON[family.category])
+end
+
+-- The right side of a row for something to get: how far it is, and the price of the highest rank.
+local function setProgress(row, item)
+  local family, at = item.family, not item.target and item.at
+  if at then
+    row.count:SetText(at.stays and "|cff40ff40worn|r" or "|cffffd100to engrave|r")
+  else
+    row.count:SetText(item.bag and item.bag.rank > family.known and "|cff40ff40in your bags|r" or A.StateOf(family))
+  end
+  row.price:SetText(not at and family.known < #family.ranks and S.PriceText(S.PriceOf(family.ranks[#family.ranks].key)) or "")
+end
+
 local function updateRow(row, item)
   if item.piece then
     item.note = pieceNote(item)
-  elseif item.target then
-    item.note = format("|cffc0a060for %s|r  %s", item.target.place, A.EffectOf(item.family.ranks[item.rank].affix))
   elseif item.family then
-    item.note = format("|cffc0a060%s|r  %s", KINDS[item.family.category], GOES_ON[item.family.category])
+    item.note = affixNote(item)
   end
   local change = item.cost ~= nil
   UI.Show(row.engrave, change)
@@ -493,17 +576,17 @@ local function updateRow(row, item)
   row.name:SetPoint("TOPRIGHT", change and row.engrave or row.count, "TOPLEFT", -6, change and -1 or 0)
   if UI.FillItemRow(row, item) then return end
   local piece, family = item.piece, item.family
-  local place = piece or item.target
+  local place = piece or item.target or item.at and item.at.piece
   row.icon:SetTexture(piece and GetInventoryItemTexture("player", piece.slot) or family and family.icon)
   if family then
-    row.name:SetText((marks[family.id] == 1 and STAR or "") .. nameOf(family, item.rank)
-      .. (place and place.doubled and " |cff909090(doubled)|r" or ""))
+    row.name:SetText((isWished(family) and STAR or "") .. nameOf(family, item.rank)
+      .. (place and place.doubled and " |cff909090(doubled)|r" or "")
+      .. (item.found and marks[family.id] == -1 and " |cff909090(left out)|r" or ""))
   else
     row.name:SetText("|cff909090" .. (piece.affix and A.NameOf(piece.affix) or "-") .. "|r")
   end
-  if item.target then
-    row.count:SetText(item.bag and item.bag.rank > family.known and "|cff40ff40in your bags|r" or A.StateOf(family))
-    row.price:SetText(S.PriceText(S.PriceOf(family.ranks[item.rank].key)))
+  if item.target or item.wish or item.found then
+    setProgress(row, item)
   else
     row.count:SetText(item.stays and "|cff40ff40keep|r" or "")
     row.price:SetText(item.cost and S.Coins(item.cost) or "")
@@ -514,9 +597,28 @@ function P.Refresh()
   if page and page:IsVisible() then page:Refresh() end
 end
 
+StaticPopupDialogs["BETTEREBON_CLEAR_MARKS"] = {
+  text = "Empty your wishlist (%d) and take back in what you left out (%d)?",
+  button1 = YES, button2 = NO,
+  OnAccept = function()
+    for id in pairs(marks) do marks[id] = nil end
+    onMarks()
+  end,
+  timeout = 0, whileDead = 1, hideOnEscape = 1,
+}
+
+local function askToClear()
+  local wishes, leftOut = 0, 0
+  for _, mark in pairs(marks) do
+    if mark == 1 then wishes = wishes + 1 else leftOut = leftOut + 1 end
+  end
+  StaticPopup_Show("BETTEREBON_CLEAR_MARKS", wishes, leftOut)
+end
+
 function P.BuildPage(parent, top)
   page = UI.Page(parent, top)
   local items, roles = {}, W.Roles()
+  local terms, browsing = {}, false      -- the search, and whether all affixes are shown without one
   if roles then
     page:Add(UI.Cycle(page, "Role: ", 150, roles, function() return BE.db.planRole[character] or "auto" end, function(role)
       BE.db.planRole[character] = role ~= "auto" and role or nil
@@ -528,30 +630,50 @@ function P.BuildPage(parent, top)
   status:SetPoint("TOPRIGHT", -4, -28)
   status:SetHeight(26)
   status:SetJustifyV("TOP")
-  local clear = UI.Button(page, "Clear marks", 110, function()
-    for id in pairs(marks) do marks[id] = nil end
-    last = {}
-    P.Refresh()
-  end)
+  local clear = UI.Button(page, "Clear marks", 110, askToClear)
   clear:SetPoint("TOPRIGHT", 0, 0)
-  UI.Tip(clear, "Clear marks", "Takes away every star and takes back in what was left out, for this character.")
+  UI.Tip(clear, "Clear marks", "Empties the wishlist and takes back in what was left out, for this character. Asks first.")
   local engrave = UI.Button(page, "", 130, function()
     if job then stopEngraving() else askToEngrave(items) end
   end)
   engrave:SetPoint("RIGHT", clear, "LEFT", -6, 0)
   UI.Tip(engrave, "Engrave now", "Engraves the whole plan, piece by piece, while you wear it. Asks first and names the cost. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.")
+  local box = UI.EditBox(page, 160, "Search to add a wish", function(text)
+    terms = BE.ParseSearch(text)
+    BE.After("plan.search", 0.1, function()
+      if page:IsVisible() then page:Refresh(true) end
+    end)
+  end)
+  box:SetPoint("TOPLEFT", roles and 156 or 0, 0)
+  local function stopChoosing()
+    terms, browsing = {}, false
+    box:SetText("")
+    box:ClearFocus()
+  end
+  local browse = UI.Button(page, "", 64, function()
+    if browsing or #terms > 0 then stopChoosing() else browsing = true end
+    page:Refresh(true)
+  end)
+  browse:SetPoint("LEFT", box, "RIGHT", 6, 0)
+  UI.Tip(browse, "Browse", "Shows every affix your class can use, to choose your wishes from. Click again to go back to the plan.")
   local list = UI.List(page, 34, createRow, updateRow)
   list:SetPoint("TOPLEFT", 0, -58)
   list:SetPoint("BOTTOMRIGHT", 0, 0)
 
-  function page:Refresh()
+  -- reset: back to the top of the list
+  function page:Refresh(reset)
+    if W.Read(BE.db.planRole[character]) then last = {} end
     self:Sync()
-    local rows, summary, changes = makePlan()
-    items = rows
-    engrave:SetLabel(job and format("Stop (%d of %d)", job.done, #job.steps) or format("Engrave now (%d)", changes))
-    engrave:SetActive(job ~= nil or changes > 0)
+    local choosing = browsing or #terms > 0
+    local rows, summary, changes
+    if choosing then rows, summary = findAffixes(terms) else rows, summary, changes = makePlan() end
+    items = choosing and {} or rows
+    browse:SetLabel(choosing and "Done" or "Browse")
+    engrave:SetLabel(job and format("Stop (%d of %d)", job.done, #job.steps)
+      or choosing and "Engrave now" or format("Engrave now (%d)", changes))
+    engrave:SetActive(job ~= nil or (changes or 0) > 0)
     clear:SetActive(next(marks) ~= nil)
-    list:SetData(rows, true, "You wear nothing that could carry an affix.")
+    list:SetData(rows, not reset, choosing and "No affix matches." or "You wear nothing that could carry an affix.")
     status:SetText(#A.Families() == 0 and "Waiting for the server's list of affixes ..." or summary)
   end
 
@@ -574,6 +696,8 @@ function P.BuildPage(parent, top)
     BE.Off("UNIT_INVENTORY_CHANGED", onGear)
     BE.Off("PLAYER_TALENT_UPDATE", onTalents)
     BE.Cancel("plan.gear")
+    BE.Cancel("plan.search")
+    stopChoosing()               -- opens with the plan the next time
   end)
   return page
 end

@@ -3,6 +3,19 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.13.0 - 2026-12-26
+
+### Added
+- Affix Plan: a wishlist for what your build needs. Search any affix of your class by name or effect, or
+  browse all of them, and click it: it gets its place in the plan first, learned or not, however it is
+  rated. The list at the top shows which wishes you wear, which are still to be engraved, which you have to
+  get and where they go, and which find no piece.
+- Affixes: missing affixes on your wishlist come first, also beside the auction house.
+
+### Changed
+- Affix Plan: the stars are the wishlist now. Those you have given stay.
+- Affix Plan: "Clear marks" asks first.
+
 ## 1.12.0 - 2026-12-25
 
 ### Added

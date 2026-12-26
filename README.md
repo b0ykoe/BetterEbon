@@ -49,6 +49,7 @@ Toolbelt's Call Board.
 - One click searches the auction house for items with the affix, a right click for all of its ranks. The
   list also sits beside the auction house window.
 - Remembers the lowest buyout and adds the cost of extracting the affix.
+- Missing affixes on your wishlist (see Affix Plan) come first.
 - Shows which missing affixes are already in your bags. The bank and the mailbox are not looked at.
 
 ### Affix Plan
@@ -64,8 +65,10 @@ Toolbelt's Call Board.
 - "Engrave now" engraves the whole plan, or a single piece, while you wear it. It asks first and names every
   step and the cost. The server needs you next to an Enchanted Anvil, unless you own the Toolbelt's Portable
   Affix-Anvil.
-- Left click gives an affix a star, it then gets its place first. Right click leaves it out. Both are kept
-  for each character.
+- A wishlist for what your build needs: search any affix of your class by name or effect, or browse all of
+  them, and click it. It gets its place first, learned or not, however it is rated. The list shows which
+  wishes you wear, which are still to be engraved or to get, and which find no piece.
+- Right click leaves an affix out of the plan. That and the wishlist are kept for each character.
 
 ### Skill tree
 

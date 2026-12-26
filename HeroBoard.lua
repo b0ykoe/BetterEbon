@@ -10,6 +10,14 @@
 -- "Within n yards" compares the player's position with the contract's camp, which is part of the
 -- board. Walking fires no event, so while a contract of the zone is out of reach the next look is
 -- timed for when the player can have got there at the earliest.
+--
+-- Whoever looks for a certain instance walks into many and right out again. So the contracts of an instance
+-- can wait some seconds before they are accepted; every loading screen starts that wait over. The question
+-- about those left behind comes with the next search in the Dungeon Finder, or some seconds after the last
+-- loading screen, but never in the middle of the next instance: there it is put off until the next chance.
+--
+-- A Spirit Healer's contract for a dungeon (ContractRun.lua) says which one the player is looking for. While
+-- there is one, the contracts of other dungeons are only counted, until the player asks for them.
 
 local _, BE = ...
 local H = {}
@@ -36,6 +44,12 @@ local CB, cfg                  -- the service and our settings, set in Start
 local active = false           -- event handlers installed
 
 local place = {}               -- instance, category, names; area, lastArea, areaName
+local spawnAt = 0              -- when the last loading screen ended
+local leaving = {}             -- places left, not dealt with yet: name -> { setting, test }
+local asking = {}              -- the same for those the open question is about
+local departing                -- { name, at, going }: the finder's invitation calls out of this instance
+local skipped = 0              -- contracts left alone here: the Spirit Healer's contract is for another dungeon
+local anyway                   -- the instance whose contracts the player wants all the same
 local pending                  -- { op, questId, title }
 local waitBoardUntil = 0
 local lastSend, lastRequest = 0, -100
@@ -118,7 +132,10 @@ end
 local function ruleFor(quest)
   if (cfg.mode == "custom" or cfg.alsoCustom) and cfg.custom[quest.questId] then return "custom" end
   if cfg.mode == "custom" then return nil end
-  if cfg.instance and place.instance and inInstance(quest, place) then return "instance" end
+  if cfg.instance and place.instance and not (departing and departing.name == place.instance)
+      and inInstance(quest, place) then
+    return "instance"
+  end
   if cfg.area and place.area and inArea(quest, place.area) then return "area" end
   return nil
 end
@@ -265,17 +282,26 @@ local function distanceTo(quest, x, y)
 end
 
 -- The least often done contract first, so a zone is worked through before anything repeats; among
--- those the nearest. Also returns whether one waits for the landing, and the yards to the nearest
--- one that is out of reach. A contract without a position counts as near.
+-- those the nearest. Also returns whether one waits for the landing, the yards to the nearest one that
+-- is out of reach, whether one waits because the player has only just arrived in the instance, and how many
+-- are left alone because the player looks for another dungeon. A contract without a position counts as near.
 local function nextAccept(quests)
-  local best, bestDone, bestDistance, waiting, outside
+  local best, bestDone, bestDistance, waiting, outside, early
+  local others = 0
+  local where = cfg.contractOnly and place.category == DUNGEON and BE.Contract.Where(place.names) or nil
+  if anyway and anyway == place.instance then where = "here" end
+  local arriving = where ~= "here" and GetTime() < spawnAt + cfg.instanceDelay
   local flying = cfg.areaGrounded and (IsFlying() or UnitOnTaxi("player"))
   local x, y = playerPosition()
   for i = 1, #quests do
     local quest = quests[i]
     local rule = acceptRule(quest)
     local distance = rule == "area" and distanceTo(quest, x, y) or 0
-    if cfg.areaRange > 0 and distance > cfg.areaRange then
+    if rule == "instance" and where == "elsewhere" then
+      others = others + 1
+    elseif rule == "instance" and arriving then
+      early = true
+    elseif cfg.areaRange > 0 and distance > cfg.areaRange then
       outside = min(outside or distance, distance)
     elseif rule == "area" and flying then
       waiting = true
@@ -286,13 +312,21 @@ local function nextAccept(quests)
       end
     end
   end
-  return best, waiting, outside
+  return best, waiting, outside, early, others
+end
+
+local function setSkipped(count)
+  if count == skipped then return end
+  skipped = count
+  BE.Contract.Refresh()
 end
 
 local function idleStatus(outside)
   local text
   if cfg.mode == "custom" then
     text = next(cfg.custom) and "Watching your checked contracts" or "No contract is checked in the custom list"
+  elseif place.instance and skipped > 0 then
+    text = format("Not the dungeon of your contract, %d left alone", skipped)
   elseif place.instance and cfg.instance then
     text = "Watching " .. place.instance
   elseif place.area and cfg.area then
@@ -325,6 +359,7 @@ evaluate = function()
   if cfg.complete then claim, ready = nextClaim(board.quests) end
 
   if not hasAccess() then
+    setSkipped(0)
     if claim then return setStatus(format("%d ready to turn in - visit a Hero's Call Board", ready)) end
     return setStatus("Waiting for a Hero's Call Board (or the Toolbelt's board)")
   end
@@ -337,12 +372,20 @@ evaluate = function()
     return send("claim", not (cfg.completeAll and ready > 1) and claim or nil)
   end
 
-  if fullAt then return setStatus("Your quest log is full") end
+  if fullAt then
+    setSkipped(0)
+    return setStatus("Your quest log is full")
+  end
 
-  local quest, waiting, outside = nextAccept(board.quests)
+  local quest, waiting, outside, early, others = nextAccept(board.quests)
+  setSkipped(others)
   if quest then
     setStatus("Accepting " .. quest.title)
     return send("accept", quest)
+  end
+  if early then
+    setStatus(format("Accepting %d seconds after you entered %s", cfg.instanceDelay, place.instance))
+    return BE.Once("board.evaluate", max(0.05, spawnAt + cfg.instanceDelay - now), evaluate)
   end
   if waiting then
     setStatus("Flying - contracts are picked up once you land")
@@ -492,6 +535,58 @@ local function left(name, choice, test)
   end
 end
 
+local function isSearching()
+  local mode = GetLFGMode()
+  return mode == "queued" or mode == "proposal" or mode == "rolecheck"
+end
+
+local function contractsOf(where)
+  return { "instanceLeave", function(quest) return inInstance(quest, where) end }
+end
+
+local function settle(name, entry)
+  if not BE.Quests.IsAsking() then asking = {} end
+  asking[name] = entry
+  left(name, cfg[entry[1]], entry[2])
+end
+
+-- Deals with the contracts of the places left before. In the next instance only what needs no question.
+local function settleLeft()
+  BE.Cancel("board.leave")
+  local list, inside = leaving, place.instance and not departing
+  leaving = {}
+  for name, entry in pairs(list) do
+    if inside and cfg[entry[1]] == "ask" then leaving[name] = entry else settle(name, entry) end
+  end
+end
+
+-- The invitation was declined or ran out, and the player is still in the instance.
+local function onStay()
+  if not departing or GetLFGMode() == "proposal" then return end
+  BE.Quests.CancelLeave(departing.name)
+  departing = nil
+  evaluateSoon()
+end
+
+-- The Dungeon Finder searches, invites or stops: the time to ask about the contracts left behind. An
+-- invitation inside an instance is about to end the visit, so its contracts belong to the question.
+local function onFinder()
+  local mode = GetLFGMode()
+  if departing then
+    if mode ~= "proposal" then BE.After("board.queue", departing.going and 15 or 3, onStay) end
+  elseif mode == "proposal" and place.instance and cfg.instance and cfg.instanceLeave == "ask"
+      and cfg.mode ~= "custom" then
+    departing = { name = place.instance, at = GetTime() }
+    leaving[place.instance] = contractsOf(place)
+  end
+  if next(leaving) and isSearching() and (departing or not place.instance) then settleLeft() end
+end
+
+local function onInvitationTaken()
+  if departing then departing.going = true end
+  onFinder()
+end
+
 local function updatePlace()
   if not active then return end
   -- on a flight path the zone changes all the time; PLAYER_CONTROL_GAINED comes at the landing.
@@ -520,15 +615,33 @@ local function updatePlace()
   local leftInstance = old.instance and old.instance ~= instance
   local leftArea = old.lastArea and old.lastArea ~= place.lastArea
 
-  if instance then BE.Quests.CancelLeave(instance) end
-  if newArea then BE.Quests.CancelLeave(zone) end
-  if leftInstance and cfg.instance then
-    left(old.instance, cfg.instanceLeave, function(quest) return inInstance(quest, old) end)
+  if instance then
+    BE.Quests.CancelLeave(instance)
+    leaving[instance] = nil
   end
+  if newArea then
+    BE.Quests.CancelLeave(zone)
+    leaving[zone] = nil
+  end
+  -- at an invitation the question was asked before the player left
+  if leftInstance and cfg.instance and not (departing and departing.name == old.instance) then
+    leaving[old.instance] = contractsOf(old)
+  end
+  if departing and spawnAt > departing.at then departing = nil end
   if leftArea and cfg.area then
-    left(old.areaName, cfg.areaLeave, function(quest) return inArea(quest, old.lastArea) end)
+    local entry = { "areaLeave", function(quest) return inArea(quest, old.lastArea) end }
+    -- left together with an instance (hearthstone, portal): one question for both
+    if next(leaving) then leaving[old.areaName] = entry else settle(old.areaName, entry) end
+  end
+  if next(leaving) then
+    local wait = not instance and isSearching() and 0 or spawnAt + cfg.leaveDelay - GetTime()
+    if wait > 0 then BE.After("board.leave", wait, settleLeft) else settleLeft() end
   end
 
+  if instance ~= old.instance then
+    anyway = nil
+    setSkipped(0)
+  end
   if instance ~= old.instance or place.lastArea ~= old.lastArea then
     -- refusals like "you cannot take that now" may no longer hold; hand-abandoned ones stay out
     claimRefused = {}
@@ -542,6 +655,20 @@ local function updatePlace()
 end
 
 local function onPlaceEvent() BE.After("board.place", 1, updatePlace) end
+
+-- Every loading screen. updatePlace starts the wait for the places left again.
+local function onSpawn()
+  spawnAt = GetTime()
+  BE.Cancel("board.leave")
+  BE.Cancel("board.queue")
+  local inside, kind = IsInInstance()
+  if inside and (kind == "party" or kind == "raid") and BE.Quests.IsAsking() then
+    -- nobody answered on the way in: ask again at the next chance
+    for name, entry in pairs(asking) do leaving[name] = entry end
+    BE.Quests.HideLeave()
+  end
+  onPlaceEvent()
+end
 
 -- --------------------------------------------------------- other events --
 
@@ -570,11 +697,15 @@ end
 local EVENTS = {
   QUEST_LOG_UPDATE = onLogUpdate,
   UI_INFO_MESSAGE = onInfoMessage,
-  PLAYER_ENTERING_WORLD = onPlaceEvent,
+  PLAYER_ENTERING_WORLD = onSpawn,
   ZONE_CHANGED_NEW_AREA = onPlaceEvent,
   PLAYER_CONTROL_GAINED = onPlaceEvent,
   PLAYER_ALIVE = onPlaceEvent,
   PLAYER_UNGHOST = onPlaceEvent,
+  LFG_UPDATE = onFinder,
+  LFG_PROPOSAL_SHOW = onFinder,
+  LFG_PROPOSAL_FAILED = onFinder,
+  LFG_PROPOSAL_SUCCEEDED = onInvitationTaken,
   PLAYER_LEVEL_UP = onLevelUp,
   GOSSIP_SHOW = onGossip,
   QUEST_DETAIL = onQuestDetail,
@@ -590,7 +721,7 @@ local function warnAboutTwin()
 end
 
 local TIMERS = { "board.evaluate", "board.answer", "board.request", "board.log", "board.hidden", "board.reset",
-  "board.place", "board.level", "board.twin" }
+  "board.place", "board.leave", "board.queue", "board.level", "board.twin" }
 
 local function start()
   if active then return end
@@ -610,7 +741,8 @@ local function stop()
   pending = nil
   for event, fn in pairs(EVENTS) do BE.Off(event, fn) end
   for i = 1, #TIMERS do BE.Cancel(TIMERS[i]) end
-  place = {}
+  place, leaving, asking, departing, anyway = {}, {}, {}, nil, nil
+  setSkipped(0)
   setStatus("Off")
 end
 
@@ -627,6 +759,17 @@ end
 function H.Changed()
   if active then evaluateSoon() end
   if H.onChange then H.onChange() end
+end
+
+-- Contracts of this dungeon that are left alone because the Spirit Healer's contract is for another one.
+function H.Skipped() return skipped end
+
+-- The player wants them all the same, for this visit.
+function H.TakeAnyway()
+  if not active or not place.instance then return end
+  anyway = place.instance
+  setSkipped(0)
+  evaluateSoon()
 end
 
 -- Take contracts again that were left out because they were abandoned by hand.

@@ -170,7 +170,7 @@ end
 local function buildDialog()
   local UI = BE.UI
   dialog = UI.Window("BetterEbonLeaveDialog", "BetterEbon", 400, 290)
-  dialog:SetPoint("CENTER", 0, 120)
+  dialog:SetPoint("CENTER", 0, -125)       -- below the invitation of the Dungeon Finder
   dialog.text = UI.Text(dialog, "GameFontHighlight")
   dialog.text:SetPoint("TOPLEFT", 14, -40)
   dialog.text:SetPoint("TOPRIGHT", -14, -40)
@@ -216,11 +216,17 @@ function Q.AskLeave(place, list)
     place = dialog.place .. " / " .. place
   end
   dialog.items, dialog.place = list, place
-  dialog.text:SetText(("You left |cffffd100%s|r with %d unfinished contract%s.\nAbandon the checked ones?")
+  dialog.text:SetText(("|cffffd100%s|r: %d unfinished contract%s.\nAbandon the checked ones?")
     :format(place, #list, #list == 1 and "" or "s"))
   dialogCount()
   dialog:Show()
   dialog.list:SetData(list)
+end
+
+function Q.IsAsking() return dialog ~= nil and dialog:IsShown() and true or false end
+
+function Q.HideLeave()
+  if dialog then dialog:Hide() end
 end
 
 -- Back in the place the open question is about: nothing to ask any more.

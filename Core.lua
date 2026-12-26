@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.13.0"
+BE.version = "1.14.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -26,7 +26,10 @@ local DEFAULTS = {
     mode = "auto",           -- "auto" = current instance / area, "custom" = only checked contracts
     instance = true,
     instanceRepeat = true,
+    instanceDelay = 5,       -- seconds in an instance before its contracts are accepted
+    contractOnly = true,     -- with a Spirit Healer's contract for a dungeon: leave those of other dungeons alone
     instanceLeave = "ask",   -- "ask" | "abandon" | "keep"
+    leaveDelay = 10,         -- seconds after leaving an instance before that happens, sooner with a new search
     area = true,
     areaRepeat = true,
     areaLeave = "keep",
@@ -39,11 +42,12 @@ local DEFAULTS = {
     chat = true,
     custom = {},             -- [questId] = title
   },
+  contract = { bar = true, x = 0, y = -80 },   -- the bar of ContractRun.lua: shown, and its place from the top
   tree = { enabled = true, descriptions = true, list = true, prebuild = true, kept = true },
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
     auction = true,          -- list beside the auction house
-    tab = "quests",          -- the page of it: "quests" | "affixes"
+    tab = "quests",          -- the page of it: "quests" | "affixes" | "echoes"
     mats = true,             -- list the materials
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
@@ -55,6 +59,13 @@ local DEFAULTS = {
   },
   plan = {},                 -- [character - realm][affix family] = 1 on the wishlist, -1 left out
   planRole = {},             -- [character - realm] = "damage" | "tank" | "heal"; none = from the talents
+  copy = {
+    rank = 1,                -- only affixes learned in this rank or a higher one
+    category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book
+    epic = false,            -- epic gear may be used for copies too
+  },
+  copyOut = {},              -- [character - realm][affix family or "item:" .. id] = true: left out of the copies
+  echoBuild = {},            -- [character - realm] = the pasted build code or link
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]

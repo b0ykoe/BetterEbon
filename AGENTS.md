@@ -11,6 +11,10 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
   `BE.On` for events, `BE.Once` / `BE.After` for timers, `BE.Work` for anything long.
 - The maintainer tests in game. Do not build or run local tests; say that a change is untested.
 - `/reload` is enough to load changed and new files.
+- The rules of the server forbid bots, scripts and automation (project-ebonhold.com/rules). The maintainer has
+  stated (2026-12-26) that Ebonhold allows the auto mode of the contract bar (`ContractRun.lua`): searching in the
+  Dungeon Finder and leaving a wrong dungeon by itself. That covers nothing else. Whatever spends or destroys
+  something of the player needs a click for each step and says before what it will do.
 - `ReferenceAddons/` holds other people's addons. Read them, never change, commit or ship them.
 - `Recipes.lua` is generated from the client's data. Do not edit it by hand.
 - Never commit personal data, local paths or files from `.claude/`.
@@ -24,12 +28,17 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `UpdateCheck.lua` | notice about new versions |
 | `QuestLog.lua` | reading and abandoning quests |
 | `HeroBoard.lua` | AutoHeroBoard: what to accept and turn in next |
+| `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that searches, enters and leaves again, by click or with its auto mode |
 | `MassAbandon.lua` | Mass Abandon page and the checkboxes in the quest log |
 | `Recipes.lua` | generated: what crafted items are made of |
 | `QuestSummary.lua` | materials, auction house search and prices |
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |
 | `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate |
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
+| `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
+| `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua` |
+| `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs |
+| `EchoMarks.lua` | marks in the server's Echoes window: which echoes of the run fit the build and which can go |
 | `SkillTree.lua` | skill tree search |
 | `BoardDock.lua` | pages inside the Hero's Call Board |
 | `Panel.lua` | `/be` window, minimap button and menu, slash commands |

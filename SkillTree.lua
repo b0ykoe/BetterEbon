@@ -8,7 +8,8 @@
 --   * the list only owns the rows that are visible
 -- Nodes that stay when you Prestige have a turquoise ring, as hits a turquoise glow and a star. The
 -- class constellations stay as a whole: they get no ring, but the star.
--- The tooltip of a node with several ranks also says what all the missing ones cost together.
+-- The tooltip of a node with several ranks also says what all the missing ones cost together, the one of a
+-- class how many Soul Ashes it still needs for its last level.
 -- The game also builds the tree itself only when it is opened for the first time, which shows an
 -- empty window for seconds. That build is started in the background after the login.
 
@@ -458,6 +459,53 @@ local function extendTooltip(tip)
   end)
 end
 
+-- -------------------------------------------------------- class levels --
+
+-- The tooltip of a class is complete when we get it, and lines can only be added at its end. So all of it is
+-- written once more, with ours below the threshold of the next level.
+local function extendClassTooltip(classId)
+  local class = ProjectEbonhold.ClassTree
+  local missing = class.AshesForLevel(class.MAX_LEVEL) - (class.ashes[classId] or 0)
+  if missing <= 0 then return end
+  local tip, title = GameTooltip, tr("Next level at")
+  local lines, count, place = {}, tip:NumLines(), nil
+  for i = 1, count do
+    local left, right = _G["GameTooltipTextLeft" .. i], _G["GameTooltipTextRight" .. i]
+    local line = { text = left:GetText() or " ", color = { left:GetTextColor() } }
+    if right:IsShown() then line.right, line.rightColor = right:GetText(), { right:GetTextColor() } end
+    lines[i] = line
+    if line.text == title then place = i end
+  end
+  if not place then return end
+  tip:ClearLines()
+  for i = 1, count do
+    local line = lines[i]
+    local r, g, b = line.color[1], line.color[2], line.color[3]
+    if line.right then
+      tip:AddDoubleLine(line.text, line.right, r, g, b, line.rightColor[1], line.rightColor[2], line.rightColor[3])
+    else
+      tip:AddLine(line.text, r, g, b, i == count)      -- only the explanation at the end is wrapped
+    end
+    if i == place then
+      tip:AddDoubleLine(format("Still needed for level %d", class.MAX_LEVEL), ProjectEbonhold.FormatThousands(missing),
+        1, 1, 1, 1, 0.82, 0)
+    end
+  end
+  tip:Show()
+end
+
+-- The icons of the classes are made with the tree. Each has a level bar with the same tooltip.
+local function hookClasses()
+  for classId, hub in pairs(ProjectEbonhold.ClassTree.hubs) do
+    if not hub.betterEbon then
+      hub.betterEbon = true
+      local function onEnter() extendClassTooltip(classId) end
+      hub:HookScript("OnEnter", onEnter)
+      if hub.bar then hub.bar:HookScript("OnEnter", onEnter) end
+    end
+  end
+end
+
 -- --------------------------------------------------------- result list --
 
 local function classTag(classId)
@@ -745,4 +793,9 @@ BE.OnReady(function()
   skillTreeFrame:HookScript("OnHide", onHide)
   if skillTreeFrame:IsVisible() then attach() end
   if skillTreeCurrentRankTooltip then extendTooltip(skillTreeCurrentRankTooltip) end
+  local class = ProjectEbonhold.ClassTree
+  if class and class.CreateHubs and class.hubs then
+    hooksecurefunc(class, "CreateHubs", hookClasses)
+    hookClasses()                -- in case the tree is there already
+  end
 end)

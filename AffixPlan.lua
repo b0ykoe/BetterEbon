@@ -48,6 +48,9 @@ local GOES_ON = {
   "feet, trinkets, ranged",
 }
 
+-- for AffixCopy.lua
+P.TAKES, P.KINDS, P.GOES_ON = TAKES, KINDS, GOES_ON
+
 -- What a place in the plan is worth, in hundredths of a point of AffixWorth.lua (0 to 100 points, twice
 -- that on a two-handed weapon), and what comes on top of it.
 local WORTH_WISH = 100000     -- on the wishlist: outweighs everything else
@@ -369,6 +372,9 @@ local STEP_GAP = 0.3          -- seconds between an answer and the next request
 
 local job                     -- { steps, done, waiting, stopping } while engraving
 
+-- for AffixCopy.lua: only one of the two asks the server at a time
+function P.Busy() return job ~= nil end
+
 local function finish(reason)
   local done, all = job.done, #job.steps
   job = nil
@@ -414,7 +420,7 @@ StaticPopupDialogs["BETTEREBON_ENGRAVE"] = {
   text = "Engrave your worn gear?\n\n%s\n\nCost: %s",
   button1 = YES, button2 = NO,
   OnAccept = function(_, steps)
-    if job then return end
+    if job or BE.Copy.Busy() then return end
     job = { steps = steps, done = 0 }
     nextStep()
     P.Refresh()
@@ -437,7 +443,7 @@ local function askToEngrave(items)
       cost = cost + item.cost
     end
   end
-  if #steps == 0 or job then return end
+  if #steps == 0 or job or BE.Copy.Busy() then return end
   if GetMoney() < cost then
     return BE.Print(format("Engraving that costs %s, you have %s.", S.Coins(cost), S.Coins(GetMoney())))
   end

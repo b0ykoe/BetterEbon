@@ -3,6 +3,47 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.14.0 - 2026-12-26
+
+### Added
+- Echo Build: paste a build, as in-game code or as a link of the website's Echo Builder, and see which of its
+  echoes can not be offered to you yet because you have not learned their tome. Each one names who drops the
+  tome and its price; a click searches the auction house. Also beside the auction house, and with `/be echoes`.
+  Every character keeps a build of its own.
+- Echo Build: also shows tomes you have disabled, echoes your class can not get, and how your current run differs
+  from the build: what is missing, what is too many and what you have in another quality. A common echo counts
+  as much as a rare one, the difference is only noted.
+- Echoes window: with a build in place, the echoes you have are marked. A green check fits the build, a red cross can
+  go, and "-2" means two stacks too many. Point at one for the details.
+- Echo choices: with a build in place, every card has a button above it. It takes a card the build still needs and
+  says how many you have; if the build needs none of them, it redraws the choice. "Upgrade available" marks an echo
+  of your build you already have, but only in a lower quality, and "Overflow" one you have enough of.
+- Match run: lets Orbs of Lost Memories turn echoes the build does not want into new choices, one click for each
+  Orb. It always says before which echo you are about to forget.
+- Contract bar: helps to find the dungeon of your Spirit Healer's contract. A small bar has the next step on one
+  button, "Search", "Enter" and "Leave", and the screen tells you when you are in the right one. Drag it where you
+  like, or turn it off with `/be contract` or under Options.
+- Contract bar: "Auto" searches and leaves by itself until you are in the right dungeon, you only click "Enter" for
+  each invitation. It stops when you click it again, close the bar, decline an invitation, leave the queue or die.
+- Spirit Healer's contracts: each one says whether the Dungeon Finder can bring its dungeon to you, for example
+  "In finder", "From level 22" or "Locked". Point at it, or at the contract bar, for the reason.
+- AutoHeroBoard: while you hold a Spirit Healer's contract for a dungeon, the board contracts of other dungeons are
+  left alone. Want them after all? The bar has a button that accepts them for this visit. In the right dungeon they
+  are accepted at once. "Contract only" in the Hero Board settings turns this off.
+- AutoHeroBoard: the contracts of an instance are accepted only after you have been in it for 5 seconds, so you do
+  not collect those of one you leave right away. Every loading screen starts that wait again. The question
+  about unfinished ones comes as soon as you search again in the Dungeon Finder, else 10 seconds after you left,
+  and never in the middle of the next instance. Set both waits between "at once" and 60 seconds in the Hero Board
+  settings.
+- Copy Affixes: a new page that puts your learned affixes on spare gear, so you can trade it. It says "Copy all 42 -
+  requires 37 items", how many of each kind and what the engraving costs, for all of them or for what you search.
+  "Engrave next" does one copy for each click and names the affix, the item and the price before. Only gear in your
+  bags that is not soulbound and has no affix is used, rare items first. Also with `/be copy`.
+- Skill tree: the tooltip of a class says how many Soul Ashes it still needs for level 90.
+
+### Changed
+- The BetterEbon window is a little wider.
+
 ## 1.13.0 - 2026-12-26
 
 ### Added

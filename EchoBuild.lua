@@ -1,0 +1,511 @@
+-- BetterEbon - Echo Build: how far the current run is from a build, which of its echoes cannot be offered
+-- yet, and the tomes that unlock them. EchoMatch.lua goes on from here and brings the run closer to it.
+--
+-- A build is pasted as the code of the Echo Journal ("EBH1:...") or as a link of the website's Echo
+-- Builder; the server's own UI reads both. Most echoes are in the draw from the start. The others need a
+-- Tome of Echo: an item certain enemies drop and players sell. Using it puts the echo into the draw.
+-- Which tomes this character has learned and who drops them comes from the server's UI, too.
+--
+-- Every quality of an echo is an echo of its own to the server, tied to the others by its group. Here they
+-- count as the same one: a common Swift Step does for a rare one, the difference is only noted.
+--
+-- The same page (E.BuildPage) sits in the /be window and beside the auction house. Search, prices and
+-- that place belong to QuestSummary.lua.
+
+local _, BE = ...
+local UI, S, A = BE.UI, BE.Summary, BE.Affixes
+local E = {}
+BE.Echoes = E
+
+local ipairs, pairs, type = ipairs, pairs, type
+local lower, format, sort = string.lower, string.format, table.sort
+local concat, min, max, band = table.concat, math.min, math.max, bit.band
+local GetItemCount, GetItemInfo, GetSpellInfo = GetItemCount, GetItemInfo, GetSpellInfo
+
+local TOME_OFFSET = 100000  -- a tome's item number is that of its echo plus this
+local NAME_TRIES = 5        -- refreshes while the names of tomes are still on their way from the server
+local QUALITIES = { [0] = "common", "uncommon", "rare", "epic", "legendary" }
+local NO_BUILD = "|cffff6060This is neither a build code (EBH1:...) nor a link of the Echo Builder.|r"
+local EMPTY = "Paste an echo build above: the in-game code or the link from the website's Echo Builder, "
+  .. "or the code \"Export\" gives you in the Echo Journal."
+
+local character             -- "name - realm": whose build it is
+local build                 -- { name, class, echoes = { { spellId, quality, stacks, avoid } } }, nil without one
+local wanted = {}           -- lower case names of the tomes still to be learned
+local database = {}         -- the server's list of every echo, by spellId
+local unread                -- the empty list of this run's echoes the server's UI starts with
+
+local function service() return ProjectEbonhold.PerkService or {} end
+
+local function parse(text)
+  local read = service().ImportEchoLoadout
+  return read and read(text) or nil
+end
+
+-- Whether QuestSummary.lua should remember the price of an item with this lower case name.
+function E.Wants(name) return wanted[name] end
+
+-- An echo's quality counts from 0 = common, an item's from 0 = poor.
+local function colored(name, quality)
+  return (ITEM_QUALITY_COLORS[quality + 1] or ITEM_QUALITY_COLORS[1]).hex .. name .. "|r"
+end
+
+local function qualityOf(id, quality) return database[id] and database[id].quality or quality or 0 end
+
+-- The name in the color of its quality.
+function E.NameOf(id, quality) return colored(GetSpellInfo(id) or "Echo " .. id, qualityOf(id, quality)) end
+
+-- ------------------------------------------------------------- compare --
+
+-- What all qualities of an echo have in common. An unknown echo stands for itself.
+local function keyOf(id) return database[id] and database[id].groupId or -id end
+E.KeyOf = keyOf
+
+local groups                -- groupId -> the spellIds in it, put together on first use
+
+local function membersOf(id)
+  if not groups then
+    groups = {}
+    for other, entry in pairs(database) do
+      local group = entry.groupId
+      if group then
+        groups[group] = groups[group] or {}
+        groups[group][#groups[group] + 1] = other
+      end
+    end
+  end
+  return groups[keyOf(id)] or { id }
+end
+
+-- Calls fn(spellId, quality, stacks, permanent) for what the current run has.
+local function eachInRun(fn)
+  local svc = service()
+  for _, echoes in pairs(svc.GetGrantedPerks and svc.GetGrantedPerks() or {}) do
+    for _, echo in ipairs(echoes) do fn(echo.spellId, qualityOf(echo.spellId, echo.quality), echo.stack or 1, false) end
+  end
+  for _, echo in ipairs(svc.GetLockedPerks and svc.GetLockedPerks() or {}) do
+    fn(echo.spellId, qualityOf(echo.spellId, echo.quality), echo.stack or 1, true)
+  end
+end
+
+-- Whether the server has told which echoes this run has: about a second after the login, with a list of its own.
+-- Until then it looks as if the run had none, and the build would seem to need all of them.
+function E.KnowsRun()
+  local svc = service()
+  return not svc.GetGrantedPerks or svc.GetGrantedPerks() ~= unread
+end
+
+-- Stacks of exactly this echo in the current run.
+function E.StacksOf(id)
+  local stacks = 0
+  eachInRun(function(other, _, count) if other == id then stacks = stacks + count end end)
+  return stacks
+end
+
+-- One tome can stand for the echoes of several classes; the server's UI then marks the one it is numbered after.
+local function isLearned(id, entry, learned) return learned[id] or learned[entry.requiredSpell - TOME_OFFSET] end
+
+-- Why this echo can not be offered: "gone", "class", "banished", "tome" or "off"; nil if it can.
+local function obstacleOf(id, learned, banished)
+  local entry, svc = database[id], service()
+  if not entry or entry.disabled or (entry.classMask or 0) == 0 then return "gone" end
+  if band(entry.classMask, A.MyClass()) == 0 then return "class" end
+  if banished[id] then return "banished" end
+  if not entry.isTome then return nil end
+  if not isLearned(id, entry, learned) then return "tome" end
+  return svc.IsTomeEchoDisabled and svc.IsTomeEchoDisabled(id) and "off" or nil
+end
+
+-- How many stacks are of a lower and of a higher quality than the build has them. Both by quality -> stacks.
+local function compareQuality(asked, held)
+  local a, b, lower, higher = {}, {}, 0, 0
+  for quality = #QUALITIES, 0, -1 do
+    local x, y = asked[quality] or 0, held[quality] or 0
+    for _ = 1, x - min(x, y) do a[#a + 1] = quality end
+    for _ = 1, y - min(x, y) do b[#b + 1] = quality end
+  end
+  for i = 1, min(#a, #b) do
+    if b[i] < a[i] then lower = lower + 1 else higher = higher + 1 end
+  end
+  return lower, higher
+end
+
+-- Build and run side by side. echoes: one entry for each echo of either, whatever its quality:
+--   id, want, have, missing, extra   stacks
+--   open                             the draws can still bring it
+--   loose, weakest                   stacks an Orb can forget, and the one of the lowest quality: { id, quality }
+--   free                             the same stacks by quality
+--   asked, held, lower, higher       the qualities, and how many stacks differ from the build
+local function compare()
+  local svc = service()
+  local learned = svc.GetDiscoveredEchoes and svc.GetDiscoveredEchoes() or {}
+  local banished, avoided = {}, {}
+  for _, id in ipairs(svc.GetBanishedPerks and svc.GetBanishedPerks() or {}) do banished[id] = true end
+  local state = { echoes = {}, byKey = {}, avoided = avoided, want = 0, matched = 0, missing = 0, closed = 0,
+    extra = 0, lower = 0, higher = 0 }
+  local function echoOf(id)
+    local key = keyOf(id)
+    local echo = state.byKey[key]
+    if not echo then
+      echo = { id = id, want = 0, have = 0, loose = 0, asked = {}, held = {}, free = {} }
+      state.byKey[key], state.echoes[#state.echoes + 1] = echo, echo
+    end
+    return echo
+  end
+  for _, part in ipairs(build.echoes) do
+    if part.avoid then
+      avoided[part.spellId] = true
+    else
+      local echo, quality = echoOf(part.spellId), qualityOf(part.spellId, part.quality)
+      echo.want, echo.asked[quality] = echo.want + part.stacks, (echo.asked[quality] or 0) + part.stacks
+    end
+  end
+  eachInRun(function(id, quality, stacks, permanent)
+    local echo = echoOf(id)
+    echo.have, echo.held[quality] = echo.have + stacks, (echo.held[quality] or 0) + stacks
+    if permanent then return end
+    echo.loose, echo.free[quality] = echo.loose + stacks, (echo.free[quality] or 0) + stacks
+    if not echo.weakest or quality < echo.weakest.quality then echo.weakest = { id = id, quality = quality } end
+  end)
+
+  for _, echo in ipairs(state.echoes) do
+    echo.missing, echo.extra = max(0, echo.want - echo.have), max(0, echo.have - echo.want)
+    echo.lower, echo.higher = compareQuality(echo.asked, echo.held)
+    if echo.missing > 0 then
+      for _, id in ipairs(membersOf(echo.id)) do
+        if not avoided[id] and not obstacleOf(id, learned, banished) then echo.open = true end
+      end
+    end
+    state.want, state.matched = state.want + echo.want, state.matched + min(echo.want, echo.have)
+    state.missing = state.missing + (echo.open and echo.missing or 0)
+    state.closed = state.closed + (echo.open and 0 or echo.missing)
+    state.extra = state.extra + min(echo.extra, echo.loose)
+    state.lower, state.higher = state.lower + echo.lower, state.higher + echo.higher
+  end
+  return state, learned, banished
+end
+E.Compare = compare
+
+function E.QualityName(quality) return colored(QUALITIES[quality] or "other", quality) end
+
+-- Whether one more stack of this quality is an upgrade for an echo the build has enough of: returns the quality of
+-- the stack that could go for it. The build has a place for so many stacks. The permanent ones keep theirs, the best
+-- of the others get the rest; the lowest among those is the one to beat.
+function E.UpgradeOf(echo, quality)
+  local places = echo.want - (echo.have - echo.loose)
+  if echo.want == 0 or echo.missing > 0 or places <= 0 then return nil end
+  for held = #QUALITIES, 0, -1 do
+    places = places - (echo.free[held] or 0)
+    if places <= 0 then return held < quality and held or nil end
+  end
+end
+
+-- "1x lower, 2x higher quality than in the build", or nil without a difference.
+function E.QualityNote(item)
+  local parts = {}
+  if item.lower > 0 then parts[1] = format("|cffff9040%dx lower|r", item.lower) end
+  if item.higher > 0 then parts[#parts + 1] = format("|cff60c0ff%dx higher|r", item.higher) end
+  return #parts > 0 and concat(parts, ", ") .. " quality than in the build" or nil
+end
+
+-- A build for this character's class: all others would throw the whole run away.
+function E.FitsClass() return build ~= nil and A.ClassMask(build.class) == A.MyClass() end
+function E.Title() return build and build.name or "" end
+
+-- ------------------------------------------------------------- collect --
+
+-- Who drops the tome of an echo, in the server's words; often kept with another quality of the echo.
+local function sourceOf(id, entry)
+  local byEcho, byGroup = ProjectEbonhold.PerkDropSources, ProjectEbonhold.PerkDropSourceByGroup
+  return byEcho and byEcho[id] or byGroup and entry.groupId and byGroup[entry.groupId] or "the server names no source"
+end
+
+local function byQuality(a, b)
+  if a.quality ~= b.quality then return a.quality > b.quality end
+  return a.name < b.name
+end
+
+-- echo: its entry of compare(). count: the right side of the row.
+local function newItem(id, echo, note, count)
+  local name, _, icon = GetSpellInfo(id)
+  return { id = id, name = name or "Echo " .. id, icon = icon, quality = qualityOf(id), echo = echo,
+    note = note, count = count }
+end
+
+local OBSTACLES = {
+  gone = "the server has taken it out",
+  class = "only for other classes",
+  banished = "you have banished it in this run",
+}
+
+-- Rows for the list, two lines that sum them up, and whether names are still loading.
+local function collect()
+  local state, learned, banished = compare()
+  local locked, off, out, missing, extra, done = {}, {}, {}, {}, {}, {}
+  local owned, priced, cost, loading = 0, 0, 0, false
+  wanted = {}
+  -- what can not be offered, by the quality the build names: each has its own tome
+  for _, part in ipairs(build.echoes) do
+    local id = part.spellId
+    local echo = not part.avoid and state.byKey[keyOf(id)]
+    local obstacle = echo and echo.missing > 0 and not echo.open and obstacleOf(id, learned, banished)
+    if obstacle == "tome" then
+      local tome = database[id].requiredSpell
+      local item = newItem(id, echo, sourceOf(id, database[id]))
+      item.tome, item.tomeName = tome, BE.ItemName(tome)
+      item.bags = GetItemCount(tome) or 0
+      item.bank = (GetItemCount(tome, true) or 0) - item.bags
+      item.count = item.bags > 0 and "|cff40ff40in your bags|r" or item.bank > 0 and "|cff40ff40in your bank|r"
+        or "|cffff6060locked|r"
+      locked[#locked + 1] = item
+      if item.tomeName then wanted[lower(item.tomeName)] = true else loading = true end
+      local price = S.PriceOf(item.tomeName)
+      if item.bags + item.bank > 0 then
+        owned = owned + 1
+      elseif price and price[1] > 0 then
+        priced, cost = priced + 1, cost + price[1]
+      end
+    elseif obstacle == "off" then
+      off[#off + 1] = newItem(id, echo, "the tome is learned, but disabled", "|cffffd100disabled|r")
+    elseif obstacle then
+      out[#out + 1] = newItem(id, echo, OBSTACLES[obstacle])
+    end
+  end
+  for _, echo in ipairs(state.echoes) do
+    local note = E.QualityNote(echo)
+    if echo.extra > 0 then
+      local id = echo.weakest and echo.weakest.id or echo.id
+      if echo.extra > echo.loose then
+        note = "permanent: only you can take it out, in the Echo Journal"
+      elseif not note then
+        note = echo.want > 0 and format("the build wants %d", echo.want) or "not in the build"
+      end
+      extra[#extra + 1] = newItem(id, echo, note, format("|cffffd100%d too many|r", echo.extra))
+    elseif echo.missing > 0 and echo.open then
+      local count = format("%d / %d", echo.have, echo.want)
+      missing[#missing + 1] = newItem(echo.id, echo, note or "the draws can bring it", count)
+    elseif echo.missing == 0 then
+      local count = format("|cff40ff40%d|r / %d", echo.have, echo.want)
+      done[#done + 1] = newItem(echo.id, echo, note or "as in the build", count)
+    end
+  end
+
+  local rows = {}
+  local function section(title, note, items)
+    if #items == 0 then return end
+    sort(items, byQuality)
+    rows[#rows + 1] = { header = title, note = note }
+    for _, item in ipairs(items) do rows[#rows + 1] = item end
+  end
+  section("Still locked", "never offered before you use the tome", locked)
+  section("Switched off", "enable them in the Echo Journal, at level 1", off)
+  section("Not offered", "and no tome changes that", out)
+  section("Still missing", "in the draw, but not in this run yet", missing)
+  section("Too many", "\"Match run\" turns them into new draws, one Orb each", extra)
+  section("In this run", "whatever the quality", done)
+
+  local summary = format("|cffffd100%s|r: %d of %d in this run", build.name, state.matched, state.want)
+  if not E.FitsClass() then
+    summary = format("%s, |cffff6060made for: %s|r", summary, LOCALIZED_CLASS_NAMES_MALE[build.class] or build.class)
+  elseif state.lower + state.higher > 0 then
+    summary = format("%s, %d of another quality", summary, state.lower + state.higher)
+  end
+  if #locked == 0 then
+    summary = summary .. "\n|cff40ff40You have learned every tome it needs.|r"
+  else
+    summary = format("%s\n|cffff6060%d %s to learn|r", summary, #locked, #locked == 1 and "tome" or "tomes")
+    if owned > 0 then summary = format("%s, |cff40ff40you own %d|r", summary, owned) end
+    if priced > 0 then
+      summary = format("%s, %d for sale: about %s", summary, priced, S.Coins(cost))
+    elseif #locked > owned then
+      summary = summary .. ". Click one to search it."
+    end
+  end
+  return rows, summary, loading
+end
+
+-- ---------------------------------------------------------------- page --
+
+-- "2 rare, 1 common"
+local function listQualities(stacks)
+  local parts = {}
+  for quality = #QUALITIES, 0, -1 do
+    if stacks[quality] then parts[#parts + 1] = stacks[quality] .. " " .. colored(QUALITIES[quality], quality) end
+  end
+  return #parts > 0 and concat(parts, ", ") or "none"
+end
+
+-- What the echo does, as the server's UI tells it; nil while the client does not know.
+local function effectOf(id)
+  local read = type(utils) == "table" and utils.GetSpellDescription
+  local text = read and read(id, 4000, 1) or ""
+  local none = "Click for details"
+  if text == "" or text == none or text == ProjectEbonhold.L[none] then return nil end
+  return text
+end
+
+local function showTip(self)
+  local item = self.item
+  if not item or item.header then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText(colored(item.name, item.quality), 1, 1, 1)
+  local effect = effectOf(item.id)
+  if effect then GameTooltip:AddLine(effect, 1, 0.82, 0, true) end
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddDoubleLine("In the build", listQualities(item.echo.asked), 1, 0.82, 0, 1, 1, 1)
+  GameTooltip:AddDoubleLine("In this run", listQualities(item.echo.held), 1, 0.82, 0, 1, 1, 1)
+  if item.tome then
+    local price = S.PriceText(S.PriceOf(item.tomeName))
+    GameTooltip:AddLine(item.tomeName or "Tome of Echo", 1, 0.82, 0)
+    GameTooltip:AddLine(item.note, 1, 1, 1, true)
+    if item.bags > 0 then
+      GameTooltip:AddLine("It is in your bags: use it to learn it.", 0.1, 1, 0.1)
+    elseif item.bank > 0 then
+      GameTooltip:AddLine("It is in your bank.", 0.1, 1, 0.1)
+    end
+    GameTooltip:AddDoubleLine("Auction house", price ~= "" and price or "not searched yet", 1, 1, 1, 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Click: search the auction house", 0.1, 1, 0.1)
+  else
+    GameTooltip:AddLine(item.note, 0.7, 0.7, 0.7, true)
+  end
+  GameTooltip:Show()
+end
+
+local function createRow(row)
+  UI.ItemRow(row)
+  row:SetScript("OnClick", function(self)
+    local item = self.item
+    if not item or not item.tome then return end
+    if IsModifiedClick("CHATLINK") then
+      local _, link = GetItemInfo(item.tome)
+      if link and ChatEdit_InsertLink(link) then return end
+    end
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    S.Search(item.tomeName or "Tome of Echo: " .. item.name, "echoes")
+  end)
+  row:SetScript("OnEnter", showTip)
+  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function updateRow(row, item)
+  if UI.FillItemRow(row, item) then return end
+  row.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  row.name:SetText(colored(item.name, item.quality) .. (item.tome and item.echo.want > 1 and " x" .. item.echo.want or ""))
+  row.price:SetText(item.tome and S.PriceText(S.PriceOf(item.tomeName)) or "")
+  row.count:SetText(item.count or "")
+end
+
+local views = {}
+
+-- Brings every page that is on screen up to date; reset = back to the top of the list.
+function E.Refresh(reset)
+  for i = 1, #views do views[i](reset) end
+  BE.Match.Refresh()
+  BE.Marks.Refresh()
+end
+
+local function setBuild(text)
+  build = text and parse(text)
+  BE.db.echoBuild[character] = build and text or nil
+  E.Refresh(true)
+end
+
+function E.BuildPage(parent, top)
+  local page = UI.Page(parent, top)
+  local timer = "echoes." .. parent:GetName()
+  local tries, failed = 0, false
+
+  local function refreshShown(reset)
+    if page:IsVisible() then page:Refresh(reset) end
+  end
+  views[#views + 1] = refreshShown
+
+  local box
+  local function readBox()
+    local text = BE.Trim(box:GetText())
+    failed = text ~= "" and not parse(text)
+    if text == "" or failed then return refreshShown() end
+    tries = 0
+    box:SetText("")
+    box:ClearFocus()
+    setBuild(text)
+  end
+  -- a moment later: the game may put a long text in piece by piece
+  box = UI.EditBox(page, 200, "Paste a build code or link", function() BE.After(timer .. ".code", 0.2, readBox) end)
+  box:SetMaxLetters(0)
+  box:SetPoint("TOPLEFT", 0, 0)
+  box:SetPoint("TOPRIGHT", -140, 0)
+  local clear = UI.Button(page, "Clear", 50, function() setBuild(nil) end)
+  clear:SetPoint("TOPRIGHT", 0, 0)
+  local match = UI.Button(page, "Match run", 78, function() BE.Match.Open() end)
+  match:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+  UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
+    .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
+    .. "Every step is shown before you click.")
+  UI.Tip(clear, "Clear", "Forgets the build. Each character has its own.")
+  local status = UI.Text(page, "GameFontHighlightSmall")
+  status:SetPoint("TOPLEFT", 4, -28)
+  status:SetPoint("TOPRIGHT", -4, -28)
+  status:SetHeight(26)
+  status:SetJustifyV("TOP")
+  local list = UI.List(page, 34, createRow, updateRow)
+  list:SetPoint("TOPLEFT", 0, -58)
+  list:SetPoint("BOTTOMRIGHT", 0, 0)
+
+  function page:Refresh(reset)
+    local rows, summary, loading = {}, "", false
+    if build then rows, summary, loading = collect() end
+    clear:SetActive(build ~= nil)
+    match:SetActive(E.FitsClass())
+    box.hint:SetText(build and "Build saved, paste to change" or "Paste a build code or link")
+    list:SetData(rows, not reset, EMPTY)
+    status:SetText(failed and NO_BUILD or summary)
+    if loading and tries < NAME_TRIES then
+      tries = tries + 1
+      BE.After(timer .. ".names", 1, refreshShown)
+    end
+  end
+
+  local function onBags() BE.Once(timer, 0.3, refreshShown) end
+  local open = false
+  page:SetScript("OnShow", function(self)
+    if open then return end
+    open, tries = true, 0
+    BE.On("BAG_UPDATE", onBags)
+    self:Refresh()
+  end)
+  page:SetScript("OnHide", function()
+    if not open then return end
+    open = false
+    BE.Off("BAG_UPDATE", onBags)
+    BE.Cancel(timer)
+    BE.Cancel(timer .. ".names")
+    BE.Cancel(timer .. ".code")
+  end)
+  return page
+end
+
+BE.OnReady(function()
+  database = ProjectEbonhold.PerkDatabase or {}
+  character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  local text = BE.db.echoBuild[character]
+  build = type(text) == "string" and parse(text) or nil
+  if text and not build then BE.Print("The echo build saved for this character can not be read. Paste it again: /be echoes") end
+  local svc = service()
+  unread = svc.GetGrantedPerks and svc.GetGrantedPerks()
+  if unread and next(unread) then unread = nil end
+  -- the server's UI calls this when a tome is learned, enabled or disabled and when an echo is taken
+  local journal = ProjectEbonhold.EchoJournal
+  if type(journal) == "table" and type(journal.OnDataChanged) == "function" then
+    hooksecurefunc(journal, "OnDataChanged", function() BE.Once("echoes.data", 0.1, E.Refresh) end)
+  end
+  -- but not when the first list after the login is empty
+  local run, known = ProjectEbonhold.PlayerRunUI, false
+  if type(run) == "table" and type(run.UpdateGrantedPerks) == "function" then
+    hooksecurefunc(run, "UpdateGrantedPerks", function()
+      if known or not E.KnowsRun() then return end
+      known = true
+      BE.Once("echoes.data", 0.1, E.Refresh)
+    end)
+  end
+end)

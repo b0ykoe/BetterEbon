@@ -104,8 +104,13 @@ end
 
 local function isMine(family) return family.classMask == 0 or bit.band(family.classMask, myClass) ~= 0 end
 
--- for AffixPlan.lua
+-- for AffixPlan.lua and AffixCopy.lua
+A.RANKS, A.KINDS = RANKS, KINDS
 A.Families, A.Of, A.Random, A.Mine, A.EffectOf = readFamilies, affixOf, randomOf, isMine, effectOf
+
+-- for EchoBuild.lua, the echoes have the same masks: the bit of a class ("ROGUE"), and ours
+function A.ClassMask(class) return CLASSES[class] or 0 end
+function A.MyClass() return myClass end
 
 function A.NameOf(affix) return ExtractionService.DisplayName(affix) end
 
@@ -385,6 +390,7 @@ end
 local function onLearned()
   A.Refresh()
   BE.Plan.Refresh()
+  BE.Copy.Refresh()
 end
 
 BE.OnReady(function()

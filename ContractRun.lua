@@ -1,0 +1,647 @@
+-- BetterEbon - Contract run: finds the dungeon of the Spirit Healer's contract with few clicks.
+--
+-- The Spirit Healer hands out contracts like "Kill every boss of Maraudon", but the Dungeon Finder only knows
+-- random dungeons. So the player searches, sees which one it is, leaves and searches again. A small bar has the
+-- next step on one button: "Search" outside, "Enter" for the invitation, "Leave" in another dungeon.
+--
+-- "Auto" searches and leaves by itself until the player is in the right dungeon. It has to be started by hand, does
+-- not survive a /reload, and stops when something is not as expected. Only the invitation still needs the player:
+-- the client takes the answer from a real click alone, which our button hands on to the one in the game's window.
+--
+-- AutoHeroBoard asks Where() and leaves the contracts of other dungeons alone. The second button of the bar
+-- accepts them all the same, for those who stay.
+
+local _, BE = ...
+local UI = BE.UI
+local C = {}
+BE.Contract = C
+
+local _G, ipairs, pairs, type = _G, ipairs, pairs, type
+local lower, match, format, min, max = string.lower, string.match, string.format, math.min, math.max
+
+local TAKEN, DONE = 1, 2    -- state of a contract
+local ZONE_KILLS = 1        -- kind of a contract; the others are "every boss of" an instance
+local ANSWER = 4            -- seconds a click gets to show an effect
+local ENTERING = 15         -- seconds from the accepted invitation to the loading screen, at most
+local AUTO_PAUSE = 2        -- seconds before each step of the auto mode: time to look around and to stop it
+local AUTO_TRIES = 2        -- steps in a row without an effect until it gives up
+local WIDTH, HEIGHT = 296, 52
+local GO_WIDTH = 92
+local CONFIRM = "EBONHOLD_LFD_TORMENT_CONFIRM"     -- the server's question before a search above Normal
+local BUSY = { search = "Searching ...", enter = "Entering ...", leave = "Leaving ..." }
+
+-- The dungeons by the map id a contract carries: the client's own name (Map.dbc) and the entries of the Dungeon
+-- Finder that lead there (LFGDungeons.dbc), one for each wing. Wailing Caverns and the Stockade have a map of
+-- their own in the finder, so two maps share an entry. Raids are not in the finder, a contract for one changes
+-- nothing here.
+local DUNGEONS = {
+  [33] = { "Shadowfang Keep", 8 }, [34] = { "Stormwind Stockade", 12 }, [36] = { "Deadmines", 6 },
+  [43] = { "Wailing Caverns", 1 }, [47] = { "Razorfen Kraul", 16 }, [48] = { "Blackfathom Deeps", 10 },
+  [70] = { "Uldaman", 22 }, [90] = { "Gnomeregan", 14 }, [109] = { "Sunken Temple", 28 },
+  [129] = { "Razorfen Downs", 20 }, [189] = { "Scarlet Monastery", 18, 163, 164, 165 },
+  [209] = { "Zul'Farrak", 24 }, [229] = { "Blackrock Spire", 32 }, [230] = { "Blackrock Depths", 30, 276 },
+  [269] = { "Opening of the Dark Portal", 171 }, [289] = { "Scholomance", 2 }, [329] = { "Stratholme", 40, 274 },
+  [349] = { "Maraudon", 26, 272, 273 }, [389] = { "Ragefire Chasm", 4 }, [429] = { "Dire Maul", 34, 36, 38 },
+  [540] = { "Hellfire Citadel: The Shattered Halls", 138 },
+  [542] = { "Hellfire Citadel: The Blood Furnace", 137 }, [543] = { "Hellfire Citadel: Ramparts", 136 },
+  [545] = { "Coilfang: The Steamvault", 147 }, [546] = { "Coilfang: The Underbog", 146 },
+  [547] = { "Coilfang: The Slave Pens", 140 }, [552] = { "Tempest Keep: The Arcatraz", 174 },
+  [553] = { "Tempest Keep: The Botanica", 173 }, [554] = { "Tempest Keep: The Mechanar", 172 },
+  [555] = { "Auchindoun: Shadow Labyrinth", 151 }, [556] = { "Auchindoun: Sethekk Halls", 150 },
+  [557] = { "Auchindoun: Mana-Tombs", 148 }, [558] = { "Auchindoun: Auchenai Crypts", 149 },
+  [560] = { "The Escape From Durnholde", 170 }, [574] = { "Utgarde Keep", 202 },
+  [575] = { "Utgarde Pinnacle", 203 }, [576] = { "The Nexus", 225 }, [578] = { "The Oculus", 206 },
+  [585] = { "Magister's Terrace", 198 }, [595] = { "The Culling of Stratholme" },
+  [599] = { "Halls of Stone", 208 }, [600] = { "Drak'Tharon Keep", 214 }, [601] = { "Azjol-Nerub", 204 },
+  [602] = { "Halls of Lightning", 207 }, [604] = { "Gundrak", 216 }, [608] = { "Violet Hold", 220 },
+  [619] = { "Ahn'kahet: The Old Kingdom", 218 }, [632] = { "The Forge of Souls", 251 },
+  [650] = { "Trial of the Champion", 245 }, [658] = { "Pit of Saron", 253 }, [668] = { "Halls of Reflection" },
+  [801] = { "Wailing Caverns Lite", 1 }, [804] = { "The Stockade", 12 },
+}
+
+-- The random dungeons the server chooses from by level: Classic, Burning Crusade, Lich King. It draws only from
+-- the one that fits the level of the player.
+local RANDOM = { 258, 259, 261 }
+
+local bar
+local enter                 -- lies on the bar's button while there is an invitation
+local waiting               -- the step just done, until it shows an effect: "search", "enter" or "leave"
+local auto = false          -- whether the auto mode runs
+local tries = 0             -- its steps in a row without an effect
+local asked, confirmed      -- the server's question at the last search, and the one the player said yes to
+local closedFor             -- key of the contract whose bar the player closed outside
+local closedHere = false    -- closed inside a dungeon: until the next loading screen
+local greeted = false       -- already said that this is the right dungeon
+local askedLocks = false    -- whether the server was asked which dungeons are open to the player
+local labels = {}           -- row of the Spirit Healer's window -> our text on it: whether the finder has its dungeon
+local entries               -- every entry of the finder in DUNGEONS, put together on first use
+local lastList, lastKey     -- of the contracts, as last seen
+
+local function service() return ProjectEbonhold.Contracts or {} end
+
+-- The contract for a dungeon that is taken and still counts at this level.
+local function current()
+  local contracts = service()
+  for _, contract in ipairs(contracts.list or {}) do
+    if contract.state == TAKEN and contract.kind ~= ZONE_KILLS and DUNGEONS[contract.mapId]
+        and not (contracts.Outgrown and contracts.Outgrown(contract)) then
+      return contract
+    end
+  end
+end
+
+local function nameOf(contract)
+  return contract.name ~= "" and contract.name or DUNGEONS[contract.mapId][1]
+end
+
+local function goalOf(contract)
+  return service().Describe and service().Describe(contract) or nameOf(contract)
+end
+
+-- ------------------------------------------------------------- place --
+
+local function normalize(name)
+  name = lower(name or "")
+  return match(name, "^the (.+)$") or name
+end
+
+-- names: how the client calls the dungeon the player is in, lower case and without "the". Returns "here",
+-- "elsewhere", or nil without a contract for a dungeon.
+function C.Where(names)
+  local contract = current()
+  if not contract then return nil end
+  local own = DUNGEONS[contract.mapId]
+  local wanted = { [normalize(nameOf(contract))] = true, [normalize(own[1])] = true }
+  for _, other in pairs(DUNGEONS) do
+    if own[2] and other[2] == own[2] then wanted[normalize(other[1])] = true end
+  end
+  for i = 1, #names do
+    if wanted[names[i]] then return "here" end
+  end
+  return "elsewhere"
+end
+
+local function isSearching()
+  local mode = GetLFGMode()
+  return mode == "queued" or mode == "rolecheck" or mode == "proposal"
+end
+
+-- "outside", "here", "elsewhere", or nil where the bar has no business.
+local function whereAmI()
+  local inside, kind = IsInInstance()
+  if not inside then return "outside" end
+  if kind ~= "party" then return nil end
+  local instance = GetInstanceInfo()
+  if not instance or instance == "" then
+    BE.Once("contract.refresh", 1, C.Refresh)
+    return nil
+  end
+  return C.Where({ normalize(instance), normalize(GetRealZoneText()) })
+end
+
+-- ------------------------------------------------------------ chance --
+-- Whether the Dungeon Finder can bring the dungeon of a contract at all, from the client's own list of dungeons
+-- and what the server says about each of them.
+
+local function askLocks()
+  if askedLocks or not RequestLFDPlayerLockInfo then return end
+  askedLocks = true             -- the finder's own window asks only when it is opened
+  RequestLFDPlayerLockInfo()
+end
+
+-- The levels at which the finder draws this entry: its own, as far as its random dungeon goes.
+local function levelsOf(entry)
+  local _, _, from, to, _, _, _, expansion = GetLFGDungeonInfo(entry)
+  if not from then return nil end
+  for _, random in ipairs(RANDOM) do
+    local _, _, first, last, _, _, _, of = GetLFGDungeonInfo(random)
+    if first and of == expansion then return max(from, first), min(to, last) end
+  end
+end
+
+-- Why the server keeps this entry from the player or someone of the party, in the game's words; nil if it does not.
+local function lockOf(entry)
+  for i = 1, GetLFDLockPlayerCount() do
+    local _, reason = GetLFDLockInfo(entry, i)
+    if reason and reason ~= 0 then return LFDConstructDeclinedMessage(entry) or "It is locked for you." end
+  end
+end
+
+-- How many of these entries can be drawn at this level, the first reason against one, and the levels of them all.
+local function count(entries, first, level)
+  local open, reason, lowest, highest = 0, nil, nil, nil
+  for i = first, #entries do
+    local from, to = levelsOf(entries[i])
+    if from and from <= to then
+      lowest, highest = min(lowest or from, from), max(highest or to, to)
+      if level >= from and level <= to then
+        local lock = lockOf(entries[i])
+        if lock then reason = reason or lock else open = open + 1 end
+      end
+    end
+  end
+  return open, reason, lowest, highest
+end
+
+local function everyEntry()
+  if entries then return entries end
+  local seen = {}
+  entries = {}
+  for _, dungeon in pairs(DUNGEONS) do
+    for i = 2, #dungeon do
+      if not seen[dungeon[i]] then
+        seen[dungeon[i]] = true
+        entries[#entries + 1] = dungeon[i]
+      end
+    end
+  end
+  return entries
+end
+
+local function good(text) return "|cff80d6a0" .. text .. "|r" end
+local function notYet(text) return "|cffe0a040" .. text .. "|r" end
+local function bad(text) return "|cffe33b3b" .. text .. "|r" end
+
+-- true or false, a text, and the same in two or three words; nil when the contract is not for a dungeon.
+function C.Chance(contract)
+  local dungeon = contract.kind ~= ZONE_KILLS and DUNGEONS[contract.mapId]
+  if not dungeon then return nil end
+  if not dungeon[2] then
+    return false, "The Dungeon Finder does not have this dungeon. You have to walk in.", bad("Not in finder")
+  end
+  local level = UnitLevel("player")
+  local open, reason, from, to = count(dungeon, 2, level)
+  if open > 0 then
+    return true, format("The Dungeon Finder can bring it: %d of the %d dungeons open to you.", open,
+      (count(everyEntry(), 1, level))), good("In finder")
+  end
+  if reason then return false, "The Dungeon Finder does not bring it: " .. reason, bad("Locked") end
+  if not from then return nil end
+  if level < from then
+    return false, from == to and format("Not yet: the Dungeon Finder brings it only at level %d.", from)
+      or format("Not yet: the Dungeon Finder brings it from level %d to %d.", from, to), notYet("From level " .. from)
+  elseif level > to then
+    return false, format("No longer: the Dungeon Finder brings it only up to level %d. You have to walk in.", to),
+      bad("Up to level " .. to)
+  end
+  return false, format("The Dungeon Finder does not bring it at level %d.", level), bad("Not in finder")
+end
+
+local function addChance(contract)
+  local possible, text = C.Chance(contract)
+  if not text then return end
+  if possible then
+    GameTooltip:AddLine(text, 0.50, 0.84, 0.63, true)
+  else
+    GameTooltip:AddLine(text, 0.89, 0.23, 0.23, true)
+  end
+end
+
+-- The rows of the Spirit Healer's window say in short whether the finder has the dungeon, below the bonus on the
+-- right. They have a tooltip of their own; the whole text is one more line in it.
+local function onCard(card)
+  local contract = card.data
+  if not contract or contract.state == DONE then return end
+  addChance(contract)
+  GameTooltip:Show()
+end
+
+local function dressCards()
+  local list = _G.EbonholdContractsFrame and _G.EbonholdContractsFrame.child
+  if not list then return end
+  askLocks()
+  for _, card in ipairs({ list:GetChildren() }) do
+    local contract, label = card.data, labels[card]
+    if contract and not label then
+      label = UI.Text(card, "GameFontHighlightSmall", "RIGHT")
+      label:SetPoint("TOPRIGHT", -10, -27)
+      labels[card] = label
+      card:HookScript("OnEnter", onCard)
+    end
+    if label then label:SetText(contract and contract.state ~= DONE and select(3, C.Chance(contract)) or "") end
+  end
+end
+
+-- --------------------------------------------------------------- bar --
+
+local function settings() return BE.db.contract end
+
+local function place()
+  bar:ClearAllPoints()
+  bar:SetPoint("TOP", UIParent, "TOP", settings().x, settings().y)
+end
+
+local function savePlace()
+  bar:StopMovingOrSizing()
+  settings().x = bar:GetCenter() - UIParent:GetCenter()
+  settings().y = bar:GetTop() - UIParent:GetTop()
+  place()
+  C.Refresh()                   -- the "Enter" button follows
+end
+
+local function stopAuto(reason)
+  if not auto then return end
+  auto, tries, confirmed = false, 0, nil
+  BE.Cancel("contract.auto")
+  if reason then BE.Print("Auto stopped: " .. reason) end
+  C.Refresh()
+end
+
+-- The server's question whether to search at this difficulty: its text and the name of its window, if it is open.
+local function question()
+  local window = StaticPopup_Visible(CONFIRM)
+  if window then return _G[window .. "Text"]:GetText(), window end
+end
+
+local function noEffect()
+  if waiting == "search" and question() then      -- the player has not answered it yet
+    return BE.After("contract.wait", ANSWER, noEffect)
+  end
+  local step = waiting
+  waiting = nil
+  if step == "leave" and whereAmI() == "elsewhere" then
+    BE.Print("The server did not take you out. Try the eye at the minimap, or walk out.")
+  end
+  if auto and step then
+    tries = tries + 1
+    if step == "search" and asked then
+      stopAuto("you did not confirm the search.")
+    elseif step == "enter" then
+      stopAuto("you did not get into the dungeon.")
+    elseif tries >= AUTO_TRIES then
+      stopAuto(step == "leave" and "the server does not take you out." or "the search does not start.")
+    end
+  end
+  C.Refresh()
+end
+
+local function await(step, seconds)
+  waiting = step
+  BE.After("contract.wait", seconds, noEffect)
+  C.Refresh()
+end
+
+-- byItself: a step of the auto mode, not a click.
+local function act(step, byItself)
+  if waiting or not step then return end
+  await(step, ANSWER)
+  if step == "leave" then
+    LFGTeleport(true)
+  elseif step == "search" then
+    LFDQueueFrame_Join()        -- the way of the finder's own button: difficulty, questions and all
+    local window
+    asked, window = question()
+    -- the player said yes to the very same question before, since the auto mode was started
+    if byItself and asked and asked == confirmed then _G[window .. "Button1"]:Click() end
+  end
+end
+
+local function canSearch() return type(LFD_IsEmpowered) ~= "function" or LFD_IsEmpowered() end
+
+local function autoStep()
+  if not auto or waiting or isSearching() then return end
+  if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return end
+  local where = whereAmI()
+  if where == "elsewhere" then
+    act("leave", true)
+  elseif where == "outside" and canSearch() then
+    act("search", true)
+  end
+end
+
+local function isRunning(contract)
+  return service().IsRunning and service().IsRunning(contract) or false
+end
+
+-- What the auto mode makes of the situation. The next step comes after a pause.
+local function drive(contract, where)
+  if not auto or not where then return end
+  if where == "here" then
+    stopAuto()                  -- greet() has told the player
+  elseif UnitIsDeadOrGhost("player") then
+    stopAuto("you are dead.")
+  elseif where == "outside" and isRunning(contract) then
+    stopAuto("the time of your contract is running already.")
+  elseif C.Chance(contract) == false then
+    stopAuto("the Dungeon Finder can not bring this dungeon.")
+  elseif not waiting and not isSearching() and not UnitAffectingCombat("player") then
+    BE.Once("contract.auto", AUTO_PAUSE, autoStep)
+  end
+end
+
+local function toggleAuto()
+  local contract = current()
+  if auto then return stopAuto("you turned it off.") end
+  if not contract then return end
+  auto, tries, confirmed = true, 0, nil
+  BE.Print("Auto: searches and leaves until you are in " .. nameOf(contract) .. ". Only the invitation needs your click.")
+  C.Refresh()
+end
+
+-- "Enter" can only be a button of the game's secure kind, and those can not be shown, hidden or moved in combat.
+-- It is not tied to the bar, else that would hold for the bar as well.
+local function buildEnter()
+  if not LFDDungeonReadyDialogEnterDungeonButton then return end
+  enter = CreateFrame("Button", "BetterEbonEnterButton", UIParent, "SecureActionButtonTemplate")
+  enter:SetSize(GO_WIDTH, 22)
+  enter:SetFrameStrata("HIGH")
+  enter:SetAttribute("type", "click")
+  enter:SetAttribute("clickbutton", LFDDungeonReadyDialogEnterDungeonButton)
+  UI.Skin(enter, 0.38, 0.15, 0.53, 1, 0.45)
+  local text = UI.Text(enter, "GameFontHighlightSmall", "CENTER")
+  text:SetPoint("CENTER")
+  text:SetText("Enter")
+  enter:SetScript("OnEnter", function(self) self:SetBackdropColor(0.52, 0.21, 0.73, 1) end)
+  enter:SetScript("OnLeave", function(self) self:SetBackdropColor(0.38, 0.15, 0.53, 1) end)
+  enter:Hide()
+end
+
+local function showEnter(shown)
+  if InCombatLockdown() then return end
+  if shown and not enter then buildEnter() end
+  if not enter then return end
+  local x, y = bar and bar.go:GetLeft(), bar and bar.go:GetBottom()
+  if not shown or not x or not y then return enter:Hide() end
+  enter:ClearAllPoints()
+  enter:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  enter:Show()
+end
+
+local function close()
+  local contract = current()
+  stopAuto("you closed the bar.")
+  if whereAmI() == "outside" then closedFor = contract and contract.key else closedHere = true end
+  C.Refresh()
+end
+
+local function showGoal(self)
+  local contract = current()
+  if not contract then return end
+  GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+  GameTooltip:SetText(nameOf(contract), 1, 0.82, 0)
+  GameTooltip:AddLine(goalOf(contract), 1, 1, 1, true)
+  addChance(contract)
+  GameTooltip:Show()
+end
+
+local function build()
+  bar = CreateFrame("Frame", nil, UIParent)
+  bar:SetSize(WIDTH, HEIGHT)
+  bar:SetFrameStrata("MEDIUM")
+  bar:SetClampedToScreen(true)
+  bar:SetMovable(true)
+  bar:EnableMouse(true)
+  bar:RegisterForDrag("LeftButton")
+  bar:SetScript("OnDragStart", bar.StartMoving)
+  bar:SetScript("OnDragStop", savePlace)
+  bar:SetScript("OnEnter", showGoal)
+  bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  UI.Skin(bar, 0.07, 0.07, 0.09, 0.80)
+
+  bar.text = UI.Text(bar, "GameFontHighlightSmall")
+  bar.text:SetPoint("TOPLEFT", 8, -7)
+  bar.text:SetPoint("TOPRIGHT", -22, -7)
+  bar.text:SetHeight(12)
+
+  local x = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
+  x:SetSize(20, 20)
+  x:SetPoint("TOPRIGHT", 0, 0)
+  x:SetScript("OnClick", close)
+
+  bar.go = UI.Button(bar, "", GO_WIDTH, function() act(bar.step) end)
+  bar.go:SetPoint("BOTTOMLEFT", 6, 5)
+  bar.auto = UI.Button(bar, "", 62, toggleAuto)
+  bar.auto:SetPoint("LEFT", bar.go, "RIGHT", 5, 0)
+  UI.Tip(bar.auto, "Auto",
+    "Searches and leaves by itself until you are in the dungeon of your contract. You only click \"Enter\" for each invitation. Click again to stop.")
+  bar.take = UI.Button(bar, "", 120, function()
+    stopAuto("you stay here.")
+    BE.Board.TakeAnyway()
+  end)
+  bar.take:SetPoint("LEFT", bar.auto, "RIGHT", 5, 0)
+  UI.Tip(bar.take, "Accept them anyway",
+    "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.")
+  place()
+end
+
+local function setStep(step, label, active, tip)
+  bar.step = step
+  bar.go:SetLabel(label)
+  bar.go:SetActive(active)
+  UI.Tip(bar.go, label, tip)
+end
+
+local function greet(contract)
+  if greeted then return end
+  greeted = true
+  if isRunning(contract) then return end    -- known already, after a /reload
+  local text = "This is it: " .. nameOf(contract)
+  if RaidNotice_AddMessage and RaidWarningFrame then
+    RaidNotice_AddMessage(RaidWarningFrame, text, ChatTypeInfo["RAID_WARNING"])
+  end
+  BE.Print(text .. ", the dungeon of your contract.")
+end
+
+-- Whether the bar has something to offer; fills it if so. Second value: whether an invitation waits for a click.
+local function paint(contract, where)
+  if not where or where == "here" then return false end
+  local outside = where == "outside"
+  if outside then
+    if closedFor == contract.key or UnitIsDeadOrGhost("player") then return false end
+    if isRunning(contract) then return false end          -- its dungeon is found
+  elseif closedHere then
+    return false
+  end
+
+  if not bar then build() end
+  local name = "|cffffd100" .. nameOf(contract) .. "|r"
+  local goal = goalOf(contract)
+  local possible, chance = C.Chance(contract)
+  if chance then goal = goal .. ".\n\n" .. (possible and "|cff80d6a0" or "|cffe33b3b") .. chance .. "|r" end
+  bar.text:SetText((possible == false and "|cffe33b3bNot in the finder:|r " or outside and "Contract: "
+    or "Not your contract: ") .. name)
+  local count = outside and 0 or BE.Board.Skipped()
+  UI.Show(bar.take, count > 0)
+  bar.take:SetLabel(format("Accept %d here", count))
+  bar.auto:SetLabel(auto and "Stop" or "Auto")
+  bar.auto:SetSelected(auto)
+  bar.auto:SetActive(auto or (possible ~= false and canSearch()))
+
+  local mode, answer = GetLFGMode()
+  if mode == "proposal" and answer == "unaccepted" then
+    setStep(nil, "Enter", false)           -- the button for it lies on top, except in combat
+    return true, true
+  elseif mode == "proposal" then
+    setStep(nil, BUSY.enter, false)
+  elseif waiting then
+    setStep(nil, BUSY[waiting], false)
+  elseif isSearching() then
+    setStep(nil, BUSY.search, false)
+  elseif not outside then
+    setStep("leave", "Leave", true, "Teleports you out of this dungeon.\n\nYour contract: " .. goal)
+  elseif not canSearch() then
+    setStep(nil, "Leader searches", false)
+  else
+    setStep("search", "Search", true,
+      "Searches a random dungeon at the difficulty set in the Dungeon Finder.\n\nYour contract: " .. goal)
+  end
+  return true
+end
+
+local function refresh()
+  local contract = current()
+  local key = contract and contract.key
+  if key ~= lastKey then
+    lastKey = key
+    greeted = false
+    stopAuto("your contract has changed.")
+    BE.Board.Changed()          -- other contracts are wanted now
+  end
+
+  local where = contract and whereAmI()
+  if where == "here" then
+    if settings().bar then greet(contract) end
+  elseif where == "elsewhere" or (where == "outside" and not UnitIsDeadOrGhost("player")) then
+    greeted = false
+  end
+  -- "enter" ends with the loading screen
+  if where and ((waiting == "leave" and where ~= "elsewhere") or (waiting == "search" and where ~= "outside")) then
+    waiting, tries = nil, 0
+  end
+  if waiting == "search" and isSearching() then
+    waiting, tries, confirmed = nil, 0, asked
+  end
+
+  if where and settings().bar then askLocks() end       -- without an answer the first search would fail, too
+  local healer = _G.EbonholdContractsFrame
+  if healer and healer:IsVisible() then dressCards() end        -- a level more, or the server's answer about locks
+
+  local shown, invited = false, false
+  if contract and settings().bar then shown, invited = paint(contract, where) end
+  if bar then UI.Show(bar, shown) end
+  showEnter(shown and invited)
+  drive(contract, where)
+end
+
+function C.Refresh() BE.Once("contract.refresh", 0.1, refresh) end
+
+-- ----------------------------------------------------------- settings --
+
+function C.IsEnabled() return settings().bar end
+
+function C.SetEnabled(on)
+  settings().bar = on and true or false
+  closedFor, closedHere = nil, false
+  if not on then stopAuto("the contract bar is off.") end
+  C.Refresh()
+end
+
+-- /be contract: also brings back a bar that was closed with its cross.
+function C.Toggle()
+  local off = settings().bar and not closedFor and not closedHere
+  C.SetEnabled(not off)
+  if off then
+    BE.Print("The contract bar is off. /be contract turns it on again.")
+  else
+    BE.Print("The contract bar is on" .. (current() and "." or
+      ". It comes up once you have a Spirit Healer's contract for a dungeon."))
+  end
+end
+
+-- ------------------------------------------------------------- events --
+
+local function onSpawn()
+  closedHere, waiting, tries = false, nil, 0
+  BE.Cancel("contract.wait")
+  BE.Cancel("contract.auto")
+  BE.After("contract.refresh", 0.5, refresh)
+end
+
+local function onLevelUp()
+  askedLocks = false            -- other dungeons are open now
+  C.Refresh()
+end
+
+-- Everyone has accepted: the loading screen comes next, not another search.
+local function onInvitationTaken() await("enter", ENTERING) end
+
+local function onInvitationFailed()
+  C.Refresh()
+  if not auto then return end
+  BE.After("contract.failed", 1, function()       -- with others the search may just go on
+    if not isSearching() then stopAuto("the invitation was declined or ran out.") end
+  end)
+end
+
+-- Comes right before the client locks the secure buttons.
+local function onCombat()
+  if enter then enter:Hide() end
+end
+
+BE.OnReady(function()
+  BE.On("PLAYER_ENTERING_WORLD", onSpawn)
+  BE.On("PLAYER_REGEN_DISABLED", onCombat)
+  BE.On("PLAYER_REGEN_ENABLED", C.Refresh)
+  BE.On("LFG_PROPOSAL_SUCCEEDED", onInvitationTaken)
+  BE.On("LFG_PROPOSAL_FAILED", onInvitationFailed)
+  hooksecurefunc("LeaveLFG", function() stopAuto("you left the queue.") end)
+  BE.On("PLAYER_LEVEL_UP", onLevelUp)
+  BE.On("LFG_LOCK_INFO_RECEIVED", C.Refresh)
+  for _, event in ipairs({ "LFG_UPDATE", "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_MEMBERS_CHANGED",
+      "PARTY_LEADER_CHANGED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+    BE.On(event, C.Refresh)
+  end
+  if type(service().Refresh) == "function" then hooksecurefunc(service(), "Refresh", dressCards) end
+  -- The server's UI redraws its run frame after every contract message, and while a contract's time runs. Each
+  -- message brings a new list, so that is the sign of news.
+  local run = ProjectEbonhold.PlayerRunUI
+  if run and type(run.UpdateBracket) == "function" then
+    hooksecurefunc(run, "UpdateBracket", function()
+      local list = service().list
+      if list == lastList then return end
+      lastList = list
+      C.Refresh()
+    end)
+  end
+  C.Refresh()
+end)

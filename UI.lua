@@ -163,6 +163,7 @@ function UI.EditBox(parent, width, placeholder, onChanged)
   local hint = UI.Text(box, "GameFontDisableSmall")
   hint:SetPoint("LEFT", 7, 0)
   hint:SetText(placeholder or "")
+  box.hint = hint
   box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   box:SetScript("OnTextChanged", function(self)

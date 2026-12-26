@@ -1,6 +1,7 @@
 -- BetterEbon - the window with every page (/be), the small menu at the minimap button and the
 -- slash commands. The Hero Board pages come from BoardDock.lua, Mass Abandon from MassAbandon.lua,
--- Quest Summary from QuestSummary.lua, Affixes from Affixes.lua, Affix Plan from AffixPlan.lua.
+-- Quest Summary from QuestSummary.lua, Affixes from Affixes.lua, Affix Plan from AffixPlan.lua,
+-- Copy Affixes from AffixCopy.lua, Echo Build from EchoBuild.lua.
 
 local _, BE = ...
 local UI = BE.UI
@@ -8,7 +9,7 @@ local UI = BE.UI
 local ipairs = ipairs
 local lower = string.lower
 
-local WIDTH, HEIGHT = 662, 520
+local WIDTH, HEIGHT = 800, 520
 local window, pages, tabs, currentPage
 local minimapButton, menu
 
@@ -42,9 +43,13 @@ local function buildOptionsPage()
     function(value) BE.Update.SetEnabled(value) end,
     "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Off: the channel is left. /be update opens the download."), 0, -234)
 
+  page:Heading("Spirit Healer's contract", -270)
+  page:Add(UI.Check(page, "Show the contract bar", BE.Contract.IsEnabled, BE.Contract.SetEnabled,
+    "Helps to find the dungeon of your contract: a small bar with one button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. Drag it where you like. /be contract turns it on or off."), 0, -292)
+
   local help = UI.Text(page, "GameFontHighlight")
-  help:SetPoint("TOPLEFT", 4, -278)
-  help:SetPoint("TOPRIGHT", -4, -278)
+  help:SetPoint("TOPLEFT", 4, -332)
+  help:SetPoint("TOPRIGHT", -4, -332)
   help:SetText("Searching the skill tree:\n\n"
     .. "|cffffd100fire damage|r  finds nodes with both words in name or description\n"
     .. "|cffffd100\"critical strike\"|r  finds exactly this phrase\n\n"
@@ -55,7 +60,7 @@ end
 
 -- -------------------------------------------------------------- window --
 
-local SETTINGS, CUSTOM, ABANDON, SUMMARY, AFFIXES, PLAN, OPTIONS = 1, 2, 3, 4, 5, 6, 7
+local SETTINGS, CUSTOM, ABANDON, SUMMARY, AFFIXES, PLAN, COPY, ECHOES, OPTIONS = 1, 2, 3, 4, 5, 6, 7, 8, 9
 local PAGES = {
   { "Hero Board", function() return BE.Dock.BuildSettings(window, 64) end },
   { "Custom List", function() return BE.Dock.BuildCustom(window, 64) end },
@@ -63,6 +68,8 @@ local PAGES = {
   { "Quest Summary", function() return BE.Summary.BuildPage(window, 64) end },
   { "Affixes", function() return BE.Affixes.BuildPage(window, 64) end },
   { "Affix Plan", function() return BE.Plan.BuildPage(window, 64) end },
+  { "Copy Affixes", function() return BE.Copy.BuildPage(window, 64) end },
+  { "Echo Build", function() return BE.Echoes.BuildPage(window, 64) end },
   { "Options", buildOptionsPage },
 }
 
@@ -93,8 +100,8 @@ local function buildWindow()
   UI.Version(window)
   pages, tabs = {}, {}
   for i, info in ipairs(PAGES) do
-    tabs[i] = UI.Button(window, info[1], 86, function() openPage(i) end)
-    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 92, -34)
+    tabs[i] = UI.Button(window, info[1], 82, function() openPage(i) end)
+    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 87, -34)
   end
   window:SetScript("OnShow", function(self) openPage(self.last or SETTINGS) end)
   window:SetScript("OnHide", closePage)
@@ -161,6 +168,10 @@ local function buildMenu()
     function() toggleWindow(AFFIXES) end)
   entry("Affix Plan", "The affixes on your gear, and which piece should carry which so that as many as possible fit.",
     function() toggleWindow(PLAN) end)
+  entry("Copy Affixes", "Puts your learned affixes on spare gear in your bags, to trade it. Says how many items that requires.",
+    function() toggleWindow(COPY) end)
+  entry("Echo Build", "Paste an echo build and see which of its echoes are still locked, and where their tomes drop.",
+    function() toggleWindow(ECHOES) end)
   entry("Skill Tree", "Opens the Soul Ash skill tree. Its search box also finds descriptions.", openTree)
   y = y - 6
   entry("All Settings", "Opens the big window with every page, like /be.",
@@ -280,6 +291,9 @@ local COMMANDS = {
   mats = function() toggleWindow(SUMMARY) end,
   affixes = function() toggleWindow(AFFIXES) end,
   plan = function() toggleWindow(PLAN) end,
+  copy = function() toggleWindow(COPY) end,
+  echoes = function() toggleWindow(ECHOES) end,
+  contract = function() BE.Contract.Toggle() end,
   tree = openTree,
   options = function() toggleWindow(OPTIONS) end,
   update = function() BE.Update.ShowLink() end,

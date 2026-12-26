@@ -36,6 +36,10 @@ local RANGES = { { 0, "the whole zone" } }
 for _, yards in ipairs({ 200, 400, 700, 1000, 1500 }) do
   RANGES[#RANGES + 1] = { yards, format("within %d yards", yards) }
 end
+local DELAYS = { { 0, "at once" } }
+for _, seconds in ipairs({ 3, 5, 10, 15, 20, 30, 60 }) do
+  DELAYS[#DELAYS + 1] = { seconds, format("after %d seconds", seconds) }
+end
 
 function D.BuildSettings(parent, top)
   local page = UI.Page(parent, top)
@@ -50,6 +54,12 @@ function D.BuildSettings(parent, top)
     page:Add(UI.Cycle(page, "When I leave: ", 250, LEAVE,
       function() return cfg()[key] end,
       function(value) cfg()[key] = value end, tip), RIGHT, y)
+  end
+  local function delay(key, prefix, width, x, y, title, tip)
+    local button = page:Add(UI.Cycle(page, prefix, width, DELAYS,
+      function() return cfg()[key] end,
+      function(value) cfg()[key] = value; BE.Board.Changed() end), x, y)
+    UI.Tip(button, title, tip .. "\nLeft click: next, right click: previous.")
   end
 
   page:Add(UI.Check(page, "Enable AutoHeroBoard", BE.Board.IsEnabled, BE.Board.SetEnabled,
@@ -70,9 +80,15 @@ function D.BuildSettings(parent, top)
 
   page:Heading("Current instance", -74)
   check("instance", "Accept automatically", 0, -96, "Dungeon and raid contracts for the instance you are in.")
+  delay("instanceDelay", "", 104, 156, -97, "Wait before accepting",
+    "How long you have to be in the instance before its contracts are accepted. Leave sooner, and nothing was accepted. Every loading screen starts the wait again.")
   check("instanceRepeat", "Repeat when done", 0, -120, "Off: only contracts you have not finished yet since the last reset.")
+  check("contractOnly", "Contract only", 156, -120,
+    "While you hold a Spirit Healer's contract for a dungeon, the contracts of other dungeons are left alone. A small bar lets you accept them anyway. In the right dungeon they are accepted without the wait. Without such a contract this changes nothing.")
   leave("instanceLeave", -97,
     "What happens to unfinished contracts of an instance you walk out of. Dying and running back does not count as leaving.")
+  delay("leaveDelay", "That happens: ", 250, RIGHT, -121, "Wait after leaving",
+    "How long after you left an instance you are asked about its contracts. A new search in the Dungeon Finder asks at once. In the next instance you are not asked, but with the next search.")
 
   page:Heading("Current area", -152)
   check("area", "Accept automatically", 0, -174, "Open world contracts for the zone you are in.")

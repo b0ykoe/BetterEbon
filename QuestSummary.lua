@@ -7,8 +7,8 @@
 -- when it opens and when one of them changes; nothing runs while it is closed.
 --
 -- Prices are taken from the auction list on screen, whoever searched for it: the lowest buyout for
--- one piece. Nothing is searched for the sake of a price. Affixes.lua shares the prices, the search and
--- the place beside the auction house.
+-- one piece. Nothing is searched for the sake of a price. Affixes.lua and EchoBuild.lua share the prices,
+-- the search and the place beside the auction house.
 
 local _, BE = ...
 local UI, Q = BE.UI, BE.Quests
@@ -90,7 +90,10 @@ local function showPrices()
   S.Refresh()
   BE.Affixes.Refresh()
   BE.Plan.Refresh()
+  BE.Echoes.Refresh()
 end
+
+local function isWanted(name) return wanted[name] or BE.Echoes.Wants(name) end
 
 -- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, of
 -- the item that was searched by its full name, and of every affix.
@@ -121,9 +124,9 @@ local function readAuctions()
   end
   local all, now = seen >= total, time()
   for key, each in pairs(lowest) do
-    if key == scan.text or wanted[key] then prices[key] = { ceil(each), now, all } end
+    if key == scan.text or isWanted(key) then prices[key] = { ceil(each), now, all } end
   end
-  if all and loaded and not query.filtered and wanted[scan.text] and not lowest[scan.text] then
+  if all and loaded and not query.filtered and isWanted(scan.text) and not lowest[scan.text] then
     prices[scan.text] = { 0, now, true }
   end
   BE.Affixes.StorePrices(prices, lowest, scan.text, all and loaded and not query.filtered)
@@ -543,6 +546,7 @@ end
 local TABS = {
   { "quests", "Quest Summary", function() return S.BuildPage(pane, 36) end },
   { "affixes", "Affixes", function() return BE.Affixes.BuildPage(pane, 36) end },
+  { "echoes", "Echo Build", function() return BE.Echoes.BuildPage(pane, 36) end },
 }
 
 local function buildPane()
@@ -557,8 +561,8 @@ local function buildPane()
 
   local pages, tabs = {}, {}
   for i, info in ipairs(TABS) do
-    tabs[i] = UI.Button(pane, info[2], 110, function() pane:Select(info[1]) end)
-    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 114, -9)
+    tabs[i] = UI.Button(pane, info[2], 90, function() pane:Select(info[1]) end)
+    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 94, -9)
   end
   function pane:Select(tab)
     cfg.tab = tab

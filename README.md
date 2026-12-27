@@ -1,7 +1,8 @@
 # BetterEbon
 
 An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts,
-mass quest abandon, shopping and craft lists for your quests, missing affixes and the tomes of your echo build,
+mass quest abandon, shopping and craft lists for your quests, buying and selling at the auction house with a price
+history, missing affixes and the tomes of your echo build,
 a better skill tree with colors and the values of every rank, one friends list and one overview for all your characters,
 the way to the nearest Demonic Portal, statistics with graphs about what you earn, the dungeons you have left this hour,
 and an info bar with FPS, latency, Soul Ashes, quests and more.
@@ -109,9 +110,39 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
 - Can include contracts you have not accepted yet, to shop ahead.
 - Counts the wishlist of the craft list, too, until you have the finished items. Uncheck "Wishlist" to see only your
   quests.
-- One click on an item gets it: out of the bank if that is open, from the merchant if he sells it, else it searches the
-  auction house. Point at the item to see which. The list also sits beside the auction house window.
+- One click on an item gets it: out of the bank if that is open, from the merchant if he sells it, else it looks for it
+  in the auction house. Point at the item to see which.
 - Remembers the lowest buyout of every item you searched, and tells whether crafting or buying is cheaper.
+
+### Auction house
+
+A list beside the auction house with five pages: "Quests" is the Quest Summary, "Affixes" and "Echoes" are described
+below, and two more buy and sell. Its cross, our icon beside the cross of the auction house, or Options turns it off.
+
+- **Buy** shops up to a limit: an amount, an amount of gold, or both. You can also set the most you want to pay for each.
+  A click on an item of the page "Quests" fills in its name and how many you miss, "Next of my quests" brings up one
+  after the other.
+  - It looks at every auction of the item and picks the cheapest for what you still want. The button says before what it
+    buys, for example "Buy 20 for 3g 40s". One click buys one auction, then the next one comes up.
+  - At a limit the button turns gray. The gold limit is never exceeded. The last stack can have more than you still
+    want if that is the cheapest way; the page says so, and "Not one more" leaves such stacks out.
+  - A click on an auction in the list picks that one instead. Your own auctions are left out.
+  - What you have bought is in your mail. Until you take it out, it is not asked for a second time.
+- **Sell** lists what is in your bags and can be sold, the most valuable first. A click on an item puts it into the
+  game's own form, looks at what others ask, and fills in stacks and prices. You can still change everything there.
+  - Choose how far below the cheapest offer you want to be: the same, 1 copper, 1% or 5% less. It never goes below your
+    own auctions.
+  - "Lowest" is the least you want for one piece. It is remembered for every item, and nothing is posted below it.
+  - It says what you would get and what the deposit is, and warns you if a merchant pays more.
+  - The button says before what it posts, for example "Post 5 x 20 for 23s a stack". One click posts all stacks of this
+    item, gear one piece at a time. Bid and buyout are the same unless you change them.
+- **Scan prices**, at the bottom, looks up what you still need, what is in your bags, or the whole auction house, page by
+  page. The last one can take some minutes. The button shows the page, how many there are and the time that is
+  left, for example "12 / 340 ~4 min"; a click stops it. It only reads. Gear is left out of the big scan, apart from
+  its affixes.
+- What you bought and sold, your profit and how the price of an item went are on the page "Statistics", under
+  "Auctions".
+- Nothing is bought or posted by itself: each time it takes your click.
 
 ### Shopping list at merchants
 
@@ -330,6 +361,9 @@ of them together, and about which time.
 - **Leveling**: every run from level 1 on, as a line next to the average of your other runs and the fastest one: how long
   each level took, or how long until you had it.
 - **Records**: your best hour, day and dungeon, the fastest clear of every dungeon, and your fastest way to level 80.
+- **Auctions**: what you bought and sold at the auction house, item by item: how many, for how much each, your profit,
+  and the price now against a week before. Click an item to see below how its price went, next to what you paid and
+  got. "Show: every price" lists every item with a known price, also those you never traded.
 
 Good to know:
 
@@ -340,6 +374,10 @@ Good to know:
 - What a contract brings counts where you turn it in. Its own row says how much of that it was.
 - Gold from mail, trades and the shared banks is not earned, so it does not count. What you sold at the auction house
   does, once you take it out of the mail.
+- Profit at the auction house is what you got, less the deposits and what the pieces you sold had cost you there. Pieces
+  you found or made cost nothing in it. An auction you win with a bid is not counted as bought.
+- Prices are the lowest of each day and come in whenever you search or scan. After 30 days the lowest of each week is
+  kept, for 90 days in all.
 
 ### Skill tree
 

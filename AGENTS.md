@@ -22,7 +22,9 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 - The rules of the server forbid bots, scripts and automation (project-ebonhold.com/rules). The maintainer has
   stated (2026-12-26) that Ebonhold allows the auto mode of the contract bar (`ContractRun.lua`): searching in the
   Dungeon Finder and leaving a wrong dungeon by itself. That covers nothing else. Whatever spends or destroys
-  something of the player needs a click for each step and says before what it will do.
+  something of the player needs a click for each step and says before what it will do. At the auction house that is one
+  click for each auction bought and for each item posted; only the price scan goes on by itself, because it spends
+  nothing (2026-12-27).
 - The server tells the client about every open Demonic Portal, but its own map hides those the character has not come
   across. The maintainer has decided (2026-12-27) that `Portals.lua` shows all of them. It never travels by itself.
 - `ReferenceAddons/` holds other people's addons. Read them, never change, commit or ship them.
@@ -43,12 +45,16 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `Portals.lua` | open Demonic Portals: the bar with the arrow, travel to the waystone next to one, and the marks on the world map |
 | `Stats.lua` | counts what every character earns, how long it takes and where: totals, days, hours, sessions, runs, and a log of dungeons, portals and contracts. The counters are listed at its top |
 | `Charts.lua` | the charts of that page: lines or bars with a legend, small lines, and a map of squares |
-| `StatsPage.lua` | the page with the statistics. Its views are listed at the end: overview, graph, share, week, comparison, portals, history, levels and records |
+| `StatsPage.lua` | the page with the statistics. Its views are listed at the end: overview, graph, share, week, comparison, portals, history, levels, records and auctions |
 | `MassAbandon.lua` | Mass Abandon page and the checkboxes in the quest log |
 | `Recipes.lua` | generated: what crafted items are made of |
 | `Bank.lua` | what lies in the personal bank, the Extended Bank and the Warband Bank, for `QuestSummary.lua`, `BankPull.lua` and `CraftList.lua`, and which bags the two of the server have, for `Characters.lua` |
 | `Vendor.lua` | which materials merchants sell and for how much, and the list beside a merchant of what is missing and sold there; one click buys one item |
-| `QuestSummary.lua` | materials for the quests and the wishlist, auction house search and prices; what a click on a material does: bank, merchant or auction house |
+| `QuestSummary.lua` | materials for the quests and the wishlist, auction house search, the remembered prices and the list beside the auction house with its pages; what a click on a material does: bank, merchant or auction house |
+| `Auction.lua` | searches all auctions of an item, page after page through the game's own search, and scans prices. It only reads, runs only after a click, and looks for the answer every 0.1 s only as long as it runs |
+| `AuctionBuy.lua` | the page "Buy" beside the auction house: buys up to an amount or a gold limit, one click for each auction |
+| `AuctionSell.lua` | the page "Sell" beside it: fills the game's own form with stacks and prices, one click posts one item |
+| `AuctionLog.lua` | what every item was bought, posted and sold for (counted in the buckets of `Stats.lua`), and the course of its price from day to day; the view "Auctions" of `StatsPage.lua` shows both. It looks nothing up by itself |
 | `BankPull.lua` | the list beside the bank and the button below it that takes out what the list of `QuestSummary.lua` names; one click moves the stacks one after the other |
 | `CraftList.lua` | the list beside the profession window: what the quests still want crafted, a wishlist, and a search for any recipe with its materials; one click crafts one recipe, or opens its profession. Also the button "Craft for quests" in the window |
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |

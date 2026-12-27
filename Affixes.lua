@@ -145,15 +145,18 @@ end
 
 -- lowest: the lowest buyouts of the search for `text`, by key. complete: every auction it finds was
 -- seen. That tells about all auctions of an affix only if the search finds every item named after it.
+-- text = nil: it was the whole auction house.
 function A.StorePrices(prices, lowest, text, complete)
   local now = time()
   for _, family in ipairs(readFamilies()) do
     for _, entry in ipairs(family.ranks) do
       local each, old = lowest[entry.key], prices[entry.key]
-      local all = complete and text ~= "" and find(entry.suffix, text, 1, true) ~= nil
+      local all = complete and (not text or text ~= "" and find(entry.suffix, text, 1, true) ~= nil)
       if each then
+        BE.Trade.Seen(entry.key, entry.name)
+        BE.Trade.Price(entry.key, each, all)
         if all or not old or old[1] == 0 or each <= old[1] or now - old[2] > PRICE_KEPT then
-          prices[entry.key] = { ceil(each), now, all }
+          prices[entry.key] = { ceil(each), now, all and true or false }
         end
       elseif all then
         prices[entry.key] = { 0, now, true }

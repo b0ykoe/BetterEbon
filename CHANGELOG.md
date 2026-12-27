@@ -3,6 +3,30 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.20.0 - 2026-12-28
+
+### Added
+- Auction house: a page "Buy" in the list beside it shops up to a limit, an amount, an amount of gold or both, and at
+  most at your price for each. It finds the cheapest auctions, the button says before what it buys, and one click buys
+  one auction.
+- Auction house: a click on something your quests or your wishlist miss opens that page with the amount filled in. "Next
+  of my quests" goes on with the next item.
+- Auction house: a page "Sell" lists what in your bags can be sold. A click fills stacks and prices into the game's own
+  form, a bit below the cheapest offer, but never below your lowest price or what a merchant pays. A second click posts
+  all stacks of this item.
+- Auction house: "Scan prices" looks up what you still need, what is in your bags, or the whole auction house. The
+  button shows the page, how many there are and how long it still takes. It buys nothing, and a click stops it.
+- Statistics: the new view "Auctions" shows for every item how much of it you bought and sold, for how much each, and
+  your profit, with the totals for the time you choose. It counts from this version on.
+- Statistics: the same view remembers the price of every item you look up or scan at the auction house, and shows as a
+  graph how it went over the last 7, 30 or 90 days, next to what you paid and got.
+- Auction house: the tooltips of the list and of the page "Sell" show the lowest, highest and average price of the last
+  30 days.
+
+### Changed
+- Auction house: the pages of the list are called "Quests", "Affixes", "Echoes", "Buy" and "Sell".
+- Prices: a search that has not seen every page no longer replaces a lower price of the last hour.
+
 ## 1.19.2 - 2026-12-27
 
 ### Changed

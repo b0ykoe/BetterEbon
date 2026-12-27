@@ -9,7 +9,7 @@ local G = {}
 BE.StatsPage = G
 
 local ipairs, pairs, next, time, date = ipairs, pairs, next, time, date
-local floor, max, abs = math.floor, math.max, math.abs
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local format, match, gsub, sort = string.format, string.match, string.gsub, table.sort
 
 local INNER = 800           -- the width of a page, see Panel.lua
@@ -171,8 +171,8 @@ end
 
 local function mergeBucket(into, from)
   S.Merge(into.c, from.c)
-  for _, part in ipairs({ "kind", "tier" }) do
-    for key, c in pairs(from[part] or {}) do
+  for _, part in ipairs({ "kind", "tier", "trade" }) do
+    for key, c in pairs(into[part] and from[part] or {}) do
       into[part][key] = into[part][key] or {}
       S.Merge(into[part][key], c)
     end
@@ -180,7 +180,7 @@ local function mergeBucket(into, from)
 end
 
 local function gather(period, list)
-  local sum = { c = {}, kind = {}, tier = {} }
+  local sum = { c = {}, kind = {}, tier = {}, trade = {} }
   for _, char in ipairs(list or sources(period)) do
     if period == "session" then
       mergeBucket(sum, char.session)
@@ -1234,12 +1234,244 @@ local function buildRecords()
   return page
 end
 
+-- ------------------------------------------------------------ auctions --
+
+local SHOWN = { { "traded", "what you traded" }, { "prices", "every price" } }
+local COURSES = { session = 30, today = 30, week = 7, month = 30, all = 90 }       -- days in the graph
+local ROWS = 188                    -- the height of the list
+local MOST = 500                    -- items in it
+local PAID = { KINDS[2][2], KINDS[2][3], KINDS[2][4] }
+local GOT = { KINDS[3][2], KINDS[3][3], KINDS[3][4] }
+
+-- What one piece has cost, and what one has brought.
+local function paidFor(c) return (c.bn or 0) > 0 and c.bg / c.bn or nil end
+local function gotFor(c) return (c.sn or 0) > 0 and (c.sg - (c.su or 0)) / c.sn or nil end
+
+-- What the pieces that were sold had cost. ever: the same counters for all time, for they may have been bought long
+-- before. Who has sold more than was bought has found or made the rest.
+local function costOf(c, ever)
+  local each = ever and paidFor(ever)
+  if not each or not c.sn then return 0 end
+  return c.sn * min(1, ever.bn / max(1, ever.sn or 0)) * each
+end
+
+-- nil if nothing was sold or posted: what was only bought is no loss.
+local function profitOf(c, ever)
+  if not c.sa and not c.d then return nil end
+  return (c.sg or 0) - (c.d or 0) - costOf(c, ever)
+end
+
+local function buildAuctions()
+  local T = BE.Trade
+  local page = newView(2)
+  local terms, sortBy, down = {}, nil, true
+  local rows, selected, facts = {}, nil, ""
+  page:Put(UI.Choice(page, "Show: ", 0, SHOWN, function() return view().auctions end, function(value)
+    view().auctions, sortBy, down = value, nil, true
+    page:Refresh()
+  end, "The items you bought and sold, or every item with a price. Prices come in whenever you search or scan at the "
+    .. "auction house."))
+  page:Put(UI.EditBox(page, 0, "Search an item", function(text)
+    terms = BE.ParseSearch(text)
+    BE.Once("stats.auctions", 0.2, function() page:Refresh() end)
+  end), 2)
+  local summary = page:Status()
+
+  local keys = { "name", "bn", "paid", "sn", "got", "profit", "price", "ago", "change" }
+  local list = UI.Table(page, {
+    { "Item", x = 8, width = 206 }, { "Bought", right = 268, width = 50 },
+    { "Paid each", right = 348, width = 76, tip = "What one piece has cost you on average." },
+    { "Sold", right = 400, width = 48 },
+    { "Got each", right = 480, width = 76, tip = "What one piece has brought you, after the cut of the auction house. "
+      .. "The deposit you got back is in it." },
+    { "Profit", right = 562, width = 78, tip = "What you got, less the deposits and what the pieces you sold had cost "
+      .. "you. Pieces you found or made cost nothing here." },
+    { "Price", right = 640, width = 74, tip = "The lowest price of the last day it was seen." },
+    { "Seen", right = 706, width = 62 },
+    { "Change", right = 780, width = 68, tip = "Against a week before." },
+  }, page.y, function(i)
+    local key = keys[i]
+    if sortBy == key then down = not down else sortBy, down = key, key ~= "name" and key ~= "ago" end
+    page:Refresh()
+  end)
+  list:SetPoint("TOPLEFT", 0, page.y - 18)
+  list:SetSize(INNER, ROWS)
+  local below = page.y - 18 - ROWS - 8
+  local title = UI.Text(page, "GameFontHighlightSmall")
+  title:SetPoint("TOPLEFT", 0, below)
+  title:SetWidth(INNER)
+  title:SetHeight(12)
+  local chart = BE.Charts.New(page, INNER, VIEW + below - 18)
+  chart:SetPoint("TOPLEFT", 0, below - 18)
+
+  -- { key, name, id, c = its counters, ever = those of all time, and what is in the columns }
+  local function collect()
+    local trades, ever = gather(view().period).trade, gather("all").trade
+    rows = {}
+    local function put(row, name)
+      row.c, row.ever = trades[name] or {}, ever[name]
+      row.bn, row.paid, row.sn, row.got = row.c.bn, paidFor(row.c), row.c.sn, gotFor(row.c)
+      row.profit = profitOf(row.c, row.ever)
+      rows[#rows + 1] = row
+    end
+    if view().auctions == "prices" then
+      local names = {}
+      for name in pairs(trades) do names[name:lower()] = name end
+      for _, row in ipairs(T.List(terms)) do put(row, names[row.key] or row.name) end
+      facts = format("%d %s with a price. More come in whenever you search or scan at the auction house.", #rows,
+        #rows == 1 and "item" or "items")
+      return
+    end
+    local paid, got, bought, sold, deposits, profit = 0, 0, 0, 0, 0, 0
+    for name, c in pairs(trades) do
+      if BE.HasAll(name:lower(), terms) then
+        put(T.Latest(name:lower()) or { key = name:lower(), name = name }, name)
+        paid, got, deposits = paid + (c.bg or 0), got + (c.sg or 0), deposits + (c.d or 0)
+        bought, sold, profit = bought + (c.ba or 0), sold + (c.sa or 0), profit + (rows[#rows].profit or 0)
+      end
+    end
+    facts = #rows == 0 and "" or format("Bought in %d auctions for %s. Sold %d for %s. Deposits %s. Profit %s.", bought,
+      S.Money(paid), sold, S.Money(got), S.Money(deposits), S.Money(profit))
+  end
+
+  local function order()
+    -- without a choice: what moved the most gold, or by name
+    local all = view().auctions == "prices"
+    local function rank(row)
+      if sortBy then return row[sortBy] end
+      return (row.c.bg or 0) + (row.c.sg or 0) + (row.c.d or 0)
+    end
+    sort(rows, function(a, b)
+      if sortBy == "name" or all and not sortBy then
+        if a.name == b.name then return a.key < b.key end
+        if sortBy and down then return a.name > b.name end
+        return a.name < b.name
+      end
+      local x, y = rank(a), rank(b)
+      if x == y then return a.key < b.key end
+      if not x or not y then return x ~= nil end           -- those without a number come last
+      if down then return x > y end
+      return x < y
+    end)
+  end
+
+  local function addTrade(tip, row)
+    local c = row.c
+    local function line(label, text) tip:AddDoubleLine(label, text, 0.7, 0.7, 0.7, 1, 1, 1) end
+    local function auctions(count) return count == 1 and "1 auction" or count .. " auctions" end
+    if c.ba then line("Bought", format("%s, %d for %s", auctions(c.ba), c.bn or 0, S.Money(c.bg or 0))) end
+    if c.pa then line("Posted", format("%s, %d in all", auctions(c.pa), c.pn or 0)) end
+    if c.sa then
+      line("Sold", format("%s, %s for %s", auctions(c.sa), c.sn or "?", S.Money(c.sg or 0)))
+      if c.su then tip:AddLine("How many pieces some of them had is not known.", 0.7, 0.7, 0.7, true) end
+    end
+    if c.d then line("Deposits", S.Money(c.d)) end
+    local cost = costOf(c, row.ever)
+    if cost > 0 then line("What the sold ones had cost", S.Money(cost)) end
+    T.AddLines(tip, row.key)
+  end
+
+  local function draw(row)
+    if not row then
+      title:SetText("")
+      return chart:Set({ count = 1, labels = {}, series = {},
+        empty = "Buy, sell or search something at the auction house, then its prices show up here." })
+    end
+    local days = COURSES[view().period]
+    local prices, old = T.Course(row.key, days)
+    local paid, got, labels, traded = {}, {}, {}, {}
+    for i = 1, days do
+      local at, c = T.TimeOf(days, i), {}
+      for _, char in ipairs(chars()) do
+        local day = char.days[S.DayOf(at)]
+        if day and day.trade and day.trade[row.name] then S.Merge(c, day.trade[row.name]) end
+      end
+      labels[i], traded[i], paid[i], got[i] = date("%b %d", at), c, paidFor(c), gotFor(c)
+    end
+    local series = {}
+    local function add(name, color, values)
+      if next(values) then series[#series + 1] = { name = name, color = color, values = values } end
+    end
+    add("Lowest price", UI.ACCENT, prices)
+    add("You paid", PAID, paid)
+    add("You got", GOT, got)
+    local low, high, average, count = T.Range(row.key, days)
+    title:SetText(format("|cffffd100%s|r%s", row.name, count > 0 and format("   %s to %s in %d days, on average %s",
+      S.Money(low), S.Money(high), days, S.Money(average)) or ""))
+    local function addDay(tip, i)
+      local c = traded[i]
+      local function line(label, text) tip:AddDoubleLine(label, text, 0.7, 0.7, 0.7, 1, 1, 1) end
+      tip:SetText(date("%A, %b %d", T.TimeOf(days, i)), 1, 0.82, 0)
+      if prices[i] then line("Lowest price", S.Money(prices[i])) end
+      if prices[i] and old[i] > 0 then
+        tip:AddLine(format("Not looked up on this day: it is from %d %s before.", old[i],
+          old[i] == 1 and "day" or "days"), 0.7, 0.7, 0.7, true)
+      end
+      if paid[i] then line("You paid", format("%s each for %d", S.Money(paid[i]), c.bn)) end
+      if got[i] then line("You got", format("%s each for %d", S.Money(got[i]), c.sn)) end
+    end
+    chart:Set({ count = days, labels = labels, series = series, show = S.Money, tip = addDay,
+      empty = "No price in this time. Search the item at the auction house, or scan its prices." })
+  end
+
+  local function seen(row)
+    if not row.ago then return "-" end
+    return row.ago == 0 and "today" or row.ago == 1 and "1 day" or row.ago .. " days"
+  end
+
+  local function paint(keep)
+    local lines, shown = {}, nil
+    for _, row in ipairs(rows) do
+      if row.key == selected then shown = row end
+    end
+    shown = shown or rows[1]
+    for i = 1, min(#rows, MOST) do
+      local row = rows[i]
+      local profit = row.profit
+      lines[i] = {
+        cells = { (row == shown and "|cffffd100>|r " or "") .. row.name, row.bn and S.Short(row.bn) or "-",
+          row.paid and S.Money(row.paid) or "-", row.sn and S.Short(row.sn) or "-", row.got and S.Money(row.got) or "-",
+          profit and (profit < 0 and "|cffff6060" or "|cff40ff40") .. S.Money(profit) .. "|r" or "-",
+          row.price and S.Money(row.price) or "-", seen(row), row.change and percent(row.change) or "-" },
+        click = function()
+          PlaySound("igMainMenuOptionCheckBoxOn")
+          selected = row.key
+          paint(true)
+        end,
+        tip = function(tip)
+          if row.id then tip:SetHyperlink("item:" .. row.id) else tip:SetText(row.name, 1, 0.82, 0) end
+          addTrade(tip, row)
+          UI.Hint("Click: how its price went")
+        end,
+      }
+    end
+    summary:SetText(facts .. (#rows > MOST and format(" The first %d are listed, search for the others.", MOST) or ""))
+    for i, head in ipairs(list.heads) do
+      local active = keys[i] == sortBy
+      head.text:SetTextColor(1, active and 1 or 0.82, active and 1 or 0)
+    end
+    list:SetData(lines, keep, #terms > 0 and "Nothing found." or view().auctions == "prices" and "No price yet."
+      or "Nothing bought or sold at the auction house in this time.")
+    draw(shown)
+  end
+
+  function page:Refresh(keep)
+    self:Sync()
+    if keep and view().auctions == "prices" then return end       -- a long list, and a gain does not change it
+    collect()
+    order()
+    paint(keep)
+  end
+  return page
+end
+
 -- ---------------------------------------------------------------- page --
 
 local VIEWS = {
   { "Overview", buildOverview, period = true }, { "Graph", buildGraph }, { "Share", buildShare, period = true },
   { "Week", buildWeek }, { "Compare", buildCompare, period = true }, { "Portals", buildPortals, period = true },
   { "History", buildHistory, period = true }, { "Leveling", buildLeveling }, { "Records", buildRecords },
+  { "Auctions", buildAuctions, period = true },
 }
 
 StaticPopupDialogs["BETTEREBON_STATS_FORGET"] = {

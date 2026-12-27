@@ -16,7 +16,7 @@ BE.Copy = C
 
 local ipairs, tonumber, select, type = ipairs, tonumber, select, type
 local match, gmatch, format = string.match, string.gmatch, string.format
-local min, sort = math.min, table.sort
+local sort = table.sort
 local GetItemInfo, GetContainerItemLink = GetItemInfo, GetContainerItemLink
 
 local REPLY_WAIT = 8          -- seconds
@@ -30,37 +30,6 @@ local job                     -- the engraving that is on its way: { spell, name
 local binds = false           -- an engraving has bound its item
 
 -- ---------------------------------------------------------------- bags --
-
-local BOUND = {}              -- lines of a tooltip that say an item can not be traded
-for _, name in ipairs({ "ITEM_SOULBOUND", "ITEM_ACCOUNTBOUND", "ITEM_BIND_TO_ACCOUNT", "ITEM_BIND_QUEST", "ITEM_CONJURED" }) do
-  if _G[name] then BOUND[_G[name]] = true end
-end
-
-local tip
-local scanned = {}            -- place in the bags -> { link, bound }, since the page was opened
-
--- Only the tooltip knows whether an item is bound. One that can not be read counts as bound.
-local function isBound(bag, slot)
-  tip = tip or CreateFrame("GameTooltip", "BetterEbonBagTip", nil, "GameTooltipTemplate")
-  tip:SetOwner(UIParent, "ANCHOR_NONE")
-  tip:SetBagItem(bag, slot)
-  local bound = tip:NumLines() < 2
-  for i = 2, min(tip:NumLines(), 8) do
-    if BOUND[_G["BetterEbonBagTipTextLeft" .. i]:GetText() or ""] then bound = true end
-  end
-  tip:Hide()
-  return bound
-end
-
-local function wasBound(bag, slot, link)
-  local key = bag * 100 + slot
-  local seen = scanned[key]
-  if not seen or seen.link ~= link then
-    seen = { link = link, bound = isBound(bag, slot) }
-    scanned[key] = seen
-  end
-  return seen.bound
-end
 
 local function byPrice(a, b)
   if a.quality ~= b.quality then return a.quality < b.quality end
@@ -80,7 +49,7 @@ local function readBags()
         local _, _, quality, level, _, _, _, _, equipLoc, icon = GetItemInfo(link)
         local affix, takes = A.Of(link), P.TAKES[equipLoc or ""]
         local usable = takes and (quality == 3 or quality == 4) and A.Random(link) == 0
-        if (affix or usable) and not select(3, GetContainerItemInfo(bag, slot)) and not wasBound(bag, slot, link) then
+        if (affix or usable) and not select(3, GetContainerItemInfo(bag, slot)) and not BE.IsBound(bag, slot, link) then
           local piece = { bag = bag, slot = slot, link = link, key = "item:" .. (match(link, "item:(%d+)") or 0),
             quality = quality or 0, level = level or 0, takes = takes, icon = icon }
           if affix then
@@ -234,7 +203,7 @@ end
 local function settle()
   local affix = A.Of(GetContainerItemLink(job.bag, job.slot))
   if affix and affix.id == job.spell then
-    if not isBound(job.bag, job.slot) then return finish() end
+    if not BE.IsBound(job.bag, job.slot) then return finish() end
     binds = true
     return finish("|cffff6060" .. job.name .. " is engraved, but that has bound the item to you. No more copies are made.|r")
   end
@@ -265,9 +234,9 @@ local function engrave(item)
   if not item or not item.piece or job or binds or P.Busy() then return end
   local affix, piece = affixOf(item.family), item.piece
   local bag, slot = piece.bag, piece.slot
-  if GetContainerItemLink(bag, slot) ~= piece.link or isBound(bag, slot) then
+  if GetContainerItemLink(bag, slot) ~= piece.link or BE.IsBound(bag, slot) then
     BE.Print("Your bags have changed. Look at the list again.")
-    scanned = {}
+    BE.ForgetBound()
     return C.Refresh()
   elseif GetMoney() < item.cost then
     return BE.Print(format("Engraving that costs %s, you have %s.", S.Coins(item.cost), S.Coins(GetMoney())))
@@ -410,7 +379,7 @@ function C.BuildPage(parent, top)
   page:SetScript("OnShow", function(self)
     if open then return end
     open = true
-    scanned = {}
+    BE.ForgetBound()
     A.Ensure()
     BE.On("BAG_UPDATE", onBags)
     self:Refresh()

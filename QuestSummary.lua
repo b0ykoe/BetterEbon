@@ -11,8 +11,9 @@
 -- closed.
 --
 -- Prices are taken from the auction list on screen, whoever searched for it: the lowest buyout for
--- one piece. Nothing is searched for the sake of a price. Affixes.lua and EchoBuild.lua share the prices,
--- the search and the place beside the auction house.
+-- one piece. Nothing is searched here for the sake of a price, that is what the scan of Auction.lua is for.
+-- Affixes.lua, EchoBuild.lua, AuctionBuy.lua and AuctionSell.lua share the prices, the search and the place beside
+-- the auction house. There, a click on something that is missing opens the page "Buy" with it.
 
 local _, BE = ...
 local UI, Q = BE.UI, BE.Quests
@@ -21,7 +22,7 @@ BE.Summary = S
 
 local ipairs, pairs, tonumber, type = ipairs, pairs, tonumber, type
 local time, GetTime = time, GetTime
-local lower, match, gmatch, format = string.lower, string.match, string.gmatch, string.format
+local lower, match, gmatch, find, format = string.lower, string.match, string.gmatch, string.find, string.format
 local max, min, ceil, floor = math.max, math.min, math.ceil, math.floor
 local concat, sort, tremove = table.concat, table.sort, table.remove
 local GetItemCount, GetItemIcon = GetItemCount, GetItemIcon
@@ -31,12 +32,14 @@ local SEARCH_KEPT = 300     -- seconds a click waits for the auction house to op
 local PAGE_SIZE = 50        -- auctions in one answer; more is a full scan by another addon
 local SCAN_KEPT = 300       -- seconds in which further pages count as the same search
 local PRICE_DAYS = 30       -- older prices are thrown away at login
+local PRICE_KEPT = 3600     -- seconds a lower price outlives a search that did not see every auction
 
 local cfg                   -- our settings, set at login
 
 -- -------------------------------------------------------------- prices --
 
-local prices                -- this realm's: lower case name -> { copper each (0 = none), time, all seen }
+local prices                -- this realm's: lower case name -> { copper each (0 = none), time, all seen, last price
+                            --   if there is none }
 local wanted = {}           -- lower case names on our list
 local query, scan           -- what the auction list was asked for; the pages of it seen so far
 
@@ -94,11 +97,36 @@ local function showPrices()
 end
 
 local function isWanted(name) return wanted[name] or BE.Echoes.Wants(name) end
+S.IsWanted = isWanted
+
+-- each = nil: nobody sells it. all: every auction of it was seen; else it may be cheaper on another page.
+local function store(key, each, now, all)
+  local old = prices[key]
+  if each then BE.Trade.Price(key, each, all) end
+  if not each then
+    prices[key] = { 0, now, true, old and (old[1] > 0 and old[1] or old[4]) or nil }
+  elseif all or not old or old[1] == 0 or each <= old[1] or now - old[2] > PRICE_KEPT then
+    prices[key] = { ceil(each), now, all and true or false }
+  end
+end
+
+-- What a scan of the whole auction house has seen, by key. all: it has come to its end.
+function S.StoreScan(lowest, all)
+  local now = time()
+  for key, each in pairs(lowest) do
+    if not find(key, "^affix:") then store(key, each, now, all) end
+  end
+  for key in pairs(all and wanted or {}) do
+    if not lowest[key] then store(key, nil, now, true) end
+  end
+  BE.Affixes.StorePrices(prices, lowest, nil, all)
+  BE.Once("summary.prices", 0.1, showPrices)
+end
 
 -- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, of
 -- the item that was searched by its full name, and of every affix.
 local function readAuctions()
-  if not prices or not query then return end
+  if not prices or not query or BE.Market.ReadsAll() then return end
   local count, total = GetNumAuctionItems("list")
   if count > PAGE_SIZE then return end
   if not scan or scan.text ~= query.text or scan.total ~= total or GetTime() - scan.at > SCAN_KEPT then
@@ -110,7 +138,9 @@ local function readAuctions()
     if not name or name == "" then
       loaded = false
     elseif (buyout or 0) > 0 and (amount or 0) > 0 then
-      local affix = BE.Affixes.Key(GetAuctionItemLink("list", i))
+      local link = GetAuctionItemLink("list", i)
+      local affix = BE.Affixes.Key(link)
+      BE.Trade.Seen(lower(name), name, link)
       keepLowest(page.lowest, lower(name), buyout / amount)
       if affix then keepLowest(page.lowest, affix, buyout / amount) end
     end
@@ -124,10 +154,11 @@ local function readAuctions()
   end
   local all, now = seen >= total, time()
   for key, each in pairs(lowest) do
-    if key == scan.text or isWanted(key) then prices[key] = { ceil(each), now, all } end
+    if key == scan.text or isWanted(key) then store(key, each, now, all) end
   end
-  if all and loaded and not query.filtered and isWanted(scan.text) and not lowest[scan.text] then
-    prices[scan.text] = { 0, now, true }
+  if all and loaded and not query.filtered and not lowest[scan.text]
+    and (isWanted(scan.text) or prices[scan.text] or BE.Market.Asks(scan.text)) then
+    store(scan.text, nil, now, true)
   end
   BE.Affixes.StorePrices(prices, lowest, scan.text, all and loaded and not query.filtered)
   BE.Once("summary.prices", 0.1, showPrices)
@@ -383,8 +414,9 @@ function S.ToCraft() return (breakDown(false)) end
 function S.ToFetch() return (select(4, breakDown(cfg.wishes))) end
 
 -- Materials and other items that neither the bags nor the banks have: item.need - item.have, item.uses.
-function S.ToBuy()
-  local _, mats, other = breakDown(cfg.wishes)
+-- others: what the other characters have counts as well.
+function S.ToBuy(others)
+  local _, mats, other = breakDown(cfg.wishes, others)
   local items, byKey = {}, {}
   for _, part in ipairs({ mats, other }) do
     for _, item in ipairs(part) do
@@ -403,6 +435,22 @@ function S.ToBuy()
     if not lacks(items[i]) then tremove(items, i) end
   end
   return items
+end
+
+-- What of all that has to come from the auction house: { name, buy = how many }. crafted: also what the quests want
+-- crafted, to buy it finished. The quest log does not have to be open for this one.
+function S.Missing(crafted)
+  Q.Open()
+  local items, list = S.ToBuy(cfg.others), {}
+  for _, item in ipairs(crafted and (breakDown(cfg.wishes, cfg.others)) or {}) do items[#items + 1] = item end
+  Q.Close()
+  for _, item in ipairs(items) do
+    if item.name and not BE.Vendor.Sells(item.id) then
+      list[#list + 1] = { name = item.name, buy = item.need - item.have }
+    end
+  end
+  sort(list, function(a, b) return a.name < b.name end)
+  return list
 end
 
 -- Rows for the list, a line that sums them up, and whether names are still loading.
@@ -458,7 +506,7 @@ end
 -- ------------------------------------------------------- auction house --
 
 local pane, dock                -- our list beside the auction house, and our icon in its window
-local waiting, waitingSince     -- a search clicked before the auction house was open
+local waiting                   -- a search clicked before the auction house was open: { name, count, since }
 
 -- The client limits how often it may ask: wait for the next free moment.
 local function send(name)
@@ -477,14 +525,17 @@ local function toolbelt(owned, opener)
   return state and state.owned and state.owned[owned] and service[opener] or nil
 end
 
--- tab: the page of our list beside the auction house that belongs to the search.
-local function search(name, tab)
+-- tab: the page of our list beside the auction house that belongs to the search. count: so many are missing, then it is
+-- the page "Buy", if the list is there.
+local function search(name, tab, count)
+  if count and cfg.auction then tab = "buy" end
   cfg.tab = tab
   if AuctionFrame and AuctionFrame:IsVisible() then
     -- the same list is beside the auction house: do not cover the results with the big window
     if pane then
       pane:Select(tab)
       if pane:IsVisible() and BetterEbonWindow then BetterEbonWindow:Hide() end
+      if tab == "buy" then return BE.Buy.Start(name, count) end
     end
     if not AuctionFrameBrowse:IsVisible() then AuctionFrameTab_OnClick(AuctionFrameTab1) end
     AuctionFrameBrowse_Reset(BrowseResetButton)
@@ -493,7 +544,7 @@ local function search(name, tab)
     FauxScrollFrame_SetOffset(BrowseScrollFrame, 0)
     return send(name)
   end
-  waiting, waitingSince = name, GetTime()
+  waiting = { name = name, count = count, since = GetTime() }
   local open = toolbelt("auction", "OpenAuctionHouse")
   if open then
     open()
@@ -523,9 +574,18 @@ local HINTS = {
   holder = "Click: show the character who has most of it",
 }
 
+-- How many of an item a click looks for in the auction house, nil if none are missing.
+local function lacking(item)
+  local count = item.buy > 0 and item.buy or item.ask or 0
+  return count > 0 and count or nil
+end
+
 -- The same in words, for the tooltip.
 function S.ActText(item)
   local what = plan(item)
+  if what == "search" and cfg.auction and lacking(item) then
+    return format("Click: look for %d of them in the auction house", lacking(item))
+  end
   if what == "take" then return format("Click: take %d out of the bank", item.take) end
   if what == "buy" then
     local pieces, cost = BE.Vendor.Quote(item.id, item.name, item.buy)
@@ -545,7 +605,7 @@ function S.Act(item)
   elseif what == "holder" then
     BE.CharactersPage.Show(item.holders[1].key, item.id)
   elseif what == "search" then
-    if item.name then search(item.name, "quests") end
+    if item.name then search(item.name, "quests", lacking(item)) end
   else
     BE.Print(format("%s: %s.", item.name or "This item", HINTS[what]))
   end
@@ -569,6 +629,7 @@ local function addPriceLines(item)
       GameTooltip:AddLine("Not every page was looked at: there may be a cheaper one.", 0.7, 0.7, 0.7, true)
     end
   end
+  if item.name then BE.Trade.AddLines(GameTooltip, item.name) end
   if item.recipe and item.craftCost then
     GameTooltip:AddLine(format("%s for the materials of those %d", coins(item.craftCost), missing), 1, 1, 1)
   elseif item.recipe then
@@ -737,9 +798,11 @@ end
 -- -------------------------------------------- beside the auction house --
 
 local TABS = {
-  { "quests", "Quest Summary", function(top) return S.BuildPage(pane, top) end },
+  { "quests", "Quests", function(top) return S.BuildPage(pane, top) end },
   { "affixes", "Affixes", function(top) return BE.Affixes.BuildPage(pane, top) end },
-  { "echoes", "Echo Build", function(top) return BE.Echoes.BuildPage(pane, top) end },
+  { "echoes", "Echoes", function(top) return BE.Echoes.BuildPage(pane, top) end },
+  { "buy", "Buy", function(top) return BE.Buy.BuildPage(pane, top) end },
+  { "sell", "Sell", function(top) return BE.Sell.BuildPage(pane, top) end },
 }
 
 function S.IsEnabled() return cfg.auction end
@@ -762,7 +825,9 @@ local function buildPane()
   UI.Skin(pane)
   UI.Head(pane, "BetterEbon", function() S.SetEnabled(false) end,
     "Turns the list off. Our icon beside the cross of the auction house brings it back.")
-  UI.Version(pane)
+  UI.Version(pane).short = true               -- it shares the line with the scan
+  UI.PaintVersions()
+  BE.Market.BuildScan(pane)
 
   local pages, labels, tabs = {}, {}, nil
   for i, info in ipairs(TABS) do labels[i] = info[2] end
@@ -778,8 +843,8 @@ local function buildPane()
   tabs = UI.Tabs(pane, UI.TOP, pane.inner, labels, function(number) pane:Select(TABS[number][1]) end)
 
   dock = UI.Dock(AuctionFrame, "Shopping at the auction house", "Lists what your quests need, the affixes you miss and "
-    .. "the tomes of your echo build. A click on a row searches for it.", "Click: turn the list on or off",
-    function() S.SetEnabled(not cfg.auction) end)
+    .. "the tomes of your echo build. Buys up to a limit, helps to sell, and scans prices.",
+    "Click: turn the list on or off", function() S.SetEnabled(not cfg.auction) end)
 end
 
 -- a moment after the event: the game loads and opens its window in the same event
@@ -789,8 +854,8 @@ BE.On("AUCTION_HOUSE_SHOW", function()
     if not pane then buildPane() end
     pane:Select(cfg.tab)
     S.SetEnabled(cfg.auction)
-    local name = waiting
+    local wish = waiting
     waiting = nil
-    if name and GetTime() - waitingSince < SEARCH_KEPT then search(name, cfg.tab) end
+    if wish and GetTime() - wish.since < SEARCH_KEPT then search(wish.name, cfg.tab, wish.count) end
   end)
 end)

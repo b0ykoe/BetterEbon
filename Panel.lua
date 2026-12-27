@@ -69,8 +69,10 @@ local function listOptions()
       "With a wishlist of your own, a search for any recipe with its materials, and the button \"Craft for quests\" in the window. A click crafts. /be craft turns it on or off." },
     vendor = { "Shopping list", "Merchant: what is sold there and your quests still need.", BE.Vendor.IsEnabled, BE.Vendor.SetEnabled,
       "Every row says how many you miss and what they cost, a click buys them. Counts your wishlist, too. /be vendor turns it on or off." },
-    auction = { "Auction list", "Auction house: materials, affixes and tomes to search for.", BE.Summary.IsEnabled,
-      BE.Summary.SetEnabled, "Quest Summary, Affixes and Echo Build beside the auction house. A click on a row searches for it." },
+    auction = { "Auction list", "Auction house: what you need, buying, selling and prices.", BE.Summary.IsEnabled,
+      BE.Summary.SetEnabled, "What your quests need, affixes and tomes beside the auction house. \"Buy\" shops up to an "
+        .. "amount or a gold limit, \"Sell\" fills in stacks and prices, \"Scan prices\" looks many items up. Every purchase "
+        .. "and every item you post takes a click." },
     bank = { "Bank list", "Bank: what your quests need from it, taken out with a click.", BE.Pull.IsEnabled, BE.Pull.SetEnabled,
       "Comes up when there is something in the bank that your quests or your wishlist need. \"Pull from bank\" takes everything. /be bank turns it on or off." },
     social = { "Friends list", "Friends window: those of all your characters beside it.", BE.FriendsPage.IsBeside,

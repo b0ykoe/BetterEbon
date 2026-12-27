@@ -20,7 +20,8 @@
 --
 -- char.week[0 to 167] has the same counters for every hour of the week, from Monday 0:00 on.
 --
--- A bucket is { c = counters, kind = { [kind] = counters }, tier = { [Torment, 0 = none] = counters } }.
+-- A bucket is { c = counters, kind = { [kind] = counters }, tier = { [Torment, 0 = none] = counters } }. Those of the
+-- character, a day and the session may have trade = { [item name] = counters }, too, see AuctionLog.lua.
 
 local _, BE = ...
 local S = {}
@@ -78,7 +79,8 @@ local afk, fighting, multiplier = false, false, nil
 local level, xp, xpMax = 1, 0, 0
 local money, ashes, shards, orbs
 local privateUntil = 0      -- gold that moves before this is only moved, not earned or spent
-local sales = {}            -- [copper] = how many auctions in the mail bring that, once they are taken
+local sales = {}            -- [copper] = the auctions in the mail that bring that, once they are taken: { name, buyout }
+local trader                -- see S.OnTrade
 local handedIn              -- the title of the quest that is being turned in
 local states, done = {}, {} -- of the contracts: [key] = state, and how often it was turned in
 
@@ -283,6 +285,14 @@ end
 S.Merge = merge
 
 local function buckets() return { char.total, today(), char.session } end
+
+-- Adds to the counters of an item of the auction house. AuctionLog.lua says which there are.
+function S.AddTrade(name, gains)
+  if not char then return end
+  settle()
+  for _, b in ipairs(buckets()) do merge(child(child(b, "trade"), name), gains) end
+  if S.Changed then S.Changed() end
+end
 
 -- whole: a portal that was counted with its cache and is known by its zone; those from before that are not.
 -- full: with the place of the portal on the map of its zone.
@@ -749,23 +759,33 @@ local function onMoney()
   local change = now - (money or now)
   money = now
   if change == 0 or not located then return end
-  if (sales[change] or 0) > 0 then
-    sales[change] = sales[change] - 1
-    return add("au", change)
+  if sales[change] and sales[change][1] then
+    add("au", change)
+    if trader then trader(change, tremove(sales[change], 1)) end
+    return
   end
   -- mail, trade and the shared banks only move gold around
   if GetTime() < privateUntil or isOpen("MailFrame") or isOpen("TradeFrame") or isOpen("GuildBankFrame")
     or isOpen("ExtBankFrame") then return end
   if change > 0 then return add(isOpen("MerchantFrame") and "gv" or "g", change) end
-  add(isOpen("MerchantFrame") and "om" or isOpen("AuctionFrame") and "oa" or "oo", -change)
+  local at = isOpen("MerchantFrame") and "om" or isOpen("AuctionFrame") and "oa" or "oo"
+  add(at, -change)
+  if at == "oa" and trader then trader(change) end
 end
+
+-- fn(change, sale) runs whenever gold has gone to the auction house, or has come from there: then with { name, buyout }
+-- of what was sold, as its mail says it. For AuctionLog.lua.
+function S.OnTrade(fn) trader = fn end
 
 local function onMoved() privateUntil = GetTime() + 1 end
 
 local function onMail(index)
-  if GetInboxInvoiceInfo(index) ~= "seller" then return end
+  local invoice, name, _, _, buyout = GetInboxInvoiceInfo(index)
+  if invoice ~= "seller" then return end
   local _, _, _, _, copper = GetInboxHeaderInfo(index)
-  if copper and copper > 0 then sales[copper] = (sales[copper] or 0) + 1 end
+  if not copper or copper <= 0 then return end
+  sales[copper] = sales[copper] or {}
+  sales[copper][#sales[copper] + 1] = { name = name, buyout = buyout or 0 }
 end
 
 -- Sold without a merchant: the gold has come in as looted.

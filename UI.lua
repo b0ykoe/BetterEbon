@@ -535,7 +535,7 @@ BE.OnColor(takeAccent)
 
 -- -------------------------------------------------------------- edit box --
 
--- label: what stands before the text, for a box that is never empty.
+-- label: what stands before the text, for a box that is never empty. UI.Tip() gives it a tooltip.
 function UI.EditBox(parent, width, placeholder, onChanged, label)
   local box = CreateFrame("EditBox", nil, parent)
   box:SetSize(width, 22)
@@ -557,6 +557,8 @@ function UI.EditBox(parent, width, placeholder, onChanged, label)
   box.hint = hint
   box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnEnter", showTip)
+  box:SetScript("OnLeave", hideTip)
   box:SetScript("OnTextChanged", function(self)
     local text = self:GetText()
     UI.Show(hint, text == "")

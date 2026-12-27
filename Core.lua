@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.19.2"
+BE.version = "1.20.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -67,7 +67,7 @@ local DEFAULTS = {
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
     auction = true,          -- list beside the auction house
-    tab = "quests",          -- the page of it: "quests" | "affixes" | "echoes"
+    tab = "quests",          -- the page of it: "quests" | "affixes" | "echoes" | "buy" | "sell"
     mats = true,             -- list the materials
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
@@ -75,6 +75,7 @@ local DEFAULTS = {
     others = true,           -- also what the other characters have
     vendor = true,           -- the list of Vendor.lua beside a merchant
     bank = true,             -- the list of BankPull.lua beside the bank
+                             -- scanTook = seconds the last scan of the whole auction house took
   },
   vendor = {},               -- [item id] = copper for one, of the materials seen at merchants
   affixes = {
@@ -128,10 +129,15 @@ local DEFAULTS = {
     chars = {},              -- [character - realm] = everything counted
     view = { tab = 1, period = "session", by = "kind", mode = "hour", portalBy = "zone", portalMode = "each",
       span = "days", metric = "a", rate = "total", lines = "one", levels = "until", weekMetric = "t",
-      weekRate = "total", log = "all" },
+      weekRate = "total", log = "all", auctions = "traded" },
   },
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
                              --   = { copper each, time seen, all seen }
+  market = {},               -- [realm] = the course of the prices and the auctions we posted, see AuctionLog.lua
+  sell = {                   -- AuctionSell.lua
+    below = 1,               -- how much below the cheapest offer: 0 | "copper" | percent
+    least = {},              -- [lower case item name] = the lowest price the player wants for one
+    stack = {} },            -- [lower case item name] = the size of the stacks, where it is not the biggest one
 }
 
 local function fill(target, defaults)
@@ -225,6 +231,35 @@ function BE.ItemName(id)
   itemTip:Hide()
   return nil, true
 end
+
+local BOUND = {}              -- lines of a tooltip that say an item can not be traded
+for _, name in ipairs({ "ITEM_SOULBOUND", "ITEM_ACCOUNTBOUND", "ITEM_BIND_TO_ACCOUNT", "ITEM_BIND_QUEST", "ITEM_CONJURED" }) do
+  if _G[name] then BOUND[_G[name]] = true end
+end
+
+local bagTip
+local seenBound = {}          -- place in the bags -> { link, bound }
+
+-- Only the tooltip knows whether an item in the bags is bound. One that can not be read counts as bound.
+-- link: what was seen before will do, as long as it is still this item, until BE.ForgetBound().
+function BE.IsBound(bag, slot, link)
+  local key = bag * 100 + slot
+  local seen = seenBound[key]
+  if link and seen and seen.link == link then return seen.bound end
+  bagTip = bagTip or CreateFrame("GameTooltip", "BetterEbonBagTip", nil, "GameTooltipTemplate")
+  bagTip:SetOwner(UIParent, "ANCHOR_NONE")
+  bagTip:SetBagItem(bag, slot)
+  local lines = bagTip:NumLines()
+  local bound = lines < 2
+  for i = 2, math.min(lines, 8) do
+    if BOUND[_G["BetterEbonBagTipTextLeft" .. i]:GetText() or ""] then bound = true end
+  end
+  bagTip:Hide()
+  seenBound[key] = link and { link = link, bound = bound } or nil
+  return bound
+end
+
+function BE.ForgetBound() seenBound = {} end
 
 -- Search text -> list of terms that must all occur; "text in quotes" is one term.
 function BE.ParseSearch(text)

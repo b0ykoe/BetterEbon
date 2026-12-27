@@ -3,6 +3,13 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.15.1 - 2026-12-27
+
+### Fixed
+- Spirit Healer's contracts and the contract bar: a dungeon could stay "Locked" until you opened the Dungeon Finder.
+  Now it is checked again whenever you open the Spirit Healer's window, after each loading screen, with a new level,
+  when your party changes, and when you point at a locked one.
+
 ## 1.15.0 - 2026-12-27
 
 ### Added

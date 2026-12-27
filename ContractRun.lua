@@ -25,6 +25,7 @@ local ANSWER = 4            -- seconds a click gets to show an effect
 local ENTERING = 15         -- seconds from the accepted invitation to the loading screen, at most
 local AUTO_PAUSE = 2        -- seconds before each step of the auto mode: time to look around and to stop it
 local AUTO_TRIES = 2        -- steps in a row without an effect until it gives up
+local ASK_PAUSE = 5         -- seconds between two questions to the server about locked dungeons, at least
 local GO_WIDTH = 104
 local CONFIRM = "EBONHOLD_LFD_TORMENT_CONFIRM"     -- the server's question before a search above Normal
 local BUSY = { search = "Searching ...", enter = "Entering ...", leave = "Leaving ..." }
@@ -71,7 +72,8 @@ local asked, confirmed      -- the server's question at the last search, and the
 local closedFor             -- key of the contract whose bar the player closed outside
 local closedHere = false    -- closed inside a dungeon: until the next loading screen
 local greeted = false       -- already said that this is the right dungeon
-local askedLocks = false    -- whether the server was asked which dungeons are open to the player
+local askedLocks = false    -- whether the server was asked which dungeons are locked, since that may have changed
+local askedAt = -ASK_PAUSE  -- when it was asked last
 local labels = {}           -- row of the Spirit Healer's window -> our text on it: whether the finder has its dungeon
 local entries               -- every entry of the finder in DUNGEONS, put together on first use
 local lastList, lastKey     -- of the contracts, as last seen
@@ -142,10 +144,19 @@ end
 -- Whether the Dungeon Finder can bring the dungeon of a contract at all, from the client's own list of dungeons
 -- and what the server says about each of them.
 
+-- The same two questions the finder's own window asks each time it is opened.
+local function sendLocks()
+  askedAt = GetTime()
+  RequestLFDPlayerLockInfo()
+  RequestLFDPartyLockInfo()
+end
+
+-- The client keeps the last answer and is not told when a lock begins or ends. So whatever may change one, and
+-- whoever looks at one, takes askedLocks back.
 local function askLocks()
   if askedLocks or not RequestLFDPlayerLockInfo then return end
-  askedLocks = true             -- the finder's own window asks only when it is opened
-  RequestLFDPlayerLockInfo()
+  askedLocks = true
+  BE.Once("contract.locks", max(0, askedAt + ASK_PAUSE - GetTime()), sendLocks)
 end
 
 -- The levels at which the finder draws this entry: its own, as far as its random dungeon goes.
@@ -233,6 +244,8 @@ local function addChance(contract)
     GameTooltip:AddLine(text, 0.50, 0.84, 0.63, true)
   else
     GameTooltip:AddLine(text, 0.89, 0.23, 0.23, true)
+    askedLocks = false          -- perhaps no longer: the answer brings the window and the bar up to date
+    askLocks()
   end
 end
 
@@ -557,15 +570,21 @@ end
 -- ------------------------------------------------------------- events --
 
 local function onSpawn()
-  closedHere, waiting, tries = false, nil, 0
+  closedHere, waiting, tries, askedLocks = false, nil, 0, false
   BE.Cancel("contract.wait")
   BE.Cancel("contract.auto")
   BE.After("contract.refresh", 0.5, refresh)
 end
 
-local function onLevelUp()
-  askedLocks = false            -- other dungeons are open now
+-- A level or the party has changed, or the Spirit Healer's window was opened: other dungeons may be open now.
+local function onOtherLocks()
+  askedLocks = false
   C.Refresh()
+end
+
+-- Also when a new run starts at level 1 again. The locks of the party count, too.
+local function onLevel(unit)
+  if unit == "player" or match(unit or "", "^party%d$") then onOtherLocks() end
 end
 
 -- Everyone has accepted: the loading screen comes next, not another search.
@@ -591,13 +610,16 @@ BE.OnReady(function()
   BE.On("LFG_PROPOSAL_SUCCEEDED", onInvitationTaken)
   BE.On("LFG_PROPOSAL_FAILED", onInvitationFailed)
   hooksecurefunc("LeaveLFG", function() stopAuto("you left the queue.") end)
-  BE.On("PLAYER_LEVEL_UP", onLevelUp)
+  BE.On("PLAYER_LEVEL_UP", onOtherLocks)
+  BE.On("UNIT_LEVEL", onLevel)
+  BE.On("PARTY_MEMBERS_CHANGED", onOtherLocks)
   BE.On("LFG_LOCK_INFO_RECEIVED", C.Refresh)
-  for _, event in ipairs({ "LFG_UPDATE", "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_MEMBERS_CHANGED",
-      "PARTY_LEADER_CHANGED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
+  for _, event in ipairs({ "LFG_UPDATE", "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_LEADER_CHANGED",
+      "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
     BE.On(event, C.Refresh)
   end
   if type(service().Refresh) == "function" then hooksecurefunc(service(), "Refresh", dressCards) end
+  if type(service().Open) == "function" then hooksecurefunc(service(), "Open", onOtherLocks) end
   -- The server's UI redraws its run frame after every contract message, and while a contract's time runs. Each
   -- message brings a new list, so that is the sign of news.
   local run = ProjectEbonhold.PlayerRunUI

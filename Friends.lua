@@ -1,0 +1,764 @@
+-- BetterEbon - Friends: one friends list for all characters of the account.
+--
+-- The game keeps a friends list for each character, on the server. This one is ours: it is saved with the
+-- settings, so every character of the realm sees it. A friend is a person with any number of characters.
+--
+-- Who is online is asked with addon messages, whispers no chat window shows. The server answers one to
+-- somebody who is offline with "No player named ...", which is caught here and kept out of the chat. A
+-- second one to ourselves follows each of them: the server works them off in order, so if that comes back
+-- without the error before it, the friend is online, with BetterEbon or without.
+--
+-- Two friends who both have BetterEbon can link their lists. One asks, the other one has to accept. They
+-- then share a key nobody else knows, and whoever writes with it is that friend, on whichever character.
+-- Only linked friends are told anything: the name we gave ourselves, our characters with class and level, and
+-- the zone we are in. A character of ours is in that list once we have been online with it, unless it is hidden.
+--
+-- Nothing polls: friends are looked for after the login, when the page opens and on a click. A linked friend
+-- who logs in says so. The page is in FriendsPage.lua.
+
+local _, BE = ...
+local F = {}
+BE.Friends = F
+
+local ipairs, pairs, next, tonumber, type = ipairs, pairs, next, tonumber, type
+local lower, upper, sub, find, match = string.lower, string.upper, string.sub, string.find, string.match
+local gmatch, gsub, format = string.gmatch, string.gsub, string.format
+local concat, sort, tinsert, tremove = table.concat, table.sort, table.insert, table.remove
+local time, GetTime, random = time, GetTime, math.random
+
+local PREFIX = "BetterEbonF"
+local KEY_LENGTH = 16
+local LOGIN_DELAY = 10         -- seconds
+local RELOAD = 45              -- back on the same character within that time: a /reload, no login
+local PROBE_GAP = 0.2          -- between two characters asked for
+local PROBE_WAIT = 4           -- for the server's answer
+local CHECK_GAP = 20           -- the page does not look for everybody again before that
+local LIST_BYTES = 160         -- of our characters in one message, which can have 254 in all
+local NICK_BYTES = 32
+local MAX_CHARS = 60           -- of one friend
+local MAX_ASKS = 20            -- open requests
+local DAY = 86400
+local ASK_KEPT, ENDED_KEPT, MINE_KEPT = 30 * DAY, 90 * DAY, 180 * DAY
+
+local cfg                      -- { notify, realms, left, name }; name: what our friends shall call us
+local realm                    -- this realm's: { people, mine, rev, asks, ended, refused }
+                               --   people: { name, nick, note, chars = { [name] = { class, level, seen } }, key, state, rev }
+                               --     name: the character it began with; nick: what the friend wants to be called
+                               --     state: nil, "asked" (by us, no answer yet) or "linked"
+                               --   mine: our characters, [name] = { class, level, seen, hidden }; rev: grows with each change
+                               --   asks: [name] = { key, class, level, nick, at }, requests of others
+                               --   ended: [key] = when; refused: [lower case name] = true
+local me                       -- our name
+local byName, byKey = {}, {}   -- lower case name / key -> person
+local online = {}              -- person -> { name, zone, at, linked }, as far as we know
+local listed = {}              -- lower case name -> online or not, from this character's own friends list
+local barred = {}              -- lower case name -> true: of the other faction, the server lets nothing through
+local muted = {}               -- lower case name -> { count, till, at }: "No player named" lines we have caused
+local lists = {}               -- person -> { rev, count, parts }: a list that is coming in
+local queue = {}               -- { person, names, i, at, login, done }
+local flight                   -- the character asked for right now: { person, name, serial, task }
+local serial = 0
+local checking                 -- a look for everybody is on its way: { login }
+local lastCheck = -CHECK_GAP
+local factionAt
+
+local TOKENS = {}              -- "Death Knight" -> "DEATHKNIGHT"
+
+local function changed()
+  if F.onChange then F.onChange() end
+end
+
+-- -------------------------------------------------------------- people --
+
+local function reindex()
+  byName, byKey = {}, {}
+  for _, person in ipairs(realm.people) do
+    if person.key then byKey[person.key] = person end
+    for name in pairs(person.chars) do byName[lower(name)] = person end
+  end
+end
+
+local function isMine(name)
+  for own in pairs(realm.mine) do
+    if lower(own) == lower(name) then return true end
+  end
+  return lower(name) == lower(me)
+end
+
+-- "bob " -> "Bob", nil for anything that can not be a character's name
+local function cleanName(text)
+  local name = BE.Trim(text)
+  if #name < 2 or #name > 24 or find(name, "[%s%d%c%p]") then return nil end
+  return upper(sub(name, 1, 1)) .. lower(sub(name, 2))
+end
+
+-- What a player calls themself: any text, but nothing that could break a message or a line of ours.
+local function cleanNick(text)
+  text = BE.Trim(gsub(text or "", "[%c|;]", ""))
+  if #text > NICK_BYTES then           -- not in the middle of a letter, which can have several bytes
+    text = gsub(sub(text, 1, NICK_BYTES), "[\192-\255][\128-\191]*$", "")
+  end
+  return text ~= "" and text or nil
+end
+
+function F.NameOf(person) return person.nick or person.name end
+
+local function dropPerson(person)
+  for i = #realm.people, 1, -1 do
+    if realm.people[i] == person then tremove(realm.people, i) end
+  end
+  online[person], lists[person] = nil, nil
+end
+
+-- Makes a character one of this person's. It may have been in the list as somebody else before.
+local function claim(person, name)
+  local other = byName[lower(name)]
+  if other == person then return end
+  local info = {}
+  if other then
+    for char, old in pairs(other.chars) do
+      if lower(char) == lower(name) then
+        info = old
+        other.chars[char] = nil
+      end
+    end
+    if online[other] and lower(online[other].name) == lower(name) then online[other] = nil end
+    if not next(other.chars) and not other.key then
+      person.note, person.nick = person.note or other.note, person.nick or other.nick
+      dropPerson(other)
+    end
+  end
+  person.chars[name] = info
+  reindex()
+end
+
+local function newPerson(name, note)
+  local person = { name = name, note = note, chars = { [name] = {} } }
+  realm.people[#realm.people + 1] = person
+  byName[lower(name)] = person
+  return person
+end
+
+local function fillChar(person, name, class, level)
+  local char = person.chars[name]
+  if not char then return end
+  if class and RAID_CLASS_COLORS[class] then char.class = class end
+  level = tonumber(level)
+  if level and level > 0 and level < 256 then char.level = level end
+end
+
+local function setOnline(person, name, zone, linked)
+  local was = online[person]
+  local same = was and was.name == name and was or nil
+  online[person] = { name = name, zone = zone or same and same.zone, at = GetTime(), linked = linked or same and same.linked }
+  barred[lower(name)] = nil
+  if person.chars[name] then person.chars[name].seen = time() end
+  changed()
+end
+
+local function setOffline(name)
+  local person = byName[lower(name)]
+  if person and online[person] and lower(online[person].name) == lower(name) then
+    online[person] = nil
+    changed()
+  end
+end
+
+-- ------------------------------------------------------------- sending --
+
+local function mine()
+  local own = realm.mine[me]
+  if not own then
+    own = {}
+    realm.mine[me] = own
+    realm.rev = realm.rev + 1
+  end
+  local _, class = UnitClass("player")
+  own.class, own.level, own.seen = class, UnitLevel("player"), time()
+  return own
+end
+
+function F.IsHidden() return realm.mine[me] and realm.mine[me].hidden or false end
+
+local function say(name, text)
+  if name ~= me then
+    local mute = muted[lower(name)]
+    if not mute or mute.till < GetTime() then
+      mute = { count = 0 }
+      muted[lower(name)] = mute
+    end
+    mute.count, mute.till = mute.count + 1, GetTime() + PROBE_WAIT + 1
+  end
+  SendAddonMessage(PREFIX, text, "WHISPER", name)
+end
+
+-- "H": here I am, and you? "A": the answer to it. login: we have just come online.
+local function sayStatus(name, kind, key, login)
+  if F.IsHidden() then return end
+  local own = mine()
+  local zone = gsub(GetRealZoneText() or "", "[;|]", " ")
+  say(name, format("%s;%s;%s;%d;%d;%d;%s", kind, key, own.class, own.level, realm.rev, login and 1 or 0, zone))
+end
+
+-- "Q": may we link our lists?
+local function sayRequest(name, key)
+  if F.IsHidden() then return end
+  local own = mine()
+  say(name, format("Q;%s;%s;%d;%s", key, own.class, own.level, cfg.name or ""))
+end
+
+-- "C": our name and characters, in as many messages as they need. last: this character has just been
+-- hidden, and the list without it is the last thing it says.
+local function sayList(name, key, last)
+  if F.IsHidden() and not last then return end
+  mine()
+  local parts, text = {}, ""
+  for char, own in pairs(realm.mine) do
+    if not own.hidden then
+      local entry = format("%s,%s,%d", char, own.class, own.level)
+      if text ~= "" and #text + #entry + 1 > LIST_BYTES then
+        parts[#parts + 1] = text
+        text = ""
+      end
+      text = text == "" and entry or text .. "," .. entry
+    end
+  end
+  parts[#parts + 1] = text
+  for i = 1, #parts do say(name, format("C;%s;%d;%d;%d;%s;%s", key, realm.rev, i, #parts, cfg.name or "", parts[i])) end
+end
+
+-- ------------------------------------------------------ who is online? --
+
+local probeNext
+
+local function finish(result)
+  local done = flight
+  flight = nil
+  BE.Cancel("friends.wait")
+  local person, name = done.person, done.name
+  if byName[lower(name)] == person then
+    if result == "on" then
+      done.task.done = true
+      setOnline(person, name)
+    elseif result ~= "unknown" then
+      barred[lower(name)] = result == "faction" or nil
+      setOffline(name)
+    end
+  end
+  BE.After("friends.probe", PROBE_GAP, probeNext)
+end
+
+-- Our name or our characters have changed. Linked friends we know to be online get the news now, the
+-- others with the next message.
+local function mineChanged(last)
+  realm.rev = realm.rev + 1
+  for person, state in pairs(online) do
+    if person.state == "linked" and state.linked then sayList(state.name, person.key, last) end
+  end
+  changed()
+end
+
+local function playerLink(name) return "|cffffd100|Hplayer:" .. name .. "|h[" .. name .. "]|h|r" end
+
+-- "Bob", or "Bob as [Alt]"; the name in brackets can be clicked for a whisper
+local function onlineAs(person)
+  local name = online[person].name
+  return name == F.NameOf(person) and playerLink(name) or F.NameOf(person) .. " as " .. playerLink(name)
+end
+
+local function checked()
+  local login = checking and checking.login
+  checking = nil
+  changed()
+  if not login or not cfg.notify then return end
+  local names = {}
+  for _, person in ipairs(realm.people) do
+    if online[person] then names[#names + 1] = onlineAs(person) end
+  end
+  if #names > 0 then BE.Print("Friends online: " .. concat(names, ", ")) end
+end
+
+-- Asks for one character at a time, of each friend until one of them is found.
+function probeNext()
+  if flight then return end
+  local task = queue[1]
+  if not task then return checked() end
+  local person, state = task.person, online[task.person]
+  task.i = task.i + 1
+  local name = task.names[task.i]
+  if task.done or not name or state and state.at >= task.at and (state.linked or not person.key) then
+    tremove(queue, 1)
+    changed()
+    return probeNext()
+  end
+  local low = lower(name)
+  if byName[low] ~= person then return probeNext() end       -- removed or moved meanwhile
+  if listed[low] == false then                               -- the game's own list knows it already
+    setOffline(name)
+    return probeNext()
+  end
+  serial = serial + 1
+  flight = { person = person, name = name, serial = serial, task = task }
+  if not person.key or F.IsHidden() then
+    say(name, "P")
+  elseif person.state == "asked" then
+    sayRequest(name, person.key)
+  else
+    sayStatus(name, "H", person.key, task.login)
+  end
+  say(me, "E;" .. serial)
+  BE.After("friends.wait", PROBE_WAIT, function() finish("unknown") end)
+end
+
+-- The character seen last comes first.
+local function charsOf(person)
+  local names, now = {}, online[person] and online[person].name
+  for name in pairs(person.chars) do names[#names + 1] = name end
+  sort(names, function(a, b)
+    if (a == now) ~= (b == now) then return a == now end
+    local x, y = person.chars[a].seen or 0, person.chars[b].seen or 0
+    if x ~= y then return x > y end
+    return a < b
+  end)
+  return names
+end
+
+local function taskFor(person, login)
+  return { person = person, names = charsOf(person), i = 0, at = GetTime(), login = login }
+end
+
+-- Looks for one friend, before everybody else.
+function F.Look(person)
+  tinsert(queue, 1, taskFor(person))
+  if not flight then BE.Once("friends.probe", 0.05, probeNext) end
+  changed()
+end
+
+function F.Check(login)
+  lastCheck = GetTime()
+  if #realm.people == 0 then return end
+  login = login or checking and checking.login or false     -- the page was opened in the middle of it
+  ShowFriends()              -- asks the server for the game's own list, whose friends need no question
+  queue = {}
+  for pass = 1, 2 do         -- first those who can answer
+    for _, person in ipairs(realm.people) do
+      if (person.key ~= nil) == (pass == 1) then queue[#queue + 1] = taskFor(person, login) end
+    end
+  end
+  checking = { login = login }
+  if not flight then BE.After("friends.probe", 0.5, probeNext) end
+  changed()
+end
+
+function F.CheckIfOld()
+  if GetTime() - lastCheck > CHECK_GAP then F.Check() end
+end
+
+function F.IsLooking(person)
+  if not person then return checking ~= nil end
+  for i = 1, #queue do
+    if queue[i].person == person and not queue[i].done then return true end
+  end
+  return false
+end
+
+-- --------------------------------------------------------------- links --
+
+local KEY_CHARS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+local function newKey()
+  local key = {}
+  for i = 1, KEY_LENGTH do
+    local at = random(#KEY_CHARS)
+    key[i] = sub(KEY_CHARS, at, at)
+  end
+  return concat(key)
+end
+
+local function endLink(person)
+  if not person.key then return end
+  person.key, person.state, person.rev = nil, nil, nil
+  lists[person] = nil
+  if online[person] then online[person].linked = nil end
+  reindex()
+  changed()
+end
+
+local function setLinked(person, key)
+  local asked = person.state == "asked"
+  person.key, person.state = key, "linked"
+  reindex()
+  if asked then BE.Print(F.NameOf(person) .. " accepted: you are linked and see each other on every character.") end
+end
+
+-- Somebody would like to link with us.
+local function onRequest(person, sender, key, body)
+  local class, level, nick = match(body, "^(%u+);(%d+);(.*)$")
+  if not class then return end
+  nick = cleanNick(nick)
+  local known = byName[lower(sender)]
+  if person then                                   -- accepted already
+    person.nick = nick or person.nick
+    if person.state == "asked" then setLinked(person, key) end
+    claim(person, sender)
+    fillChar(person, sender, class, level)
+    setOnline(person, sender, nil, true)
+    return sayStatus(sender, "A", key)
+  elseif realm.ended[key] then
+    if not F.IsHidden() then say(sender, "N;" .. key) end
+    return
+  elseif known and known.state == "asked" then     -- both have asked: both take the lower key
+    known.nick = nick or known.nick
+    if key < known.key then
+      setLinked(known, key)
+      sayStatus(sender, "A", key)
+    else
+      setLinked(known, known.key)
+      sayRequest(sender, known.key)
+    end
+    return setOnline(known, sender, nil, true)
+  elseif realm.refused[lower(sender)] then
+    return
+  end
+  local asks, count = realm.asks, 0
+  for _ in pairs(asks) do count = count + 1 end
+  local new = not asks[sender]
+  if new and count >= MAX_ASKS then return end
+  asks[sender] = { key = key, class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
+    nick = nick, at = time() }
+  if new then
+    BE.Print(playerLink(sender) .. (nick and " (" .. nick .. ")" or "") .. " would like to link friends lists with you. |cffffd100/be friends|r to answer.")
+  end
+  changed()
+end
+
+local function onStatus(person, sender, kind, body)
+  local class, level, rev, login, zone = match(body, "^(%u+);(%d+);(%d+);([01]);(.*)$")
+  if not class then return end
+  fillChar(person, sender, class, level)
+  zone = sub(gsub(zone, "[%c|]", ""), 1, 40)
+  setOnline(person, sender, zone ~= "" and zone or nil, true)
+  if kind == "H" then
+    sayStatus(sender, "A", person.key)
+    -- the game itself tells about those on this character's own friends list
+    if login == "1" and cfg.notify and listed[lower(sender)] == nil then
+      BE.Print(onlineAs(person) .. " has come online.")
+    end
+  end
+  if tonumber(rev) ~= person.rev and not F.IsHidden() then say(sender, "L;" .. person.key) end
+end
+
+local function onList(person, body)
+  local rev, i, count, nick, text = match(body, "^(%d+);(%d+);(%d+);([^;]*);(.*)$")
+  rev, i, count = tonumber(rev), tonumber(i), tonumber(count)
+  if not rev or i < 1 or i > count or count > 20 then return end
+  local list = lists[person]
+  if not list or list.rev ~= rev or list.count ~= count then
+    list = { rev = rev, count = count, parts = {} }
+    lists[person] = list
+  end
+  list.parts[i] = text
+  for n = 1, count do
+    if not list.parts[n] then return end
+  end
+  lists[person] = nil
+
+  local chars, found = {}, 0
+  for name, class, level in gmatch(concat(list.parts, ","), "([^,]+),(%u+),(%d+)") do
+    local owner = byName[lower(name)]
+    -- a character that is in the list as somebody else moves only once it writes to us itself
+    if cleanName(name) and found < MAX_CHARS and (not owner or owner == person) and not isMine(name) then
+      found = found + 1
+      chars[name] = { class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
+        seen = person.chars[name] and person.chars[name].seen }
+    end
+  end
+  person.rev, person.nick = rev, cleanNick(nick)
+  -- the list always has the character it comes from, unless that one has just been hidden
+  if online[person] and not chars[online[person].name] then online[person] = nil end
+  if found > 0 then
+    person.chars = chars
+    reindex()
+  end
+  changed()
+end
+
+-- ----------------------------------------------------------- receiving --
+
+local function onMessage(prefix, text, channel, sender)
+  if prefix ~= PREFIX or channel ~= "WHISPER" or not sender or not text then return end
+  local kind, rest = match(text, "^(%u);?(.*)$")
+  if kind == "E" then
+    if sender == me and flight and tonumber(rest) == flight.serial then finish("on") end
+    return
+  end
+  if not kind or sender == me then return end
+  local key, body = match(rest, "^(%w+);?(.*)$")
+  if not key or #key ~= KEY_LENGTH then return end           -- "P" has none and wants no answer
+  local person = byKey[key]
+  if kind == "Q" then return onRequest(person, sender, key, body) end
+  if not person then
+    if kind == "H" and realm.ended[key] and not F.IsHidden() then say(sender, "N;" .. key) end
+    return
+  elseif kind == "N" then
+    return endLink(person)
+  end
+  if person.state == "asked" then setLinked(person, key) end
+  claim(person, sender)
+  if kind == "H" or kind == "A" then
+    onStatus(person, sender, kind, body)
+  elseif kind == "L" then
+    sayList(sender, key)
+  elseif kind == "C" then
+    onList(person, body)
+  end
+end
+
+-- "%s has gone offline." -> "^(.+) has gone offline%.$"
+local function toPattern(text)
+  if type(text) ~= "string" then return "^\n\n$" end
+  text = gsub(text, "[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
+  return "^" .. gsub(text, "%%%%s", "(.+)") .. "$"
+end
+
+local NOT_FOUND = toPattern(ERR_CHAT_PLAYER_NOT_FOUND_S)
+local CAME_ON, WENT_OFF = toPattern(ERR_FRIEND_ONLINE_SS), toPattern(ERR_FRIEND_OFFLINE_S)
+
+local function onSystem(text)
+  local name = match(text, NOT_FOUND)
+  if name then
+    local mute = muted[lower(name)]
+    if mute and mute.count > 0 then mute.count, mute.at = mute.count - 1, GetTime() end
+    if flight and lower(flight.name) == lower(name) then return finish("off") end
+    return setOffline(name)
+  elseif text == ERR_CHAT_WRONG_FACTION then
+    if not flight then return end
+    factionAt = GetTime()
+    return finish("faction")
+  end
+  name = match(text, WENT_OFF)
+  if name then return setOffline(name) end
+  name = match(text, CAME_ON)
+  local person = name and byName[lower(name)]
+  if person then setOnline(person, name) end
+end
+
+-- Hides the errors our own messages cause, and only those: a whisper of the player still gets its answer.
+local function filter(_, _, text)
+  local now, name = GetTime(), match(text or "", NOT_FOUND)
+  if name then
+    local mute = muted[lower(name)]
+    return mute ~= nil and (mute.at == now or mute.count > 0 and mute.till >= now)
+  end
+  return text == ERR_CHAT_WRONG_FACTION and (flight ~= nil or factionAt == now)
+end
+
+-- The game's own friends list of this character.
+local function readList()
+  listed = {}
+  for i = 1, (GetNumFriends()) do
+    local name, level, class, area, connected = GetFriendInfo(i)
+    if name and name ~= UNKNOWN then
+      listed[lower(name)] = connected and true or false
+      local person = byName[lower(name)]
+      if person and connected then
+        fillChar(person, name, TOKENS[class or ""], level)
+        setOnline(person, name, area ~= "" and area or nil)
+      elseif person then
+        setOffline(name)
+      end
+    end
+  end
+end
+
+-- ------------------------------------------------------- for the page --
+
+function F.People() return realm.people end
+function F.Asks() return realm.asks end
+function F.Online(person) return online[person] end
+function F.IsBarred(person)
+  for name in pairs(person.chars) do
+    if not barred[lower(name)] then return false end
+  end
+  return next(person.chars) ~= nil
+end
+F.CharsOf = charsOf
+
+function F.Notify() return cfg.notify end
+function F.SetNotify(value) cfg.notify = value end
+
+function F.Mine() return realm.mine end
+function F.MyName() return cfg.name end
+
+function F.SetMyName(text)
+  cfg.name = cleanNick(text)
+  mineChanged()
+end
+
+function F.SetHidden(name, value)
+  local own = realm.mine[name]
+  if not own then return end
+  own.hidden = value or nil
+  mineChanged(name == me and value)
+  if name == me and not value then F.Check() end
+end
+
+-- For characters that were deleted. One that logs in again is back.
+function F.Forget(name)
+  if name == me or not realm.mine[name] then return end
+  realm.mine[name] = nil
+  mineChanged()
+end
+
+-- Returns whether the name is in the list now.
+function F.Add(text)
+  local name = cleanName(text)
+  if not name then
+    BE.Print("Type the name of a character, or target it.")
+    return false
+  elseif isMine(name) then
+    BE.Print("That is one of your own characters.")
+    return false
+  elseif byName[lower(name)] then
+    BE.Print(format("%s is in your list already, as %s.", name, F.NameOf(byName[lower(name)])))
+    return true
+  end
+  F.Look(newPerson(name))
+  return true
+end
+
+function F.Import()
+  local count = 0
+  for i = 1, (GetNumFriends()) do
+    local name, level, class, _, _, _, note = GetFriendInfo(i)
+    if name and name ~= UNKNOWN and not byName[lower(name)] and not isMine(name) then
+      local person = newPerson(name, note and note ~= "" and note or nil)
+      fillChar(person, name, TOKENS[class or ""], level)
+      count = count + 1
+    end
+  end
+  readList()
+  BE.Print(count == 0 and "Everybody on this character's friends list is in here already."
+    or format("Added %d from this character's friends list.", count))
+  changed()
+end
+
+function F.SetNote(person, text)
+  text = gsub(BE.Trim(text), "|", "")
+  person.note = text ~= "" and text or nil
+  changed()
+end
+
+-- The characters of a friend who is not linked, typed by hand.
+function F.SetChars(person, text)
+  local names = {}
+  for word in gmatch(text, "[^,;%s]+") do
+    local name = cleanName(word)
+    local owner = name and byName[lower(name)]
+    if not name or isMine(name) then
+      BE.Print(word .. " is not the name of a friend's character.")
+    elseif owner and owner ~= person and owner.key then
+      BE.Print(format("%s belongs to %s.", name, F.NameOf(owner)))
+    else
+      names[#names + 1] = name
+    end
+  end
+  if #names == 0 then return end
+  local old = person.chars
+  for _, name in ipairs(names) do claim(person, name) end
+  person.chars = {}
+  for _, name in ipairs(names) do person.chars[name] = old[name] or {} end
+  if not person.chars[person.name] then person.name = names[1] end
+  if online[person] and not person.chars[online[person].name] then online[person] = nil end
+  reindex()
+  F.Look(person)
+end
+
+function F.Ask(person)
+  if person.key then return end
+  if F.IsHidden() then return BE.Print("This character is hidden from your friends, so it can not ask anybody.") end
+  person.key, person.state = newKey(), "asked"
+  for name in pairs(person.chars) do realm.refused[lower(name)] = nil end
+  reindex()
+  F.Look(person)
+end
+
+function F.Unlink(person)
+  local key, state = person.key, online[person]
+  if not key then return end
+  realm.ended[key] = time()
+  if state and not F.IsHidden() then say(state.name, "N;" .. key) end
+  endLink(person)
+end
+
+function F.Remove(person)
+  F.Unlink(person)
+  dropPerson(person)
+  reindex()
+  changed()
+end
+
+function F.Accept(name)
+  local ask = realm.asks[name]
+  if not ask then return end
+  if F.IsHidden() then return BE.Print("This character is hidden from your friends. Show it first, or answer on another one.") end
+  local person = byName[lower(name)] or newPerson(name)
+  if person.key then realm.ended[person.key] = time() end
+  realm.asks[name], realm.refused[lower(name)] = nil, nil
+  person.key, person.state, person.rev = ask.key, "linked", nil
+  person.nick = ask.nick or person.nick
+  reindex()
+  fillChar(person, name, ask.class, ask.level)
+  F.Look(person)
+end
+
+function F.Decline(name)
+  local ask = realm.asks[name]
+  if not ask then return end
+  realm.asks[name] = nil
+  realm.ended[ask.key], realm.refused[lower(name)] = time(), true
+  if not F.IsHidden() then say(name, "N;" .. ask.key) end
+  changed()
+end
+
+-- --------------------------------------------------------------- start --
+
+local function forget(list, kept)
+  for key, value in pairs(list) do
+    if time() - (type(value) == "table" and (value.at or value.seen) or value) > kept then list[key] = nil end
+  end
+end
+
+BE.OnReady(function()
+  cfg, me = BE.db.friends, UnitName("player")
+  local name = GetRealmName() or "?"
+  if type(cfg.realms[name]) ~= "table" then
+    cfg.realms[name] = { people = {}, mine = {}, rev = 1, asks = {}, ended = {}, refused = {} }
+  end
+  realm = cfg.realms[name]
+  mine()
+  forget(realm.asks, ASK_KEPT)
+  forget(realm.ended, ENDED_KEPT)
+  local before, after = 0, 0
+  for _ in pairs(realm.mine) do before = before + 1 end
+  forget(realm.mine, MINE_KEPT)                    -- deleted by now, most likely
+  for _ in pairs(realm.mine) do after = after + 1 end
+  if after < before then realm.rev = realm.rev + 1 end
+  reindex()
+  for _, names in ipairs({ LOCALIZED_CLASS_NAMES_MALE, LOCALIZED_CLASS_NAMES_FEMALE }) do
+    for token, localized in pairs(names) do TOKENS[localized] = token end
+  end
+
+  ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", filter)
+  BE.On("CHAT_MSG_ADDON", onMessage)
+  BE.On("CHAT_MSG_SYSTEM", onSystem)
+  BE.On("FRIENDLIST_UPDATE", function() BE.Once("friends.list", 0.2, readList) end)
+  BE.On("PLAYER_LOGOUT", function()
+    mine()
+    cfg.left = { name = me, at = time() }
+  end)
+
+  local left = cfg.left
+  local reloaded = type(left) == "table" and left.name == me and time() - left.at < RELOAD
+  BE.After("friends.login", LOGIN_DELAY, function() F.Check(not reloaded) end)
+end)

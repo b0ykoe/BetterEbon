@@ -305,13 +305,13 @@ local function showTip(self)
     end
     GameTooltip:AddLine(" ")
   end
-  if item.copy then GameTooltip:AddLine("Shift click: link it in the chat", 0.1, 1, 0.1) end
+  if item.copy then UI.Hint("Shift click: link it in the chat") end
   if item.left then
-    GameTooltip:AddLine("Right click: may be used for a copy again", 0.1, 1, 0.1)
+    UI.Hint("Right click: may be used for a copy again")
   else
-    GameTooltip:AddLine(out[family.id] and "Right click: take this affix back in" or "Right click: leave this affix out", 0.1, 1, 0.1)
+    UI.Hint(out[family.id] and "Right click: take this affix back in" or "Right click: leave this affix out")
   end
-  if item.piece then GameTooltip:AddLine("Shift right click: do not use this item", 0.1, 1, 0.1) end
+  if item.piece then UI.Hint("Shift right click: do not use this item") end
   GameTooltip:Show()
 end
 
@@ -366,34 +366,22 @@ function C.BuildPage(parent, top)
       page:Refresh(true)
     end
   end
-  local box = UI.EditBox(page, 160, "Search name or effect", function(text)
+  page:Put(UI.EditBox(page, 0, "Search name or effect", function(text)
     terms = BE.ParseSearch(text)
     BE.After("copy.search", 0.1, function()
       if page:IsVisible() then page:Refresh(true) end
     end)
-  end)
-  box:SetPoint("TOPLEFT", 0, 0)
-  page:Add(UI.Cycle(page, "Rank: ", 126, A.RANKS, get("rank"), set("rank"),
-    "Only affixes you have learned in this rank. The copy always has your highest one.\nLeft click: next, right click: previous."), 166, 0)
-  page:Add(UI.Cycle(page, "Kind: ", 126, A.KINDS, get("category"), set("category"),
-    "The kinds of the Affix Book.\nLeft click: next, right click: previous."), 298, 0)
-  page:Add(UI.Cycle(page, "Use: ", 140, { { false, "rare items" }, { true, "rare and epic" } }, get("epic"), set("epic"),
-    "Which gear in your bags may be used for the copies. The cheapest goes first, and never one that is soulbound or has an affix already."), 430, 0)
-  local button = UI.Button(page, "", 150, function() engrave(nextItem) end)
-  button:SetPoint("TOPRIGHT", 0, 0)
+  end))
+  page:Put(UI.Choice(page, "Rank: ", 0, A.RANKS, get("rank"), set("rank"),
+    "Only affixes you have learned in this rank. The copy always has your highest one."))
+  page:Put(UI.Choice(page, "Kind: ", 0, A.KINDS, get("category"), set("category"), "The kinds of the Affix Book."))
+  page:Put(UI.Choice(page, "Use: ", 0, { { false, "rare items" }, { true, "rare and epic" } }, get("epic"), set("epic"),
+    "Which gear in your bags may be used for the copies. The cheapest goes first, and never one that is soulbound or has an affix already."))
+  local button = page:Put(UI.Button(page, "", 0, function() engrave(nextItem) end))
   UI.Tip(button, "Engrave next", "Engraves the affix named after \"Next\" on the item named there. One click, one engraving. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.")
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -28)
-  status:SetPoint("TOPRIGHT", -4, -28)
-  status:SetHeight(26)
-  status:SetJustifyV("TOP")
-  local step = UI.Text(page, "GameFontHighlight")
-  step:SetPoint("TOPLEFT", 4, -58)
-  step:SetPoint("TOPRIGHT", -4, -58)
-  step:SetHeight(14)
-  local list = UI.List(page, 34, createRow, updateRow)
-  list:SetPoint("TOPLEFT", 0, -78)
-  list:SetPoint("BOTTOMRIGHT", 0, 0)
+  local status = page:Status(2)
+  local step = page:Status(1, "GameFontHighlight")
+  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   -- reset: back to the top of the list
   function page:Refresh(reset)

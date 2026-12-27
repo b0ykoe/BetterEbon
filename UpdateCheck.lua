@@ -185,25 +185,24 @@ local window
 local function buildWindow()
   window = UI.Window("BetterEbonUpdateWindow", "BetterEbon update", 400, 150)
   window.text = UI.Text(window, "GameFontHighlight")
-  window.text:SetPoint("TOPLEFT", 14, -40)
-  window.open = UI.Button(window, "Open the download page", 372, function()
+  window.text:SetPoint("TOPLEFT", UI.PAD, -UI.TOP - 4)
+  window.open = UI.Button(window, "Open the download page", 376, function()
     BE.Safe(EbonholdOpenURL, PAGE)
     window:Hide()
   end)
-  window.open:SetPoint("TOPLEFT", 14, -62)
+  window.open:SetPoint("TOPLEFT", UI.PAD, -64)
   UI.Tip(window.open, "Download", "Opens the newest release on GitHub in your browser.")
   local box
-  box = UI.EditBox(window, 372, "", function(text)
+  box = UI.EditBox(window, 376, "", function(text)
     if text ~= PAGE then
       box:SetText(PAGE)
       box:HighlightText()
     end
   end)
-  box:SetPoint("TOPLEFT", 14, -92)
+  box:SetPoint("TOPLEFT", UI.PAD, -92)
   box:SetScript("OnEscapePressed", function() window:Hide() end)
   box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
   window.box = box
-  UI.Version(window)
 end
 
 -- The download page: a button where the client can open a browser, and the address to copy.

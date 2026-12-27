@@ -270,8 +270,6 @@ local function newButton(frame)
   button.note = UI.Text(button, "GameFontNormal", "CENTER")
   button.note:SetPoint("BOTTOM", button, "TOP", 0, 4)
   button.note:SetTextColor(1, 0.56, 0.25)
-  -- a gray button tells in its tooltip why
-  if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
   button.readyAt = GetTime() + GRACE
   button:SetScript("OnShow", function(self) self.readyAt = GetTime() + GRACE end)
   return button
@@ -306,23 +304,24 @@ end
 local function buildWindow()
   local ui = ProjectEbonhold.PerkUI
   local scale = ui and ui.GetScale and ui.GetScale() or 1
-  window = UI.Window(nil, "Match run to build", 400, 168)      -- no name: Escape is for the windows behind it
+  window = UI.Window(nil, "Match run to build", 400, 182)      -- no name: Escape is for the windows behind it
   window:ClearAllPoints()
-  window:SetPoint("BOTTOM", UIParent, "CENTER", 0, MIDDLE * scale - 23)
+  -- its button lies where the one of the middle card is
+  window:SetPoint("BOTTOM", UIParent, "CENTER", 0, MIDDLE * scale - UI.FOOT - 11)
   window.numbers = UI.Text(window, "GameFontHighlightSmall")
-  window.numbers:SetPoint("TOPLEFT", 12, -36)
-  window.numbers:SetPoint("TOPRIGHT", -12, -36)
+  window.numbers:SetPoint("TOPLEFT", UI.PAD, -UI.TOP)
+  window.numbers:SetPoint("TOPRIGHT", -UI.PAD, -UI.TOP)
   window.numbers:SetHeight(38)
   window.numbers:SetJustifyV("TOP")
   window.next = UI.Text(window, "GameFontHighlight")
-  window.next:SetPoint("TOPLEFT", 12, -78)
-  window.next:SetPoint("TOPRIGHT", -12, -78)
+  window.next:SetPoint("TOPLEFT", UI.PAD, -78)
+  window.next:SetPoint("TOPRIGHT", -UI.PAD, -78)
   window.next:SetHeight(46)
   window.next:SetJustifyV("TOP")
   window.button = UI.Button(window, "", 150, function()
     if not waiting then act(E.FitsClass() and not choiceNow() and forgetStep(E.Compare()), forget) end
   end)
-  window.button:SetPoint("BOTTOM", 0, 12)
+  window.button:SetPoint("BOTTOM", 0, UI.FOOT)
   window:SetScript("OnHide", function(self)
     if not folding and not self:IsShown() then active = false end        -- not when the whole UI is hidden
   end)

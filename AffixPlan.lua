@@ -311,8 +311,8 @@ local function makePlan()
       end
     end
   end
-  section("No piece left for", "left click puts one on your wishlist: it gets its place first", wanted, placed)
-  section("Nothing for your role", "left click puts one on your wishlist: it gets a place all the same", useless)
+  section("No piece left for", "click puts one on your wishlist: it gets its place first", wanted, placed)
+  section("Nothing for your role", "click puts one on your wishlist: it gets a place all the same", useless)
   section("Left out", "right click takes one back in", leftOut)
 
   if #gear == 0 or #A.Families() == 0 then return rows, "", 0 end
@@ -494,13 +494,13 @@ local function showTip(self)
     end
     if missing and (item.target or item.wish or item.found) then A.AddHowToGet(family, #family.ranks, item.bag) end
     if not (item.target or item.wish) then
-      GameTooltip:AddLine(mark == 1 and "Left click: take it off your wishlist" or "Left click: put it on your wishlist", 0.1, 1, 0.1)
+      UI.Hint(mark == 1 and "Click: take it off your wishlist" or "Click: put it on your wishlist")
     elseif missing then
-      GameTooltip:AddLine("Left click: search the auction house", 0.1, 1, 0.1)
-      GameTooltip:AddLine("Shift click: search all of its ranks", 0.1, 1, 0.1)
+      UI.Hint("Click: search the auction house")
+      UI.Hint("Shift click: search all of its ranks")
     end
-    GameTooltip:AddLine(item.wish and "Right click: take it off your wishlist"
-      or mark == -1 and "Right click: take it back in" or "Right click: leave it out", 0.1, 1, 0.1)
+    UI.Hint(item.wish and "Right click: take it off your wishlist"
+      or mark == -1 and "Right click: take it back in" or "Right click: leave it out")
   end
   GameTooltip:Show()
 end
@@ -626,45 +626,39 @@ function P.BuildPage(parent, top)
   local items, roles = {}, W.Roles()
   local terms, browsing = {}, false      -- the search, and whether all affixes are shown without one
   if roles then
-    page:Add(UI.Cycle(page, "Role: ", 150, roles, function() return BE.db.planRole[character] or "auto" end, function(role)
+    page:Put(UI.Choice(page, "Role: ", 0, roles, function() return BE.db.planRole[character] or "auto" end, function(role)
       BE.db.planRole[character] = role ~= "auto" and role or nil
       P.Refresh()
-    end, "What the affixes are rated for. Automatic goes by the talent tree with the most points.\nLeft click: next, right click: previous."), 0, 0)
+    end, "What the affixes are rated for. Automatic goes by the talent tree with the most points."))
   end
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -28)
-  status:SetPoint("TOPRIGHT", -4, -28)
-  status:SetHeight(26)
-  status:SetJustifyV("TOP")
-  local clear = UI.Button(page, "Clear marks", 110, askToClear)
-  clear:SetPoint("TOPRIGHT", 0, 0)
+  local clear = UI.Button(page, "Clear marks", 0, askToClear)
   UI.Tip(clear, "Clear marks", "Empties the wishlist and takes back in what was left out, for this character. Asks first.")
-  local engrave = UI.Button(page, "", 130, function()
+  local engrave = UI.Button(page, "", 0, function()
     if job then stopEngraving() else askToEngrave(items) end
   end)
-  engrave:SetPoint("RIGHT", clear, "LEFT", -6, 0)
   UI.Tip(engrave, "Engrave now", "Engraves the whole plan, piece by piece, while you wear it. Asks first and names the cost. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.")
-  local box = UI.EditBox(page, 160, "Search to add a wish", function(text)
+  local box = UI.EditBox(page, 0, "Search to add a wish", function(text)
     terms = BE.ParseSearch(text)
     BE.After("plan.search", 0.1, function()
       if page:IsVisible() then page:Refresh(true) end
     end)
   end)
-  box:SetPoint("TOPLEFT", roles and 156 or 0, 0)
   local function stopChoosing()
     terms, browsing = {}, false
     box:SetText("")
     box:ClearFocus()
   end
-  local browse = UI.Button(page, "", 64, function()
+  local browse = UI.Button(page, "", 0, function()
     if browsing or #terms > 0 then stopChoosing() else browsing = true end
     page:Refresh(true)
   end)
-  browse:SetPoint("LEFT", box, "RIGHT", 6, 0)
   UI.Tip(browse, "Browse", "Shows every affix your class can use, to choose your wishes from. Click again to go back to the plan.")
-  local list = UI.List(page, 34, createRow, updateRow)
-  list:SetPoint("TOPLEFT", 0, -58)
-  list:SetPoint("BOTTOMRIGHT", 0, 0)
+  page:Put(box)
+  page:Put(browse)
+  page:Put(engrave)
+  page:Put(clear)
+  local status = page:Status(2)
+  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   -- reset: back to the top of the list
   function page:Refresh(reset)

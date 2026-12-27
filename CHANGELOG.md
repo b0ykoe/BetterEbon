@@ -3,6 +3,116 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.15.0 - 2026-12-27
+
+### Added
+- Friends: one friends list for all your characters on a realm, not one for each. Shows who is online, a click
+  whispers and a shift click invites. Type a name, target somebody, or add everybody from the game's own friends list
+  of a character with one click. Notes, a search and several characters for one friend are in it, too. Under
+  "Friends" in the BetterEbon window or with `/be friends`.
+- Friends: does your friend have BetterEbon as well? Then link your lists. Once they accept, you see each other on every
+  character, with level, class and zone, and are told in the chat when the other one comes online. Either of you can
+  end that at any time.
+- Friends: "My name" is what linked friends see instead of the name of your character. "Characters" lists yours: each one
+  is in there once you have logged in with it, and "Hide" keeps it to yourself.
+- Dungeon limit: from level 80 on, your account can do ten dungeons in an hour. A small bar shows how many you had and
+  when the next one is free, by the second once you have used them all. Point at it for the list. Drag it where you
+  like. Its cross, `/be dungeons` or Options turn it off.
+- Demonic Portals: `/be portals` brings up a bar with an arrow to the nearest open portal and how far it is. It also
+  counts down "Drained by the Rift", the time until you can fight at the next one. Drag it where you like.
+- Demonic Portals: "Travel" on that bar takes you to the waystone with the shortest way left to an open portal. Point at
+  it to see which one, and how far it is from there.
+- Demonic Portals: the world map marks every open portal of your continent, not only those you have come across. Click
+  one, and the arrow points there. Options or the map's own filter hides the marks.
+- Statistics: everything your characters earn, in total and in an hour: experience, Soul Ashes with your average
+  multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, contracts, loot and more, about 40
+  numbers. For this session, today, the last 7 or 30 days or all time, for one character or all of them together. Open
+  it under "Statistics" in the BetterEbon window or with `/be stats`.
+- Statistics: "Compare" shows what pays off: dungeons, portals, raids and the open world side by side, every dungeon in
+  every Torment, days, sessions or characters. Click a column to sort by it.
+- Statistics: "History" lists every dungeon, raid, portal and contract with its time, what it brought and your multiplier,
+  and your epic loot. The same line comes up in the chat when you are done; turn that off there.
+- Statistics: "Graph" draws lines for the last 24 or 48 hours, 7, 30 or 90 days, or your last sessions: one for
+  everything, one for each thing you did, or one for each character. In total, in an hour or added up. Point at it for
+  the numbers, click a name below it to hide its line. Prefer bars? Choose them under "Style".
+- Statistics: the tiles at the top of "Overview" show how things went lately. A click opens the graph for it.
+- Statistics: "Share" shows what your time and your earnings came from, "Week" at which hours of the week you play and
+  earn the most.
+- Statistics: "Portals" compares the Demonic Portals by zone, by Torment, or each single one, because some bring more
+  than others. The Champion's Cache counts to its portal.
+- Statistics: "Leveling" keeps every run from level 1 to 80, as lines next to your average and your fastest run.
+- Statistics: "Records" has your best hour, day and dungeon, your fastest clears and your fastest way to level 80.
+- Colors: choose what is marked, and in which color, on the new page "Colors" or with `/be colors`. Click the square of a
+  card for a color of the list or any other one; the skill tree changes at once.
+- Skill tree: rings around nodes you can learn now, have not finished or have learned, that cost Soul Shards, Soul
+  Essence or Artisan Soul, or that stay when you Prestige. Turn on those you want, each has a color of its own.
+- Skill tree: mark nodes yourself with a right click in the results of the search. "Show" lists only the marked ones, or
+  only what you can learn now.
+- Skill tree: the glow of found nodes, the pulsing and the dark background of a search can be turned off or get another
+  color, too.
+- Node Ranks: "Endless Harvest at rank 25" - a page that shows what a node brings at any rank, and what it costs to get
+  there from yours. Type in a rank, or go through the list of all of them. `/be ranks`, or our icon in the window of
+  the skill tree.
+- Skill tree: the tooltip of a node says what its next ranks bring and cost: the next step of ten and the rank you typed
+  in on "Node Ranks" for the endless ones, the last rank for all others.
+- Quest Summary: counts what is in the Extended Bank and the Warband Bank, too. Open your bank once, BetterEbon
+  remembers what is in there.
+- Quest Summary: "Take out of the bank" lists what your quests need and you have, but not in your bags: how many to
+  take, and out of which bank.
+- Bank: the button "Pull from bank" takes all of that out with one click, only as many as you need. It is right below the
+  window of your bank, the Extended Bank and the Warband Bank. Point at it to see what it takes, click again to stop.
+- Bank: the same as a list beside the bank. It comes up when there is something to take, and a click on a row takes only
+  that. `/be bank` or Options turns it off.
+- Craft list: beside the profession window, everything your quests still want crafted. A click crafts what is missing; if
+  it belongs to another profession, the first click opens that one. Every row says whether you have the materials, or
+  whether they are in your bank.
+- Craft list: "Craft for quests", a button in the profession window, crafts the next item your quests need. It says before
+  what and how many.
+- Craft list: your own wishlist for quick crafts. Select a recipe, set the number beside "Create" and click "Add
+  selected recipe". Every character has a wishlist of its own. `/be craft` or Options turns the list off.
+- Craft list: a search for recipes of any profession, whether you have learned them or not. Weapons, armor, gems, glyphs
+  and most enchantments are found once you have opened their profession.
+- Craft list: every recipe shows what it needs. Click a search result, or right click anything on the list: what you
+  have, what is in your bank, what a vendor sells and what the auction house wants for the rest. Set how many you want,
+  and put it on your wishlist from there.
+- Craft list: a click on a material gets it. It takes the missing ones out of your bank, buys them from the merchant you
+  are at, or searches the auction house.
+- Merchants: a shopping list comes up beside a merchant who sells something you still need. Every row says how many you
+  miss and what they cost, one click buys them. `/be vendor` or Options turns it off.
+- Quest Summary: counts your wishlist, too, so "Pull from bank" and the list beside the auction house include it. Uncheck
+  "Wishlist" to see only your quests.
+- Quest Summary: "From a vendor" lists the materials merchants sell, apart from the rest, with their price once you have
+  been at such a merchant.
+
+### Changed
+- The BetterEbon window has its pages at the left side, in groups, and every page says at its top what it is for. "Hero
+  Board" is now called "AutoHeroBoard".
+- The minimap button opens that window with a click. A right click opens the menu, and a shift click turns AutoHeroBoard
+  on or off.
+- The menu is much shorter: AutoHeroBoard and its mode, the BetterEbon window, the Call Board and the skill tree.
+  Everything else is in the window.
+- Buttons with several choices open a list of them. No more clicking through one after the other.
+- The BetterEbon icon is beside the cross of every window we add something to: auction house, merchant, bank, profession
+  window, Call Board, Enchanted Anvil, Echoes, skill tree and friends. It shows or hides our list, or opens our page.
+- One look for every window, list and bar: the same title strip with a cross, the version in the lower left corner, the
+  same buttons and boxes, and all of them in line. In the windows of the game and the server, our buttons look
+  like theirs.
+- Options: the first page of the BetterEbon window. Every option is a card that says what it does, sorted into bars, lists
+  beside other windows, map and chat, and skill tree. The gear at the top of every window, list and bar opens it, too.
+  The list beside the auction house can be turned off there as well.
+- AutoHeroBoard settings: the same thing has the same name everywhere, such as "Repeat when done" for all three kinds of
+  contracts.
+- Tooltips say in green what each click does, on every button and in every list. Gray buttons have a tooltip, too.
+- The cross of a list beside another window turns that list off, and our icon in the window brings it back. Its tooltip
+  says so.
+- Quest Summary: a click on an item takes it out of the bank or buys it from the merchant, if you are at one. Everywhere
+  else it searches the auction house, as before. Point at the item to see what the click does.
+- Contract bar: as wide as the other bars, with the same places for its buttons.
+- Contract bar: "Auto" stops when you have used up the dungeons of the hour, and says when the next one is free.
+
+### Fixed
+- Quest Summary: quest items that nobody crafts were listed as missing although they were in your bank.
+
 ## 1.14.0 - 2026-12-26
 
 ### Added

@@ -289,8 +289,8 @@ local function showTip(self)
   if family.owner ~= "" then GameTooltip:AddLine("For: " .. family.owner, 0.75, 0.63, 0.38) end
   GameTooltip:AddLine(" ")
   A.AddHowToGet(family, item.rank, item.bag)
-  GameTooltip:AddLine("Click: search the auction house", 0.1, 1, 0.1)
-  if cfg.rank == #family.ranks then GameTooltip:AddLine("Right click: search all of its ranks", 0.1, 1, 0.1) end
+  UI.Hint("Click: search the auction house")
+  if cfg.rank == #family.ranks then UI.Hint("Right click: search all of its ranks") end
   GameTooltip:Show()
 end
 
@@ -334,31 +334,22 @@ function A.BuildPage(parent, top)
       A.Refresh(true)
     end
   end
-  page:Add(UI.Cycle(page, "Rank: ", 150, RANKS, get("rank"), set("rank"),
-    "The rank you want. An affix is on the list until you have learned this rank or a higher one.\nLeft click: next, right click: previous."), 0, 0)
-  page:Add(UI.Cycle(page, "Kind: ", 150, KINDS, get("category"), set("category"),
-    "The kinds of the Affix Book.\nLeft click: next, right click: previous."), 155, 0)
-  page:Add(UI.Check(page, "Only my class", get("class"), set("class"),
-    "Leaves out affixes only other classes can use. All your characters share what one of them learned."), 155, -26)
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -54)
-  status:SetPoint("TOPRIGHT", -4, -54)
-  status:SetHeight(26)
-  status:SetJustifyV("TOP")
-  local list = UI.List(page, 34, createRow, updateRow)
-  list:SetPoint("TOPLEFT", 0, -84)
-  list:SetPoint("BOTTOMRIGHT", 0, 0)
-
   local function refreshShown(reset)
     if page:IsVisible() then page:Refresh(reset) end
   end
   views[#views + 1] = refreshShown
 
-  local box = UI.EditBox(page, 150, "Search name or effect", function(text)
+  page:Put(UI.Choice(page, "Rank: ", 0, RANKS, get("rank"), set("rank"),
+    "The rank you want. An affix is on the list until you have learned this rank or a higher one."))
+  page:Put(UI.Choice(page, "Kind: ", 0, KINDS, get("category"), set("category"), "The kinds of the Affix Book."))
+  page:Put(UI.EditBox(page, 0, "Search name or effect", function(text)
     terms = BE.ParseSearch(text)
     BE.After(timer .. ".search", 0.1, function() refreshShown(true) end)
-  end)
-  box:SetPoint("TOPLEFT", 0, -26)
+  end))
+  page:Put(UI.Check(page, "Only my class", get("class"), set("class"),
+    "Leaves out affixes only other classes can use. All your characters share what one of them learned."))
+  local status = page:Status(2)
+  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   function page:Refresh(reset)
     self:Sync()

@@ -1,8 +1,9 @@
 # BetterEbon
 
 An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts,
-mass quest abandon, shopping lists for your quests, missing affixes and the tomes of your echo build, and a
-better skill tree search.
+mass quest abandon, shopping and craft lists for your quests, missing affixes and the tomes of your echo build,
+a better skill tree with colors and the values of every rank, one friends list for all your characters, the way to the
+nearest Demonic Portal, statistics with graphs about what you earn, and the dungeons you have left this hour.
 
 It is event driven and does its longer work in small steps, so it does not cost you frames.
 
@@ -41,7 +42,7 @@ dungeons.
   dungeon.
 - "Auto" searches and leaves by itself until you are in the right dungeon. The invitation still needs your click on
   "Enter", the game does not let an addon answer it. Auto is off until you click it, and stops when you click it
-  again, close the bar, decline an invitation, leave the queue or die.
+  again, close the bar, decline an invitation, leave the queue, die or have used up the dungeons of the hour.
 - The screen tells you when you are in the right dungeon.
 - The Spirit Healer's window says on each contract whether the Dungeon Finder can bring its dungeon to you: "In finder",
   "From level 22", "Up to level 30", "Locked" or "Not in finder". Point at it, or at the bar, for the reason. So you
@@ -49,6 +50,29 @@ dungeons.
 - Want to stay in another one? A second button accepts its board contracts anyway, for this visit.
 - Drag the bar where you like. Its cross closes it for this visit or this contract, `/be contract` turns it on
   or off.
+
+### Dungeon limit
+
+From level 80 on, the server lets your account do ten dungeons in any hour. Raids do not count.
+
+- A small bar shows how many you had this hour and when the next one comes back. Once you have used them all, it
+  counts down by the second, and a line in the chat tells you when you can go on.
+- Point at it for the list: which dungeons they were, and when each one comes back.
+- It is there only while there is something to show. Drag it where you like, its cross or `/be dungeons` turns it off.
+
+### Demonic Portals
+
+- The world map marks every Demonic Portal that is open on your continent, on the map of a zone and on that of the
+  continent. The server's own map only shows those you have come across.
+- `/be portals` brings up a small bar: an arrow to the nearest open portal, its zone and how far it is. Point at it for
+  the next ones.
+- Click a mark on the map to go to that portal instead. Another click on it, or a right click on the bar, leads back to
+  the nearest one.
+- "Travel" takes you to a waystone you have discovered: the one with the shortest way left to an open portal, or to the
+  one you picked. Point at it to see where it goes. It is gray while you are closer than any waystone.
+- After a fight at a portal, the bar counts down "Drained by the Rift", the time until you can fight at another one.
+- Nothing travels by itself. The bar is there outdoors, while a portal is open. Drag it where you like, its cross or
+  `/be portals` turns it off.
 
 ### Mass Abandon
 
@@ -59,11 +83,52 @@ dungeons.
 
 ### Quest Summary
 
-- Adds up every material your quests need and subtracts what is in your bags and bank.
+- Adds up every material your quests need and subtracts what is in your bags and banks: your own bank, the Extended
+  Bank and the Warband Bank.
+- "Take out of the bank" lists what you need and have, but not in your bags: how many to take, and out of which bank.
+- The same list comes up beside your bank. A click on a row takes that out.
+- "Pull from bank", a button below the window of your bank, puts all of that into your bags with one click. Point at it
+  to see what it takes. It goes through all three banks, takes only as many as you need, and stops when your bags are
+  full or you click again. Should the server not split a stack of the Extended or the Warband Bank, you get the whole one.
+- The Extended Bank and the Warband Bank are read whenever you open your bank, and remembered until the next time.
+- "From a vendor" lists the materials merchants sell. Their price is known once you have been at such a merchant.
 - Counts contracts up to their daily limit, for example 2x 10.
 - Can include contracts you have not accepted yet, to shop ahead.
-- One click on an item searches the auction house. The list also sits beside the auction house window.
+- Counts the wishlist of the craft list, too, until you have the finished items. Uncheck "Wishlist" to see only your
+  quests.
+- One click on an item gets it: out of the bank if that is open, from the merchant if he sells it, else it searches the
+  auction house. Point at the item to see which. The list also sits beside the auction house window.
 - Remembers the lowest buyout of every item you searched, and tells whether crafting or buying is cheaper.
+
+### Shopping list at merchants
+
+- Comes up beside a merchant who sells something your quests or your wishlist still need, and only then.
+- Every row says how many you miss and what they cost. One click buys them, each item with a click of its own.
+- Only things sold for money are on it. What is in your bags or banks already is not bought again.
+- Its cross, our icon in the merchant's window, `/be vendor` or Options turns it off.
+
+### Craft list
+
+- Sits beside the profession window and lists what your quests still want crafted, from all professions. What is in your
+  bags or banks already is not crafted again. The sources are those of the Quest Summary.
+- A click crafts as many as are missing, or as your materials are enough for. For another profession, the first click
+  opens it and selects the recipe, the second one crafts.
+- Every row says whether you have the materials: "ready", "only 4", "in your bank" or "no materials". Point at it for
+  the details.
+- "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession. It
+  says before what and how many.
+- Your wishlist below it is for whatever you craft often: select a recipe, set the number beside "Create" and click "Add
+  selected recipe". A click crafts that many. Every character has its own.
+- The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and most
+  enchantments are found once you have opened their profession since the login.
+- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it needs:
+  how many you have, what is in your bank, what a vendor sells, and what the rest costs in the auction house. Set how
+  many you want there, and put it on your wishlist or take it off.
+- A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
+  shows how to craft it, if somebody can. What such a material is made of is not added to the shopping lists by itself:
+  put it on the wishlist for that.
+- One click crafts one recipe, nothing starts by itself. In combat the list does not change until the fight is over.
+- `/be craft` or Options turns the list and the button off.
 
 ### Affixes
 
@@ -132,14 +197,86 @@ dungeons.
 - It is always one Orb and one step for each click, nothing happens without one. Permanent echoes are left alone.
 - Each character has its own build. It stays saved, so there is no need to paste it again after a relog.
 
+### Friends
+
+- One friends list for all your characters on a realm. The game keeps one for each character; this one is saved with
+  the addon on your computer, and the game's own lists stay as they are.
+- Shows who is online. Click a friend to whisper, shift click to invite, right click for more.
+- Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A friend
+  can have several characters and a note.
+- **Link:** friends who both have BetterEbon can link their lists. One asks, the other one has to accept. Then you see
+  each other on every character, new ones included, with level, class and zone. A line in the chat tells when a
+  linked friend comes online, and after your login who is there.
+- Who is online is asked with hidden addon messages: after your login, when you open the page, and with "Look again". So
+  a friend who logs off while you look at the page stays "online" until you look again.
+- **You:** "My name" at the top of the list is what linked friends see instead of the name of your character. "Characters"
+  shows yours. Each one is shared by itself once you have logged in with it; "Hide" keeps one to yourself, and
+  a shift right click takes a deleted one off.
+- Linked friends get that name, the names, classes and levels of your characters and your zone. Everybody else gets
+  no information about you, and you can end a link at any time.
+- Friends of the other faction are reached only if the server lets you whisper to them.
+
+### Statistics
+
+What do you earn in an hour, what does a dungeon bring, and how long did the way to level 80 take? `/be stats` or
+"Statistics" in the BetterEbon window shows it. Choose at the top whether it is about this character, another one or all
+of them together, and about which time.
+
+- **Overview**: about 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with your
+  average multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, dungeons, portals,
+  contracts, quests, loot and more. "New session" starts to count from zero, to measure one way of playing.
+  The tiles at the top show how things went lately; a click opens the graph for it.
+- **Graph**: lines for the last 24 or 48 hours, 7, 30 or 90 days, or for your last sessions. One for everything, one for
+  each thing you did, or one for each character; in total, in an hour or added up. Point at it for the numbers, click a
+  name below it to hide its line. "Style" turns the lines into bars.
+- **Share**: what your time and your earnings came from.
+- **Week**: at which hours of the week you play and earn the most.
+- **Compare**: dungeons, portals, raids, battlegrounds, the open world and contracts side by side. Or every dungeon in
+  every Torment, or Torments, days, sessions and characters. In an hour, each time or in total. Click a column to sort by
+  it, point at a row for everything else.
+- **Portals**: the Demonic Portals by zone, by Torment, or each single one, because some bring more than others. What is
+  in the Champion's Cache counts to its portal.
+- **History**: every dungeon, raid, portal and contract with its time, what it brought and your multiplier. Your epic loot
+  is in it, too. After each dungeon, raid and portal the same comes up as a line in the chat; the checkbox turns
+  that off.
+- **Leveling**: every run from level 1 on, as a line next to the average of your other runs and the fastest one: how long
+  each level took, or how long until you had it.
+- **Records**: your best hour, day and dungeon, the fastest clear of every dungeon, and your fastest way to level 80.
+
+Good to know:
+
+- It counts from the moment you have this version, and only while you play. Time while you are marked as away is left out.
+- A visit to the same dungeon goes on if you are back within ten minutes, for example after you died.
+- In an hour of portals, the way there counts as well, up to 15 minutes for each. Otherwise a fight of 45 seconds
+  would look far too good.
+- What a contract brings counts where you turn it in. Its own row says how much of that it was.
+- Gold from mail, trades and the shared banks is not earned, so it does not count. What you sold at the auction house
+  does, once you take it out of the mail.
+
 ### Skill tree
 
 - The search reads names **and** descriptions. `"quotes"` find an exact phrase.
 - Result list with cost and rank. A click flies to the node, Enter steps through the results.
-- Filters: learned or not, currency, and only what stays when you Prestige.
-- Nodes that stay when you Prestige have a turquoise ring, and a star in the search.
-- The tooltip of a node with several ranks says what it still costs until it is maxed.
-- The tooltip of a class says how many Soul Ashes it still needs for level 90.
+- Filters: learned or not, what you can learn now, currency, and only what stays when you Prestige.
+- Rings mark what you want to see: nodes you can learn now, have not finished or have learned, that stay when you
+  Prestige, or that cost Soul Shards, Soul Essence or Artisan Soul. Turn them on and off on the page "Colors".
+- Mark nodes yourself: right click one in the results of the search.
+- The tooltip of a node says what its next ranks bring and what they cost. The one of a class says how many Soul Ashes
+  it still needs for level 90.
+- **Node Ranks**, a page of its own: type in a rank and see, for example, what Endless Harvest brings at rank 25, what it
+  costs to get there from yours, and whether you can pay for it. Below it is a list of all ranks. Search a node, or
+  look through the endless ones, those of your class or all classes, and the nodes with a few ranks. `/be ranks` or our
+  icon in the window of the skill tree opens it. The values are computed like the tree of the server does it.
+
+### Colors
+
+`/be colors` or "Colors" in the BetterEbon window. Every card turns a mark on or off, and its square chooses the color:
+from a list, or any color there is.
+
+- The rings in the skill tree. A node has only one; if several fit, the upper one in the list counts.
+- The search in the skill tree: the glow of what was found, the node you picked, the dark background and the pulsing.
+- The marks in the server's Echoes window.
+- The main color of our windows, and the picked Demonic Portal on the world map.
 
 ### Update notice
 
@@ -169,21 +306,41 @@ both would accept contracts.
 
 ## Usage
 
-Left click the minimap button for the menu, right click it to turn AutoHeroBoard on or off.
+Click the minimap button, or type `/be`, for the BetterEbon window. Its pages are at the left side, and each says at its
+top what it is for. "Options" is the first one: there you turn the bars, the lists beside other windows, the marks on the
+map and the lines in the chat on or off, each with a line that says what it does. The gear at the top of every window,
+list and bar leads there, too.
+
+A right click on the minimap button opens a small menu, a shift click turns AutoHeroBoard on or off, and you can drag it.
+
+The same icon is beside the cross of every window BetterEbon adds something to: auction house, merchant, bank, profession
+window, Call Board, Enchanted Anvil, Echoes, skill tree and friends. A click shows or hides our list there, or opens the
+page that belongs to it.
+
+Tooltips say in green what a click does.
 
 | Command | Opens |
 | --- | --- |
 | `/be` | the BetterEbon window, or closes it |
-| `/be settings` | Hero Board settings |
+| `/be settings` | AutoHeroBoard |
 | `/be list` | Custom List |
-| `/be contract` | the contract bar, or turns it off |
+| `/be contract` | turns the contract bar on or off |
+| `/be dungeons` | turns the dungeon limit on or off |
+| `/be portals` | turns the bar with the nearest Demonic Portal on or off |
 | `/be abandon` | Mass Abandon |
 | `/be mats` | Quest Summary |
+| `/be craft` | turns the craft list beside the profession window on or off |
+| `/be vendor` | turns the shopping list at merchants on or off |
+| `/be bank` | turns the list at the bank on or off |
 | `/be affixes` | Affixes |
 | `/be plan` | Affix Plan |
 | `/be copy` | Copy Affixes |
 | `/be echoes` | Echo Build |
-| `/be options` | skill tree and other options |
+| `/be ranks` | Node Ranks |
+| `/be friends` | Friends |
+| `/be stats` | Statistics |
+| `/be options` | Options: bars, lists, map, chat and skill tree |
+| `/be colors` | Colors: what is marked, and in which color |
 | `/be board` | the Hero's Call Board |
 | `/be tree` | the skill tree |
 | `/be toggle` | turns AutoHeroBoard on or off |

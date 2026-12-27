@@ -169,11 +169,11 @@ end
 
 local function buildDialog()
   local UI = BE.UI
-  dialog = UI.Window("BetterEbonLeaveDialog", "BetterEbon", 400, 290)
+  dialog = UI.Window("BetterEbonLeaveDialog", "Unfinished contracts", 400, 304)
   dialog:SetPoint("CENTER", 0, -125)       -- below the invitation of the Dungeon Finder
   dialog.text = UI.Text(dialog, "GameFontHighlight")
-  dialog.text:SetPoint("TOPLEFT", 14, -40)
-  dialog.text:SetPoint("TOPRIGHT", -14, -40)
+  dialog.text:SetPoint("TOPLEFT", UI.PAD, -UI.TOP - 4)
+  dialog.text:SetPoint("TOPRIGHT", -UI.PAD, -UI.TOP - 4)
 
   dialog.list = UI.List(dialog, 24, function(row)
     row.check = UI.AbandonMark(row, 20)
@@ -191,10 +191,10 @@ local function buildDialog()
     row.check:SetChecked(item.checked)
     row.text:SetText(item.title)
   end)
-  dialog.list:SetPoint("TOPLEFT", 12, -84)
-  dialog.list:SetPoint("BOTTOMRIGHT", -12, 44)
+  dialog.list:SetPoint("TOPLEFT", UI.PAD, -84)
+  dialog.list:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT + UI.LINE)
 
-  dialog.accept = UI.Button(dialog, "", 180, function()
+  dialog.accept = UI.Button(dialog, "", 185, function()
     local picked = {}
     for i = 1, #dialog.items do
       if dialog.items[i].checked then picked[#picked + 1] = dialog.items[i] end
@@ -202,9 +202,9 @@ local function buildDialog()
     dialog:Hide()
     Q.Abandon(picked, { unfinishedOnly = true, fromLeave = true })
   end)
-  dialog.accept:SetPoint("BOTTOMLEFT", 12, 12)
-  dialog.keep = UI.Button(dialog, "Keep all", 180, function() dialog:Hide() end)
-  dialog.keep:SetPoint("BOTTOMRIGHT", -12, 12)
+  dialog.accept:SetPoint("BOTTOMLEFT", UI.PAD, UI.FOOT)
+  dialog.keep = UI.Button(dialog, "Keep all", 185, function() dialog:Hide() end)
+  dialog.keep:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT)
 end
 
 function Q.AskLeave(place, list)

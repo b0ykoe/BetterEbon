@@ -24,6 +24,7 @@ local EXHAUSTED = 3
 local host, hostCompact        -- the board window the bar sits in
 local bar, pane, currentPage
 local pages = {}
+local docks = {}               -- board window -> our icon beside its cross
 local contents = {}            -- list frame -> { count, rows, headers }
 local checks = {}              -- row or header -> its checkbox
 
@@ -38,85 +39,78 @@ for _, yards in ipairs({ 200, 400, 700, 1000, 1500 }) do
 end
 local DELAYS = { { 0, "at once" } }
 for _, seconds in ipairs({ 3, 5, 10, 15, 20, 30, 60 }) do
-  DELAYS[#DELAYS + 1] = { seconds, format("after %d seconds", seconds) }
+  DELAYS[#DELAYS + 1] = { seconds, format("after %d s", seconds) }
 end
 
 function D.BuildSettings(parent, top)
-  local page = UI.Page(parent, top)
-  local RIGHT = 268
+  local page = UI.Page(parent, top, 4)         -- left what to accept, right what to do with it afterwards
 
-  local function check(key, label, x, y, tip)
-    page:Add(UI.Check(page, label,
+  local function check(key, label, span, tip)
+    page:Put(UI.Check(page, label,
       function() return cfg()[key] end,
-      function(value) cfg()[key] = value; BE.Board.Changed() end, tip), x, y)
+      function(value) cfg()[key] = value; BE.Board.Changed() end, tip), span)
   end
-  local function leave(key, y, tip)
-    page:Add(UI.Cycle(page, "When I leave: ", 250, LEAVE,
+  local function leave(key, tip)
+    page:Put(UI.Choice(page, "When I leave: ", 0, LEAVE,
       function() return cfg()[key] end,
-      function(value) cfg()[key] = value end, tip), RIGHT, y)
+      function(value) cfg()[key] = value end, tip), 2)
   end
-  local function delay(key, prefix, width, x, y, title, tip)
-    local button = page:Add(UI.Cycle(page, prefix, width, DELAYS,
+  local function delay(key, prefix, span, title, tip)
+    UI.Tip(page:Put(UI.Choice(page, prefix, 0, DELAYS,
       function() return cfg()[key] end,
-      function(value) cfg()[key] = value; BE.Board.Changed() end), x, y)
-    UI.Tip(button, title, tip .. "\nLeft click: next, right click: previous.")
+      function(value) cfg()[key] = value; BE.Board.Changed() end), span), title, tip)
   end
 
-  page:Add(UI.Check(page, "Enable AutoHeroBoard", BE.Board.IsEnabled, BE.Board.SetEnabled,
-    "Accepts and turns in contracts by the rules below. The server allows that next to a board, or anywhere once you own the Toolbelt's Call Board."), 0, 0)
-  page:Add(UI.Cycle(page, "Mode: ", 250,
+  page:Put(UI.Check(page, "Enable AutoHeroBoard", BE.Board.IsEnabled, BE.Board.SetEnabled,
+    "Accepts and turns in contracts by the rules below. The server allows that next to a board, or anywhere once you own the Toolbelt's Call Board."), 2)
+  page:Put(UI.Choice(page, "Mode: ", 0,
     { { "auto", "current instance / area" }, { "custom", "custom (checked only)" } },
     function() return cfg().mode end,
     function(value) cfg().mode = value; BE.Board.Changed() end,
-    "Current instance / area: accepts what belongs to the place you are in.\nCustom: accepts only the contracts you checked."), RIGHT, 0)
+    "Current instance / area: accepts what belongs to the place you are in.\nCustom: accepts only the contracts you checked."), 2)
+  local status = page:Status()
 
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -30)
-  status:SetPoint("TOPRIGHT", -4, -30)
-  local blocked = UI.Button(page, "", 250, BE.Board.Unblock)
-  blocked:SetPoint("TOPRIGHT", 0, -46)
-  UI.Tip(blocked, "Abandoned contracts",
-    "Contracts you abandoned by hand are not accepted again until the daily reset or a new run. Click to allow them now.")
-
-  page:Heading("Current instance", -74)
-  check("instance", "Accept automatically", 0, -96, "Dungeon and raid contracts for the instance you are in.")
-  delay("instanceDelay", "", 104, 156, -97, "Wait before accepting",
+  page:Heading("Current instance")
+  check("instance", "Accept automatically", 1, "Dungeon and raid contracts for the instance you are in.")
+  delay("instanceDelay", "", 1, "Wait before accepting",
     "How long you have to be in the instance before its contracts are accepted. Leave sooner, and nothing was accepted. Every loading screen starts the wait again.")
-  check("instanceRepeat", "Repeat when done", 0, -120, "Off: only contracts you have not finished yet since the last reset.")
-  check("contractOnly", "Contract only", 156, -120,
-    "While you hold a Spirit Healer's contract for a dungeon, the contracts of other dungeons are left alone. A small bar lets you accept them anyway. In the right dungeon they are accepted without the wait. Without such a contract this changes nothing.")
-  leave("instanceLeave", -97,
+  leave("instanceLeave",
     "What happens to unfinished contracts of an instance you walk out of. Dying and running back does not count as leaving.")
-  delay("leaveDelay", "That happens: ", 250, RIGHT, -121, "Wait after leaving",
+  check("instanceRepeat", "Repeat when done", 1, "Off: only contracts you have not finished yet since the last reset.")
+  check("contractOnly", "Contract only", 1,
+    "While you hold a Spirit Healer's contract for a dungeon, the contracts of other dungeons are left alone. A small bar lets you accept them anyway. In the right dungeon they are accepted without the wait. Without such a contract this changes nothing.")
+  delay("leaveDelay", "That happens: ", 2, "Wait after leaving",
     "How long after you left an instance you are asked about its contracts. A new search in the Dungeon Finder asks at once. In the next instance you are not asked, but with the next search.")
 
-  page:Heading("Current area", -152)
-  check("area", "Accept automatically", 0, -174, "Open world contracts for the zone you are in.")
-  check("areaRepeat", "Repick when done", 0, -198, "Off: only contracts you have not finished yet since the last reset.")
-  leave("areaLeave", -175, "What happens to unfinished contracts of a zone you leave. Flight paths count once you have landed.")
-  check("areaGrounded", "Wait while I am flying", RIGHT, -198, "Does not collect the contracts of every zone you only fly over.")
-  page:Add(UI.Cycle(page, "Which ones: ", 250, RANGES,
+  page:Heading("Current area")
+  check("area", "Accept automatically", 1, "Open world contracts for the zone you are in.")
+  check("areaRepeat", "Repeat when done", 1, "Off: only contracts you have not finished yet since the last reset.")
+  leave("areaLeave", "What happens to unfinished contracts of a zone you leave. Flight paths count once you have landed.")
+  page:Put(UI.Choice(page, "Which ones: ", 0, RANGES,
     function() return cfg().areaRange end,
     function(value) cfg().areaRange = value; BE.Board.Changed() end,
-    "Only contracts whose camp is this close to you, the nearest first. More are accepted as you move through the zone, which takes the Toolbelt's Call Board: without it you have to stand at a board.\nLeft click: next, right click: previous."), 0, -224)
+    "Only contracts whose camp is this close to you, the nearest first. More are accepted as you move through the zone, which takes the Toolbelt's Call Board: without it you have to stand at a board."), 2)
+  check("areaGrounded", "Wait while I am flying", 2, "Does not collect the contracts of every zone you only fly over.")
 
-  page:Heading("Custom list", -256)
-  check("customRepeat", "Instant auto re-accept", 0, -278,
+  page:Heading("Custom list")
+  check("customRepeat", "Repeat when done", 2,
     "A checked contract is taken again right after it was turned in, as long as the board offers it.")
-  check("alsoCustom", "Use it in the other mode too", RIGHT, -278,
+  check("alsoCustom", "Use it in the other mode too", 2,
     "Also accepts your checked contracts while the mode is set to current instance / area.")
 
-  page:Heading("Turning in and chat", -310)
-  check("complete", "Auto complete", 0, -332,
+  page:Heading("Turning in and chat")
+  check("complete", "Turn in automatically", 2,
     "Turns contracts in as soon as they are finished. Contracts that cost gold are never touched.")
-  check("completeAll", "Also those I took myself", RIGHT, -332,
+  check("completeAll", "Also those I took myself", 2,
     "Off: only contracts that match the rules above are turned in.")
-
-  check("chat", "Announce in chat", 0, -356, "Says which contract was accepted.")
+  check("chat", "Say it in the chat", 2, "Says which contract was accepted.")
+  local blocked = page:Put(UI.Button(page, "", 0, BE.Board.Unblock), 2)
+  UI.Tip(blocked, "Abandoned contracts",
+    "Contracts you abandoned by hand are not accepted again until the daily reset or a new run.", "Click: allow them now")
 
   function page:Refresh()
     self:Sync()
-    status:SetText("Status: |cffffffff" .. BE.Board.Status() .. "|r")
+    status:SetText("Status: " .. BE.Board.Status())
     local n = BE.Board.BlockedCount()
     UI.Show(blocked, n > 0)
     blocked:SetLabel(format("Allow %d abandoned contract%s again", n, n == 1 and "" or "s"))
@@ -210,35 +204,28 @@ function D.BuildCustom(parent, top)
   local terms, category, reward, checkedOnly = {}, 0, "all", false
   local shown = {}
 
-  local searchBox = UI.EditBox(page, 380, "Search name, area or reward, e.g. artisan soul", function(value)
+  page:Put(UI.EditBox(page, 0, "Search name, area or reward, e.g. artisan soul", function(value)
     terms = BE.ParseSearch(value)
     BE.After(timer, 0.15, function() page:Refresh() end)
-  end)
-  searchBox:SetPoint("TOPLEFT", 0, 0)
+  end), 2)
 
   local choices = { { 0, "all" } }
   for _, info in ipairs(BE.Board.Categories()) do choices[#choices + 1] = { info.id, info.name or "?" } end
-  page:Add(UI.Cycle(page, "Type: ", 257, choices,
+  page:Put(UI.Choice(page, "Type: ", 0, choices,
     function() return category end,
     function(value) category = value; page:Refresh() end,
-    "Left click: next type, right click: previous type."), 0, -28)
+    "Only contracts of this type."))
 
   local rewards = { { "all", "all" } }
   for _, info in ipairs(BE.Board.REWARDS) do rewards[#rewards + 1] = { info.field, info.name } end
-  page:Add(UI.Cycle(page, "Reward: ", 257, rewards,
+  page:Put(UI.Choice(page, "Reward: ", 0, rewards,
     function() return reward end,
     function(value) reward = value; page:Refresh() end,
-    "Only contracts that give this reward, the highest amount first.\nLeft click: next, right click: previous."), 265, -28)
-  page:Add(UI.Check(page, "Checked only",
+    "Only contracts that give this reward, the highest amount first."))
+  page:Put(UI.Check(page, "Checked only",
     function() return checkedOnly end,
     function(value) checkedOnly = value; page:Refresh() end,
-    "Also lists checked contracts the board does not offer you right now."), 392, 0)
-
-  local list = UI.List(page, 34, createListRow, updateListRow)
-  list:SetPoint("TOPLEFT", 0, -56)
-  list:SetPoint("BOTTOMRIGHT", 0, 30)
-  local count = UI.Text(page, "GameFontHighlightSmall")
-  count:SetPoint("BOTTOMLEFT", 2, 6)
+    "Also lists checked contracts the board does not offer you right now."))
 
   local function setShown(checked)
     for i = 1, #shown do
@@ -247,10 +234,14 @@ function D.BuildCustom(parent, top)
     BE.Board.Changed()
     page:Refresh()
   end
-  local none = UI.Button(page, "Uncheck all shown", 125, function() setShown(false) end)
-  none:SetPoint("BOTTOMRIGHT", 0, 0)
-  local all = UI.Button(page, "Check all shown", 125, function() setShown(true) end)
-  all:SetPoint("RIGHT", none, "LEFT", -6, 0)
+  local all = page:Put(UI.Button(page, "Check all shown", 0, function() setShown(true) end))
+  local none = page:Put(UI.Button(page, "Uncheck all shown", 0, function() setShown(false) end))
+  UI.Tip(none, "Uncheck all shown", "Takes every contract the list shows right now off your Custom List.")
+  UI.Tip(all, "Check all shown", "Puts every contract the list shows right now on your Custom List, except those that "
+    .. "cost gold. Checked contracts are accepted by themselves while the mode is Custom.")
+  local count = page:Put(UI.Text(page, "GameFontHighlightSmall"), page.columns - page.used)
+  count:SetHeight(22)
+  local list = page:Fill(UI.List(page, 34, createListRow, updateListRow))
 
   function page:OnOpen() BE.Board.Refresh(60) end
 
@@ -297,8 +288,8 @@ end
 -- ---------------------------------------------------------------- pane --
 
 local PAGES = {
-  settings = { "AutoHeroBoard settings", D.BuildSettings },
-  custom = { "Custom List - accepted automatically while the mode is Custom", D.BuildCustom },
+  settings = { "AutoHeroBoard", D.BuildSettings },
+  custom = { "Custom List", D.BuildCustom },
   abandon = { "Mass Abandon", BE.Abandon.BuildPage },
   summary = { "Quest Summary", BE.Summary.BuildPage },
 }
@@ -307,28 +298,24 @@ local function updateBar()
   if not bar then return end
   local on, checked = BE.Board.IsEnabled(), 0
   for _ in pairs(cfg().custom) do checked = checked + 1 end
-  bar.auto:SetText("Auto: " .. (on and "|cff40ff40ON|r" or "|cffff6060OFF|r"))
-  bar.custom:SetText(format("Custom List (%d)", checked))
+  bar.auto:SetLabel("Auto: " .. (on and "|cff40ff40ON|r" or "|cffff6060OFF|r"))
+  bar.custom:SetLabel(format("Custom List (%d)", checked))
   bar.status:SetText(BE.Board.Status())
   local open = pane and pane:IsShown() and currentPage
-  for name in pairs(PAGES) do
-    if open == name then bar[name]:LockHighlight() else bar[name]:UnlockHighlight() end
-  end
+  for name in pairs(PAGES) do bar[name]:SetSelected(open == name) end
+  if docks[host] then docks[host]:SetSelected(open and true or false) end
 end
 
 local function buildPane()
   pane = CreateFrame("Frame", "BetterEbonBoardPane", UIParent)
   pane:SetSize(PANE_WIDTH, PANE_HEIGHT)
+  pane.inner = PANE_WIDTH - 2 * UI.PAD
   pane:EnableMouse(true)
   pane:SetToplevel(true)
   pane:SetClampedToScreen(true)
   UI.Skin(pane, 0.07, 0.07, 0.09, 0.98)
-  pane.title = UI.Text(pane, "GameFontNormal")
-  pane.title:SetPoint("TOPLEFT", 14, -12)
+  UI.Head(pane, "", function() pane:Hide() end)
   UI.Version(pane)
-  local close = CreateFrame("Button", nil, pane, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 2, 2)
-  close:SetScript("OnClick", function() pane:Hide() end)
   pane:Hide()
   -- closed together with the board: it opens on the contract details again
   pane:SetScript("OnHide", function(self)
@@ -356,7 +343,7 @@ end
 local function showPage(name)
   if not pane then buildPane() end
   placePane()
-  if not pages[name] then pages[name] = PAGES[name][2](pane, 38) end
+  if not pages[name] then pages[name] = PAGES[name][2](pane, UI.TOP) end
   for key, page in pairs(pages) do UI.Show(page, key == name) end
   currentPage = name
   pane.title:SetText(PAGES[name][1])
@@ -372,44 +359,33 @@ end
 
 -- ----------------------------------------------------------------- bar --
 
-local function barButton(width, onClick, title, tip)
-  local button = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
-  button:SetSize(width, 22)
-  button:SetScript("OnClick", function()
-    PlaySound("igMainMenuOptionCheckBoxOn")
-    onClick()
-  end)
-  button:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(title, 1, 0.82, 0)
-    GameTooltip:AddLine(tip, 1, 1, 1, true)
-    GameTooltip:AddLine("Status: " .. BE.Board.Status(), 0.6, 0.6, 0.6, true)
-    GameTooltip:Show()
-  end)
-  button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+local function addStatus() GameTooltip:AddLine("Status: " .. BE.Board.Status(), 0.7, 0.7, 0.7, true) end
+
+local function barButton(label, width, onClick, title, tip)
+  local button = UI.GameButton(bar, label, width, onClick)
+  UI.Tip(button, title, tip)
+  button.tipAnchor, button.tipMore = "ANCHOR_TOP", addStatus
   return button
 end
 
 local function buildBar()
   bar = CreateFrame("Frame", "BetterEbonBoardBar", UIParent)
-  bar.auto = barButton(84, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end,
+  bar.auto = barButton("", 84, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end,
     "AutoHeroBoard", "Accepts and turns in contracts by your settings.")
   bar.auto:SetPoint("TOPLEFT", 6, -5)
-  bar.settings = barButton(76, function() togglePage("settings") end,
+  bar.auto.tipHint = "Click: turn it on or off"
+  bar.settings = barButton("Settings", 76, function() togglePage("settings") end,
     "Settings", "Current instance, current area, custom list, turning in.")
-  bar.settings:SetPoint("LEFT", bar.auto, "RIGHT", 4, 0)
-  bar.settings:SetText("Settings")
-  bar.custom = barButton(126, function() togglePage("custom") end,
+  bar.settings:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
+  bar.custom = barButton("", 126, function() togglePage("custom") end,
     "Custom List", "All contracts, searchable by name, area and reward. The checkboxes in the board's own list do the same.")
-  bar.custom:SetPoint("LEFT", bar.settings, "RIGHT", 4, 0)
+  bar.custom:SetPoint("LEFT", bar.settings, "RIGHT", UI.GAP, 0)
   bar.status = UI.Text(bar, "GameFontHighlightSmall")
-  bar.abandon = barButton(100, function() togglePage("abandon") end,
+  bar.abandon = barButton("Mass Abandon", 100, function() togglePage("abandon") end,
     "Mass Abandon", "Check quests or whole areas and abandon them together. The quest log has the same checkboxes.")
-  bar.abandon:SetPoint("LEFT", bar.custom, "RIGHT", 4, 0)
-  bar.abandon:SetText("Mass Abandon")
-  bar.summary = barButton(104, function() togglePage("summary") end,
+  bar.abandon:SetPoint("LEFT", bar.custom, "RIGHT", UI.GAP, 0)
+  bar.summary = barButton("Quest Summary", 104, function() togglePage("summary") end,
     "Quest Summary", "Every material your quests need, with a click to search the auction house.")
-  bar.summary:SetText("Quest Summary")
   bar.status:SetPoint("LEFT", bar.summary, "RIGHT", 8, 0)
   bar.status:SetSize(100, 22)
 end
@@ -417,6 +393,12 @@ end
 local function dockTo(frame, compact)
   if host == frame then return end
   if not bar then buildBar() end
+  if not docks[frame] then
+    docks[frame] = UI.Dock(frame, "BetterEbon", "Our pages in this window: the rules for AutoHeroBoard, your Custom List, "
+      .. "Mass Abandon and the Quest Summary.", "Click: show or hide them", function()
+        if pane and pane:IsShown() then pane:Hide() else showPage(currentPage or "settings") end
+      end)
+  end
   if pane then pane:Hide() end
   host, hostCompact = frame, compact
   bar:SetParent(frame)
@@ -425,14 +407,14 @@ local function dockTo(frame, compact)
   bar.summary:ClearAllPoints()
   if compact then
     -- narrower than the buttons in one line: the last one goes below
-    bar:SetSize(410, 56)
-    bar.summary:SetPoint("TOPLEFT", bar.auto, "BOTTOMLEFT", 0, -2)
+    bar:SetSize(416, 60)
+    bar.summary:SetPoint("TOPLEFT", bar.auto, "BOTTOMLEFT", 0, -UI.GAP)
     -- its lower edge is taken by "Claim All": hang below the window
     bar:SetPoint("TOP", frame, "BOTTOM", 0, 8)
     UI.Skin(bar)
   else
-    bar:SetSize(514, 32)
-    bar.summary:SetPoint("LEFT", bar.abandon, "RIGHT", 4, 0)
+    bar:SetSize(522, 32)
+    bar.summary:SetPoint("LEFT", bar.abandon, "RIGHT", UI.GAP, 0)
     bar:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 341, 9)
     bar:SetBackdrop(nil)
   end
@@ -474,7 +456,7 @@ local function enterCheck(self)
 end
 
 local function addCheck(owner, size, isGroup)
-  local check = UI.CheckMark(owner, size)
+  local check = UI.CheckMark(owner, size, true)
   check:SetFrameLevel(owner:GetFrameLevel() + 3)
   check.isGroup = isGroup
   check:SetScript("OnClick", clickCheck)

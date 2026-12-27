@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.14.0"
+BE.version = "1.15.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -43,7 +43,26 @@ local DEFAULTS = {
     custom = {},             -- [questId] = title
   },
   contract = { bar = true, x = 0, y = -80 },   -- the bar of ContractRun.lua: shown, and its place from the top
-  tree = { enabled = true, descriptions = true, list = true, prebuild = true, kept = true },
+  limit = { bar = true, x = 0, y = -54 },      -- the same for DungeonLimit.lua
+  portals = { bar = false, x = 0, y = -136,    -- and for Portals.lua
+    map = true },            -- its marks on the world map
+  bank = {                   -- what was in the server's own banks when they were last open, see Bank.lua
+    own = {},                -- [character - realm][item id] = how many are in the Extended Bank
+    warband = {},            -- [realm][item id] = how many are in the Warband Bank
+  },
+  craft = {                  -- the list of CraftList.lua beside the profession window
+    list = true,
+    wish = {},               -- [character - realm] = the recipes on the wishlist
+  },
+  tree = { enabled = true, descriptions = true, list = true, prebuild = true,
+    mine = true, ready = false, started = false, learned = false, kept = true,    -- the rings around nodes, see
+    shard = false, essence = false, artisan = false,                              -- RINGS in SkillTree.lua
+    found = true, foundKept = true, flash = true, dim = true, pulse = true,       -- what a search does to the tree
+    ranks = true,            -- the tooltip of a node says what more ranks bring
+    rank = 25,               -- the rank asked for in NodeRanks.lua
+    marks = {} },            -- [node id] = true: marked by the player
+  marks = { fits = true, gone = true },        -- the marks of EchoMarks.lua
+  colors = {},               -- [key of BE.COLORS] = { r, g, b }: only what the player has chosen
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
     auction = true,          -- list beside the auction house
@@ -51,7 +70,11 @@ local DEFAULTS = {
     mats = true,             -- list the materials
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
+    wishes = true,           -- also what the wishlist of CraftList.lua needs
+    vendor = true,           -- the list of Vendor.lua beside a merchant
+    bank = true,             -- the list of BankPull.lua beside the bank
   },
+  vendor = {},               -- [item id] = copper for one, of the materials seen at merchants
   affixes = {
     rank = 5,                -- an affix is done once this rank or a higher one is learned
     category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book
@@ -66,8 +89,20 @@ local DEFAULTS = {
   },
   copyOut = {},              -- [character - realm][affix family or "item:" .. id] = true: left out of the copies
   echoBuild = {},            -- [character - realm] = the pasted build code or link
+  friends = {
+    notify = true,           -- say in the chat who is online
+    realms = {},             -- [realm] = the friends and our own characters there, see Friends.lua
+  },
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for
+  stats = {                  -- see Stats.lua
+    chat = true,             -- say in the chat what a dungeon or portal has brought
+    need = {},               -- [level] = the experience it takes
+    chars = {},              -- [character - realm] = everything counted
+    view = { tab = 1, period = "session", by = "kind", mode = "hour", portalBy = "zone", portalMode = "each",
+      span = "days", metric = "a", rate = "total", lines = "one", levels = "until", weekMetric = "t",
+      weekRate = "total", log = "all" },
+  },
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
                              --   = { copper each, time seen, all seen }
 }
@@ -90,12 +125,49 @@ local function onError(err) return geterrorhandler()(err) end
 
 -- A fault in one of our callbacks is shown like any Lua error, but never stops the caller:
 -- the Call Board service runs its listeners unprotected, one after the other.
-function BE.Safe(fn, a, b, c)
-  return xpcall(function() return fn(a, b, c) end, onError)
+function BE.Safe(fn, ...)
+  local count, args = select("#", ...), { ... }
+  return xpcall(function() return fn(unpack(args, 1, count)) end, onError)
 end
 
 function BE.Print(text)
   DEFAULT_CHAT_FRAME:AddMessage("|cffb048f8BetterEbon|r: " .. text)
+end
+
+-- -------------------------------------------------------------- colors --
+-- Everything the player can give a color of their own, and what it has without one.
+
+BE.COLORS = {
+  accent = { 0.69, 0.28, 0.97 },                                     -- our windows
+  mine = { 1, 0.38, 0.75 }, ready = { 0.25, 1, 0.25 },               -- the rings in the skill tree
+  started = { 1, 0.82, 0 }, learned = { 0.75, 0.75, 0.78 }, kept = { 0.25, 0.85, 1 },
+  shard = { 0.44, 0.78, 1 }, essence = { 0.79, 0.55, 1 }, artisan = { 0.37, 0.88, 0.78 },
+  found = { 1, 0.80, 0.15 }, foundKept = { 0.25, 0.80, 1 }, flash = { 0.75, 0.35, 1 },     -- its search
+  fits = { 0.25, 1, 0.25 }, gone = { 1, 0.25, 0.25 },                -- the Echoes window
+  portal = { 0.30, 1, 0.30 },                                        -- the picked portal on the world map
+}
+
+local colorWatchers = {}
+
+function BE.Color(key) return BE.db.colors[key] or BE.COLORS[key] end
+
+-- fn runs after a color was changed, once for a burst of changes.
+function BE.OnColor(fn) colorWatchers[#colorWatchers + 1] = fn end
+
+local function tellWatchers()
+  for i = 1, #colorWatchers do BE.Safe(colorWatchers[i]) end
+end
+
+-- color: { r, g, b }, or nil for the one it has by itself.
+function BE.SetColor(key, color)
+  BE.db.colors[key] = color
+  BE.Once("colors", 0.1, tellWatchers)
+end
+
+-- The answer to a click or command that turns something on or off. note: when it comes up, if it is not there yet.
+function BE.PrintState(what, on, command, note)
+  if not on then return BE.Print(what .. " is |cffff6060off|r. " .. command .. " turns it on again.") end
+  BE.Print(what .. " is |cff40ff40on|r." .. (note and " " .. note or ""))
 end
 
 function BE.Trim(text)
@@ -183,6 +255,52 @@ function BE.Off(event, fn)
     handlers[event] = nil
     eventFrame:UnregisterEvent(event)
   end
+end
+
+-- ------------------------------------------------------- server messages --
+-- What the server sends to its own UI addon. That one keeps a single receiver for each kind of message, so we read
+-- along instead of taking its place. A long message comes in pieces.
+
+local PREFIX = "AAM0x9"
+local receivers = {}   -- kind -> functions
+local pieces = {}      -- kind -> { id, got, [index] = text } of a message that is still coming in
+
+local function onServerMessage(prefix, text)
+  if prefix ~= PREFIX or not text then return end
+  local kind, at = text:match("^(%d+)\t()")
+  kind = tonumber(kind)
+  local list = kind and receivers[kind]
+  if not list then return end
+
+  local body = text:sub(at)
+  local id, index, total, piece = body:match("^@(%x+)\t(%x+)/(%x+)\t(.*)$")
+  if id then
+    index, total = tonumber(index, 16), tonumber(total, 16)
+    local parts = pieces[kind]
+    if not parts or parts.id ~= id then
+      parts = { id = id, got = 0 }
+      pieces[kind] = parts
+    end
+    if not parts[index] then
+      parts[index] = piece
+      parts.got = parts.got + 1
+    end
+    if parts.got < total then return end
+    pieces[kind] = nil
+    body = table.concat(parts, "", 1, total)
+  end
+  for i = 1, #list do BE.Safe(list[i], body) end
+end
+
+-- fn(body) runs with every message of a kind, named as in ProjectEbonhold.SS. Returns false if there is no such kind.
+function BE.OnServer(name, fn)
+  local kind = type(ProjectEbonhold.SS) == "table" and ProjectEbonhold.SS[name]
+  if not kind then return false end
+  receivers[kind] = receivers[kind] or {}
+  local list = receivers[kind]
+  list[#list + 1] = fn
+  BE.On("CHAT_MSG_ADDON", onServerMessage)
+  return true
 end
 
 -- ---------------------------------------------------------------- timers --

@@ -1,16 +1,41 @@
 -- BetterEbon - small flat widget set. Every widget is created on first use of its window.
+--
+-- What every window, list and bar of ours has in common comes from here, so that they all look and work alike:
+--   UI.Window, UI.Head   the title strip with the cross; UI.Version in the lower left corner
+--   UI.Nav, UI.Tabs      the pages of a window at its side, or a row of them where there is no room for that
+--   UI.Page              one page. page:Put() fills it line by line in equal columns, so that everything lines up;
+--                        nothing on a page is placed by hand
+--   UI.Swatch            a color to choose, see BE.COLORS in Core.lua
+--   UI.Option            an option with its explanation; UI.Gear in every title strip and bar leads to all of them
+--   UI.Bar, UI.Menu      a bar on the screen, a menu
+--   UI.Dock, UI.Side     our icon beside the cross of a window of the game or the server, and a list beside such a window
+--   UI.Button            in our own windows; UI.GameButton in those of the game and the server
+--   UI.Choice            one of several: a button that opens the list of them
+--   UI.Tip, UI.Hint      tooltips: what it is in white, what a click does in green ("Click: ...", "Right click: ...")
 
 local _, BE = ...
 local UI = {}
 BE.UI = UI
 
-local floor, max, min = math.floor, math.max, math.min
+local _G, ipairs, pairs, type = _G, ipairs, pairs, type
+local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
 
-UI.ACCENT = { 0.69, 0.28, 0.97 }
+UI.ACCENT = { unpack(BE.COLORS.accent) }     -- always this table: what is painted again takes a new color from it
 local ACCENT = UI.ACCENT
+
+UI.PAD = 12         -- from the side of a window to what is in it
+UI.GAP = 6          -- between two buttons
+UI.LINE = 28        -- from one line of buttons to the next
+UI.TOP = 36         -- from the upper edge of a window to the first line below its title
+UI.FOOT = 26        -- the strip at the bottom with the version
+local PAD, GAP, FOOT = UI.PAD, UI.GAP, UI.FOOT
+local BAR_WIDTH = 330
+UI.ICON = "Interface\\Icons\\INV_Misc_Note_01"       -- on the minimap and in every window we add something to
+local GEAR = "Interface\\Icons\\INV_Misc_Gear_01"
+local COLUMN = 150        -- the least width of a column of a page
 
 function UI.Show(widget, shown)
   if shown then widget:Show() else widget:Hide() end
@@ -29,18 +54,25 @@ function UI.Text(parent, font, justify)
   return text
 end
 
+-- The line of a tooltip that says what a click does.
+function UI.Hint(text, tip) (tip or GameTooltip):AddLine(text, 0.1, 1, 0.1) end
+
 local function showTip(self)
-  if not self.tip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  if not (self.tip or self.tipHint) then return end
+  GameTooltip:SetOwner(self, self.tipAnchor or "ANCHOR_RIGHT")
   GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
-  GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+  if self.tip then GameTooltip:AddLine(self.tip, 1, 1, 1, true) end
+  if self.tipMore then self:tipMore() end        -- lines that change
+  if self.tipHint then UI.Hint(self.tipHint) end
   GameTooltip:Show()
 end
 
 local function hideTip() GameTooltip:Hide() end
 
-function UI.Tip(widget, title, text)
+-- hint: what a click does; without one the widget keeps the one it has.
+function UI.Tip(widget, title, text, hint)
   widget.tipTitle, widget.tip = title, text
+  if hint then widget.tipHint = hint end
 end
 
 -- --------------------------------------------------------------- button --
@@ -58,8 +90,14 @@ function UI.Button(parent, label, width, onClick)
   local function paint(hover)
     if not enabled then
       button:SetBackdropColor(0.10, 0.10, 0.12, 1)
+      button:SetBackdropBorderColor(0.24, 0.24, 0.27, 1)
       text:SetTextColor(0.45, 0.45, 0.45)
     else
+      if hover then
+        button:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+      else
+        button:SetBackdropBorderColor(0.32, 0.32, 0.35, 1)
+      end
       if selected then
         button:SetBackdropColor(ACCENT[1] * 0.55, ACCENT[2] * 0.55, ACCENT[3] * 0.55, 1)
       elseif hover then
@@ -83,25 +121,131 @@ function UI.Button(parent, label, width, onClick)
     PlaySound("igMainMenuOptionCheckBoxOn")
     if onClick then onClick(self, mouse) end
   end)
+  -- a gray button can still say why it is gray
+  if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
   return button
+end
+
+local gameButtons = 0
+
+-- A button inside a window of the game or the server, which looks like the ones that are there already. red: in a
+-- window whose buttons have the red look of DragonUI, the server's own UI.
+function UI.GameButton(parent, label, width, onClick, red)
+  gameButtons = gameButtons + 1
+  local skin = red and type(DragonUI) == "table" and DragonUI.SkinRedButton
+  local button = CreateFrame("Button", "BetterEbonGameButton" .. gameButtons, parent,
+    skin and "UIPanelButtonTemplate" or "UIPanelButtonTemplate2")
+  button:SetSize(width, 22)
+  button:SetNormalFontObject("GameFontNormalSmall")
+  button:SetHighlightFontObject("GameFontHighlightSmall")
+  button:SetDisabledFontObject("GameFontDisableSmall")
+  button:SetText(label)
+  function button:SetLabel(value) self:SetText(value) end
+  function button:SetSelected(value) if value then self:LockHighlight() else self:UnlockHighlight() end end
+  function button:SetActive(value) if value then self:Enable() else self:Disable() end end
+  button:SetScript("OnEnter", showTip)
+  button:SetScript("OnLeave", hideTip)
+  button:SetScript("OnClick", function(self, mouse)
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    onClick(self, mouse)
+  end)
+  if skin then skin(button) end       -- hooks the scripts above
+  return button
+end
+
+-- The cross of a window, a list or a bar. tip: what closing it means, where that is more than to close a window.
+function UI.Close(parent, size, onClick, tip)
+  local close = CreateFrame("Button", nil, parent)
+  close:SetSize(size, size)
+  local cross = UI.Text(close, size > 20 and "GameFontNormalLarge" or "GameFontNormal", "CENTER")
+  cross:SetPoint("CENTER")
+  cross:SetText("\195\151")            -- a multiplication sign
+  cross:SetTextColor(0.65, 0.65, 0.68)
+  if tip then UI.Tip(close, "Close", tip) end
+  close:SetScript("OnEnter", function(self)
+    cross:SetTextColor(1, 0.35, 0.35)
+    showTip(self)
+  end)
+  close:SetScript("OnLeave", function()
+    cross:SetTextColor(0.65, 0.65, 0.68)
+    hideTip()
+  end)
+  close:SetScript("OnClick", function(self)
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    hideTip()
+    onClick(self)
+  end)
+  return close
+end
+
+-- The way to the options, in every title strip and bar.
+function UI.Gear(parent, size)
+  local gear = CreateFrame("Button", nil, parent)
+  gear:SetSize(size, size)
+  local art = gear:CreateTexture(nil, "ARTWORK")
+  art:SetTexture(GEAR)
+  art:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+  art:SetAllPoints()
+  local function paint(hover)
+    art:SetDesaturated(not hover)
+    art:SetAlpha(hover and 1 or 0.7)
+  end
+  paint(false)
+  UI.Tip(gear, "Options", "Everything BetterEbon can show or do, to turn on and off.", "Click: open the options")
+  gear:SetScript("OnEnter", function(self) paint(true); showTip(self) end)
+  gear:SetScript("OnLeave", function() paint(false); hideTip() end)
+  gear:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    hideTip()
+    BE.OpenPage("options")
+  end)
+  return gear
 end
 
 -- ------------------------------------------------------------- checkbox --
 
-function UI.CheckMark(parent, size)
+local function center(texture, size)
+  texture:ClearAllPoints()
+  texture:SetPoint("CENTER")
+  texture:SetSize(size, size)
+end
+
+local function setMark(check, texture, size)
+  check:SetCheckedTexture(texture)
+  if check.box then center(check:GetCheckedTexture(), check.box + size) end
+end
+
+-- game: in a window of the game or the server, where it looks like the boxes of the game.
+-- Ours is a square in the middle of the button, 3 smaller on every side.
+function UI.CheckMark(parent, size, game)
+  size = size or 22
   local check = CreateFrame("CheckButton", nil, parent)
-  check:SetSize(size or 22, size or 22)
-  check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-  check:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
-  check:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
-  check:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  check:SetSize(size, size)
+  if game then
+    check:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
+    check:SetPushedTexture("Interface\\Buttons\\UI-CheckBox-Down")
+    check:SetHighlightTexture("Interface\\Buttons\\UI-CheckBox-Highlight", "ADD")
+  else
+    check.box = size - 6
+    local function square(layer, edge, r, g, b)
+      local part = check:CreateTexture(nil, layer)
+      part:SetTexture(r, g, b, 1)
+      center(part, edge)
+    end
+    square("BACKGROUND", check.box, 0.40, 0.40, 0.45)
+    square("BORDER", check.box - 2, 0.05, 0.05, 0.07)
+    check:SetHighlightTexture(WHITE)
+    center(check:GetHighlightTexture(), check.box)
+    check:GetHighlightTexture():SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3], 0.35)
+  end
+  setMark(check, "Interface\\Buttons\\UI-CheckBox-Check", 8)
   return check
 end
 
 -- A box that picks a quest to abandon: a red cross, not to be taken for a tracking or list check.
-function UI.AbandonMark(parent, size)
-  local check = UI.CheckMark(parent, size)
-  check:SetCheckedTexture("Interface\\RaidFrame\\ReadyCheck-NotReady")
+function UI.AbandonMark(parent, size, game)
+  local check = UI.CheckMark(parent, size, game)
+  setMark(check, "Interface\\RaidFrame\\ReadyCheck-NotReady", 0)
   return check
 end
 
@@ -111,11 +255,14 @@ function UI.SetGroupMark(check, any, all)
   check:GetCheckedTexture():SetAlpha(all and 1 or 0.4)
 end
 
--- get() -> boolean, set(boolean). The box always shows what get() says after a click.
+-- get() -> boolean, set(boolean). The box always shows what get() says after a click. Its square begins where a button in
+-- the line above it begins.
 function UI.Check(parent, label, get, set, tip)
   local check = UI.CheckMark(parent)
-  local text = UI.Text(check, "GameFontHighlight")
-  text:SetPoint("LEFT", check, "RIGHT", 2, 1)
+  check:SetWidth(check.box)
+  check.fixed = true                -- its width is not that of its column
+  local text = UI.Text(check, "GameFontHighlightSmall")
+  text:SetPoint("LEFT", check, "RIGHT", 6, 0)
   text:SetText(label)
   check:SetHitRectInsets(0, -(text:GetStringWidth() + 6), 0, 0)
   UI.Tip(check, label, tip)
@@ -130,38 +277,254 @@ function UI.Check(parent, label, get, set, tip)
   return check
 end
 
--- A button that steps through choices: { { value, label }, ... }
-function UI.Cycle(parent, prefix, width, choices, get, set, tip)
-  local button
-  local function indexOf(value)
-    for i = 1, #choices do
-      if choices[i][1] == value then return i end
-    end
-    return 1
+UI.OPTION = 38       -- the height of an option
+
+-- An option as a card: its box, its name, and what it does. A click anywhere on it turns it on or off. more: what else
+-- there is to know, in the tooltip. color: the key of a color that can be chosen for it; without get and set there is
+-- only that, and it stands where the box would be.
+function UI.Option(parent, label, text, get, set, more, color)
+  local card = CreateFrame("Button", nil, parent)
+  card:SetHeight(UI.OPTION)
+  local swatch = color and UI.Swatch(card, color, label)
+  if swatch then swatch:SetPoint(get and "RIGHT" or "LEFT", get and -9 or 8, 0) end
+  local check = get and UI.CheckMark(card)
+  if check then
+    check:SetPoint("LEFT", 7, 0)
+    check:EnableMouse(false)
   end
-  button = UI.Button(parent, "", width, function(self, mouse)
-    local step = mouse == "RightButton" and -1 or 1
-    set(choices[(indexOf(get()) - 1 + step) % #choices + 1][1])
-    self:Sync()
+  local name = UI.Text(card, "GameFontHighlight")
+  name:SetPoint("TOPLEFT", 36, -5)
+  name:SetText(label)
+  local note = UI.Text(card, "GameFontHighlightSmall")
+  note:SetPoint("TOPLEFT", 36, -21)
+  note:SetPoint("RIGHT", get and swatch and -36 or -6, 0)
+  note:SetHeight(12)
+  note:SetTextColor(0.62, 0.62, 0.66)
+  note:SetText(text)
+  local function paint(hover)
+    local on = not get or get() and true or false
+    if check then check:SetChecked(on) end
+    if swatch then swatch:Sync() end
+    name:SetTextColor(on and 1 or 0.62, on and 1 or 0.62, on and 1 or 0.66)
+    UI.Skin(card, hover and 0.19 or 0.11, hover and 0.19 or 0.11, hover and 0.24 or 0.14, 1, 0.20)
+    if hover then card:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1) end
+  end
+  function card:Sync() paint(false) end
+  UI.Tip(card, label, more or text, get and "Click: turn it on or off" or "Click: choose a color")
+  card:SetScript("OnClick", function()
+    if not get then return swatch:Click() end
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    set(not get())
+    paint(true)
   end)
-  button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  function button:Sync() self:SetLabel(prefix .. "|cffffd100" .. choices[indexOf(get())][2] .. "|r") end
-  UI.Tip(button, BE.Trim(prefix:gsub(":%s*$", "")), tip)
+  card:SetScript("OnEnter", function(self) paint(true); showTip(self) end)
+  card:SetScript("OnLeave", function() paint(false); hideTip() end)
+  return card
+end
+
+-- ---------------------------------------------------- one of several --
+
+local PICK_ROW, PICK_ROWS = 20, 16
+local picker, palette
+
+-- What a list lies on. It covers the screen, so that a click beside the list closes it.
+local function createCover()
+  local cover = CreateFrame("Button", nil, UIParent)
+  cover:Hide()
+  cover:RegisterForClicks("AnyUp")
+  cover:SetScript("OnClick", function(self) self:Hide() end)
+  cover:SetScript("OnHide", function(self) self:Hide() end)      -- hidden with its window: do not come back with it
+  return cover
+end
+
+-- Opens the cover with its list below the button, or above it where there is no room.
+local function dropDown(cover, list, button, width, height)
+  cover:SetParent(button)
+  cover:ClearAllPoints()
+  cover:SetAllPoints(UIParent)
+  cover:SetFrameStrata("TOOLTIP")            -- above our menus, too
+  local side = (button:GetLeft() or 0) + width > UIParent:GetWidth() and "RIGHT" or "LEFT"
+  list:SetSize(width, height)
+  list:ClearAllPoints()
+  if (button:GetBottom() or 0) > height then
+    list:SetPoint("TOP" .. side, button, "BOTTOM" .. side, 0, -1)
+  else
+    list:SetPoint("BOTTOM" .. side, button, "TOP" .. side, 0, 1)
+  end
+  cover:Show()
+end
+
+-- One list for all of them.
+local function buildPicker()
+  picker = createCover()
+  picker.measure = UI.Text(picker, "GameFontHighlightSmall")
+  picker.measure:Hide()
+  picker.list = UI.List(picker, PICK_ROW, function(row)
+    row.mark = row:CreateTexture(nil, "ARTWORK")
+    row.mark:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    row.mark:SetPoint("TOPLEFT", 0, -3)
+    row.mark:SetPoint("BOTTOMLEFT", 0, 3)
+    row.mark:SetWidth(3)
+    row.text = UI.Text(row, "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", 9, 0)
+    row:SetScript("OnClick", function(self)
+      PlaySound("igMainMenuOptionCheckBoxOn")
+      local value, pick = self.item[1], picker.pick
+      picker:Hide()
+      pick(value)
+    end)
+  end, function(row, item)
+    local chosen = item == picker.chosen
+    UI.Show(row.mark, chosen)
+    row.text:SetText(chosen and "|cffffd100" .. item[2] .. "|r" or item[2])
+  end)
+  UI.Skin(picker.list, 0.09, 0.09, 0.12, 1, 0.40)
+end
+
+local function openPicker(button, choices, chosen, pick)
+  if not picker then buildPicker() end
+  picker.chosen, picker.pick = chosen, pick
+  local width = button:GetWidth()
+  for i = 1, #choices do
+    picker.measure:SetText(choices[i][2])
+    width = max(width, picker.measure:GetStringWidth() + 34)
+  end
+  dropDown(picker, picker.list, button, width, min(#choices, PICK_ROWS) * PICK_ROW + 4)
+  picker.list:SetData(choices)
+end
+
+-- A button that opens a list of choices, { { value, label }, ... }, and shows the one that is set.
+function UI.Choice(parent, prefix, width, choices, get, set, tip)
+  local button
+  local function current()
+    local value = get()
+    for i = 1, #choices do
+      if choices[i][1] == value then return choices[i] end
+    end
+    return choices[1]
+  end
+  button = UI.Button(parent, "", width, function(self)
+    hideTip()
+    openPicker(self, choices, current(), function(value)
+      set(value)
+      self:Sync()
+    end)
+  end)
+  button.text:ClearAllPoints()
+  button.text:SetPoint("LEFT", 8, 0)
+  button.text:SetPoint("RIGHT", -18, 0)
+  button.text:SetHeight(12)
+  button.text:SetJustifyH("LEFT")
+  local arrow = button:CreateTexture(nil, "ARTWORK")
+  arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+  arrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)   -- it points to the right: turned downwards
+  arrow:SetSize(14, 14)
+  arrow:SetPoint("RIGHT", -4, 0)
+  function button:Sync() self:SetLabel(prefix .. "|cffffd100" .. current()[2] .. "|r") end
+  UI.Tip(button, BE.Trim(prefix:gsub(":%s*$", "")), tip, "Click: choose")
   return button
 end
 
+-- --------------------------------------------------------------- color --
+
+local COLORS = {
+  "ff4040", "ff8c1a", "ffd100", "a0e040", "40ff40", "40e0d0", "40a0ff", "b048f8",
+  "ff9090", "ffc080", "fff090", "d0f0a0", "a0f0a0", "a0f0e8", "a0d0ff", "d8a8ff",
+  "b02020", "8a5a30", "b09000", "208020", "2060b0", "ff60c0", "ffffff", "909090",
+}
+local IN_ROW, SQUARE = 8, 26
+
+-- The game's own window for any color there is. It says every step of the mouse, so the tree changes along with it.
+local function anyColor(key)
+  local chosen, start, frame = BE.db.colors[key], BE.Color(key), ColorPickerFrame
+  frame:Hide()
+  frame.hasOpacity, frame.opacityFunc = false, nil
+  frame.func = function() BE.SetColor(key, { frame:GetColorRGB() }) end
+  frame.cancelFunc = function() BE.SetColor(key, chosen) end
+  frame:SetColorRGB(start[1], start[2], start[3])
+  frame:SetFrameStrata("FULLSCREEN_DIALOG")          -- above our window
+  frame:Show()
+end
+
+local function buildPalette()
+  palette = createCover()
+  local panel = CreateFrame("Frame", nil, palette)
+  palette.panel = panel
+  panel:EnableMouse(true)
+  UI.Skin(panel, 0.09, 0.09, 0.12, 1, 0.40)
+  local function pick(color)
+    palette:Hide()
+    BE.SetColor(palette.key, color)
+  end
+  for i, code in ipairs(COLORS) do
+    local color = {}
+    for part = 1, 3 do color[part] = tonumber(code:sub(part * 2 - 1, part * 2), 16) / 255 end
+    local square = UI.Button(panel, "", SQUARE - 4, function() pick({ color[1], color[2], color[3] }) end)
+    square:SetPoint("TOPLEFT", 8 + (i - 1) % IN_ROW * SQUARE, -8 - floor((i - 1) / IN_ROW) * SQUARE)
+    local fill = square:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", 2, -2)
+    fill:SetPoint("BOTTOMRIGHT", -2, 2)
+    fill:SetTexture(color[1], color[2], color[3], 1)
+  end
+  local half = (IN_ROW * SQUARE - 4 - GAP) / 2
+  local any = UI.Button(panel, "Any color ...", half, function()
+    palette:Hide()
+    anyColor(palette.key)
+  end)
+  any:SetPoint("BOTTOMLEFT", 8, 8)
+  local usual = UI.Button(panel, "Default", half, function() pick(nil) end)
+  usual:SetPoint("BOTTOMRIGHT", -8, 8)
+  UI.Tip(usual, "Default", "The color it has without a choice of yours.")
+end
+
+-- A color to choose, as a small square. key: see BE.COLORS in Core.lua; name: what has this color.
+function UI.Swatch(parent, key, name)
+  local swatch = UI.Button(parent, "", 20, function(self)
+    hideTip()
+    if not palette then buildPalette() end
+    palette.key = key
+    dropDown(palette, palette.panel, self, IN_ROW * SQUARE + 12, ceil(#COLORS / IN_ROW) * SQUARE + 42)
+  end)
+  swatch:SetHeight(20)
+  local fill = swatch:CreateTexture(nil, "ARTWORK")
+  fill:SetPoint("TOPLEFT", 2, -2)
+  fill:SetPoint("BOTTOMRIGHT", -2, 2)
+  function swatch:Sync()
+    local color = BE.Color(key)
+    fill:SetTexture(color[1], color[2], color[3], 1)
+  end
+  UI.Tip(swatch, name, "The color it has.", "Click: choose another one")
+  BE.OnColor(function() swatch:Sync() end)
+  return swatch
+end
+
+local function takeAccent()
+  for i, part in ipairs(BE.Color("accent")) do ACCENT[i] = part end
+end
+
+BE.OnReady(takeAccent)
+BE.OnColor(takeAccent)
+
 -- -------------------------------------------------------------- edit box --
 
-function UI.EditBox(parent, width, placeholder, onChanged)
+-- label: what stands before the text, for a box that is never empty.
+function UI.EditBox(parent, width, placeholder, onChanged, label)
   local box = CreateFrame("EditBox", nil, parent)
   box:SetSize(width, 22)
   UI.Skin(box, 0.03, 0.03, 0.04, 1, 0.30)
-  box:SetFontObject("GameFontHighlight")
-  box:SetTextInsets(6, 6, 0, 0)
+  box:SetFontObject("GameFontHighlightSmall")
+  local from = 8
+  if label then
+    local name = UI.Text(box, "GameFontHighlightSmall")
+    name:SetPoint("LEFT", 8, 0)
+    name:SetText(label)
+    from = 12 + name:GetStringWidth()
+  end
+  box:SetTextInsets(from, 8, 0, 0)
   box:SetAutoFocus(false)
   box:SetMaxLetters(60)
   local hint = UI.Text(box, "GameFontDisableSmall")
-  hint:SetPoint("LEFT", 7, 0)
+  hint:SetPoint("LEFT", from, 0)
   hint:SetText(placeholder or "")
   box.hint = hint
   box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
@@ -180,9 +543,10 @@ end
 
 -- ------------------------------------------------------- virtual row list --
 -- Only the visible rows exist as frames, however long the data is.
--- create(row) builds the row's regions, update(row, item) fills it.
+-- create(row) builds the row's regions, update(row, item) fills it. template: for rows that are secure buttons;
+-- such a list stays as it is in combat.
 
-function UI.List(parent, rowHeight, create, update)
+function UI.List(parent, rowHeight, create, update, template)
   local list = CreateFrame("Frame", nil, parent)
   UI.Skin(list, 0.04, 0.04, 0.05, 0.9, 0.20)
   list.rows, list.data, list.offset = {}, {}, 0
@@ -212,6 +576,7 @@ function UI.List(parent, rowHeight, create, update)
   end
 
   function list:Refresh()
+    if template and InCombatLockdown() then return end
     local count, data = visibleRows(), self.data
     local top = max(0, #data - count)
     if self.offset > top then self.offset = top end
@@ -220,12 +585,17 @@ function UI.List(parent, rowHeight, create, update)
       local row = self.rows[i]
       if item ~= nil then
         if not row then
-          row = CreateFrame("Button", nil, self)
+          row = CreateFrame("Button", nil, self, template)
           row:SetHeight(rowHeight)
           row:SetPoint("TOPLEFT", 3, -2 - (i - 1) * rowHeight)
           row:SetPoint("TOPRIGHT", -14, -2 - (i - 1) * rowHeight)
           row:SetHighlightTexture(WHITE)
           row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.07)
+          if i % 2 == 0 then                  -- every second one a little lighter
+            local shade = row:CreateTexture(nil, "BACKGROUND")
+            shade:SetAllPoints()
+            shade:SetTexture(1, 1, 1, 0.025)
+          end
           self.rows[i] = row
           create(row)
         end
@@ -252,6 +622,12 @@ function UI.List(parent, rowHeight, create, update)
     self.emptyText = emptyText or self.emptyText
     empty:SetText(#data == 0 and self.emptyText or "")
     self:Refresh()
+  end
+
+  -- Brings an item into the middle of the list.
+  function list:ScrollTo(number)
+    local count = visibleRows()
+    bar:SetValue(max(0, min(max(0, #self.data - count), number - ceil(count / 2))))
   end
 
   bar:SetScript("OnValueChanged", function(_, value)
@@ -309,7 +685,8 @@ function UI.PaintVersions()
   local newer = BE.Update.Newer()
   for i = 1, #versions do
     local button = versions[i]
-    button.text:SetText("BetterEbon v" .. BE.version .. (newer and "  |cffffd100(get v" .. newer .. ")|r" or ""))
+    button.text:SetText((button.short and "v" or "BetterEbon v") .. BE.version
+      .. (newer and "  |cffffd100(get v" .. newer .. ")|r" or ""))
     button:SetWidth(button.text:GetStringWidth())
   end
 end
@@ -317,52 +694,196 @@ end
 -- The running version, in the lower left corner of every window of ours. A click leads to the download.
 function UI.Version(parent)
   local button = CreateFrame("Button", nil, parent)
-  button:SetPoint("BOTTOMLEFT", 12, 6)
+  button:SetPoint("BOTTOMLEFT", PAD, 6)
   button:SetHeight(14)
   button.text = UI.Text(button, "GameFontDisableSmall")
   button.text:SetPoint("LEFT")
-  UI.Tip(button, "BetterEbon v" .. BE.version, "Click: download page")
+  UI.Tip(button, "BetterEbon v" .. BE.version, nil, "Click: download page")
   button:SetScript("OnEnter", showTip)
   button:SetScript("OnLeave", hideTip)
   button:SetScript("OnClick", function() BE.Update.ShowLink() end)
   versions[#versions + 1] = button
   UI.PaintVersions()
+  return button
 end
 
--- One page of a window: its widgets are brought up to date together by Sync().
--- The strip below it is left to the version.
-function UI.Page(parent, top)
+-- One page of a window. It is filled from the top: Put() sets a widget beside the one before it, or into the next line
+-- when that one is full, in as many equal columns as fit into parent.inner, the width of the page. Sync() brings all
+-- of its widgets up to date. The strip below the page is left to the version; parent.foot where that is elsewhere.
+function UI.Page(parent, top, columns)
   local page = CreateFrame("Frame", nil, parent)
-  page:SetPoint("TOPLEFT", 12, -top)
-  page:SetPoint("BOTTOMRIGHT", -12, 26)
+  page:SetPoint("TOPLEFT", PAD, -top)
+  page:SetPoint("BOTTOMRIGHT", -PAD, parent.foot or FOOT)
   page:Hide()
+  local inner = parent.inner
+  columns = columns or floor((inner + GAP) / (COLUMN + GAP))
   page.widgets = {}
+  page.inner, page.columns = inner, columns
+  page.cell = floor((inner - GAP * (columns - 1)) / columns)
+  page.y, page.used = 0, 0                  -- the line that is being filled, and how many of its columns are taken
   function page:Sync()
     for i = 1, #self.widgets do self.widgets[i]:Sync() end
   end
-  function page:Add(widget, x, y)
-    widget:SetPoint("TOPLEFT", x, y)
-    self.widgets[#self.widgets + 1] = widget
+  -- Ends the line. more: room below it.
+  function page:Break(more)
+    if self.used > 0 then self.y, self.used = self.y - UI.LINE, 0 end
+    self.y = self.y - (more or 0)
+  end
+  -- span: how many columns it is wide.
+  function page:Put(widget, span)
+    span = min(span or 1, columns)
+    if self.used + span > columns then self:Break() end
+    local x = self.used * (self.cell + GAP)
+    self.used = self.used + span
+    if not widget.fixed then
+      widget:SetWidth(self.used == columns and inner - x or span * (self.cell + GAP) - GAP)
+    end
+    widget:SetPoint("TOPLEFT", x, self.y)
+    if widget.Sync then self.widgets[#self.widgets + 1] = widget end
     return widget
   end
-  function page:Heading(text, y)
+  function page:Heading(text)
+    self:Break()
+    if self.y < 0 then self.y = self.y - 8 end
     local title = UI.Text(self, "GameFontNormal")
-    title:SetPoint("TOPLEFT", 2, y)
+    title:SetPoint("TOPLEFT", 0, self.y)
     title:SetText(text)
     local line = self:CreateTexture(nil, "ARTWORK")
     line:SetTexture(1, 1, 1, 0.12)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", 0, y - 16)
-    line:SetPoint("TOPRIGHT", 0, y - 16)
+    line:SetPoint("TOPLEFT", 0, self.y - 16)
+    line:SetPoint("TOPRIGHT", 0, self.y - 16)
+    self.y = self.y - 22
+  end
+  -- A text over the whole width, one line or more.
+  function page:Status(lines, font)
+    self:Break()
+    local height = (lines or 1) * 12 + 2
+    local text = UI.Text(self, font or "GameFontHighlightSmall")
+    text:SetPoint("TOPLEFT", 0, self.y)
+    text:SetPoint("TOPRIGHT", 0, self.y)
+    text:SetHeight(height)
+    text:SetJustifyV("TOP")
+    self.y = self.y - height - 4
+    return text
+  end
+  -- The rest of the page. bottom: what is left free below it.
+  function page:Fill(widget, bottom)
+    self:Break()
+    widget:SetPoint("TOPLEFT", 0, self.y)
+    widget:SetPoint("BOTTOMRIGHT", 0, bottom or 0)
+    return widget
   end
   return page
 end
 
+-- The pages at the side of a window: { key, name, group }, a group only with its first page. open(key) is what a click
+-- does, nav:Select(key) marks the open one.
+function UI.Nav(window, width, top, entries, open)
+  local nav, y, rows = CreateFrame("Frame", nil, window), -4, {}
+  nav:SetPoint("TOPLEFT", 1, -top)
+  nav:SetPoint("BOTTOMLEFT", 1, 1)
+  nav:SetWidth(width)
+  local ground = nav:CreateTexture(nil, "BACKGROUND")
+  ground:SetAllPoints()
+  ground:SetTexture(0, 0, 0, 0.35)
+  local edge = nav:CreateTexture(nil, "BORDER")
+  edge:SetTexture(1, 1, 1, 0.10)
+  edge:SetPoint("TOPRIGHT")
+  edge:SetPoint("BOTTOMRIGHT")
+  edge:SetWidth(1)
+  for _, entry in ipairs(entries) do
+    if entry[3] then
+      local group = UI.Text(nav, "GameFontDisableSmall")
+      group:SetPoint("TOPLEFT", PAD, y - 10)
+      group:SetText(entry[3])
+      y = y - 26
+    end
+    local row = CreateFrame("Button", nil, nav)
+    row:SetPoint("TOPLEFT", 0, y)
+    row:SetSize(width - 1, 24)
+    row:SetHighlightTexture(WHITE)
+    row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.07)
+    row.ground = row:CreateTexture(nil, "BACKGROUND")
+    row.ground:SetAllPoints()
+    row.ground:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.25)
+    row.mark = row:CreateTexture(nil, "ARTWORK")
+    row.mark:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    row.mark:SetPoint("TOPLEFT")
+    row.mark:SetPoint("BOTTOMLEFT")
+    row.mark:SetWidth(3)
+    row.text = UI.Text(row, "GameFontHighlight")
+    row.text:SetPoint("LEFT", PAD + 4, 0)
+    row.text:SetText(entry[2])
+    row:SetScript("OnClick", function()
+      PlaySound("igMainMenuOptionCheckBoxOn")
+      open(entry[1])
+    end)
+    rows[entry[1]] = row
+    y = y - 24
+  end
+  function nav:Select(key)
+    for name, row in pairs(rows) do
+      UI.Show(row.ground, name == key)
+      UI.Show(row.mark, name == key)
+    end
+  end
+  return nav
+end
+
+-- A row of tabs that fills the width: each is as wide as its label asks for. open(number) is what a click does,
+-- row:Select(number) marks the open one.
+function UI.Tabs(parent, top, width, labels, open)
+  local row, free = {}, width - GAP * (#labels - 1)
+  for i, label in ipairs(labels) do
+    row[i] = UI.Button(parent, label, 20, function() open(i) end)
+    free = free - ceil(row[i].text:GetStringWidth())
+  end
+  local each, x = floor(free / #labels), PAD
+  for i, button in ipairs(row) do
+    local own = i < #row and ceil(button.text:GetStringWidth()) + each or PAD + width - x
+    button:SetWidth(own)
+    button:SetPoint("TOPLEFT", x, -top)
+    x = x + own + GAP
+  end
+  function row:Select(number)
+    for i, button in ipairs(self) do button:SetSelected(i == number) end
+  end
+  return row
+end
+
 -- --------------------------------------------------------------- windows --
 
-function UI.Window(name, title, width, height)
+-- The title strip with the cross, for a window or a list beside one. The text is frame.title.
+function UI.Head(frame, title, onClose, tip)
+  local head = CreateFrame("Frame", nil, frame)
+  head:SetPoint("TOPLEFT", 1, -1)
+  head:SetPoint("TOPRIGHT", -1, -1)
+  head:SetHeight(28)
+  local bg = head:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetTexture(0.12, 0.10, 0.16, 1)
+  local line = head:CreateTexture(nil, "BORDER")
+  line:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.7)
+  line:SetPoint("BOTTOMLEFT")
+  line:SetPoint("BOTTOMRIGHT")
+  line:SetHeight(1)
+  frame.title = UI.Text(head, "GameFontNormal")
+  frame.title:SetPoint("LEFT", PAD - 1, 0)
+  frame.title:SetPoint("RIGHT", -52, 0)
+  frame.title:SetHeight(14)
+  frame.title:SetText(title)
+  UI.Close(head, 28, onClose, tip):SetPoint("RIGHT")
+  frame.gear = UI.Gear(head, 16)
+  frame.gear:SetPoint("RIGHT", -30, 0)
+  return head
+end
+
+-- name: Escape closes it. closeTip: see UI.Close. onClose: what the cross does, if it is not only to hide the window.
+function UI.Window(name, title, width, height, closeTip, onClose)
   local window = CreateFrame("Frame", name, UIParent)
   window:SetSize(width, height)
+  window.inner = width - 2 * PAD
   window:SetPoint("CENTER")
   window:SetFrameStrata("DIALOG")
   window:SetToplevel(true)
@@ -371,27 +892,171 @@ function UI.Window(name, title, width, height)
   window:SetMovable(true)
   UI.Skin(window)
 
-  local head = CreateFrame("Frame", nil, window)
-  head:SetPoint("TOPLEFT", 1, -1)
-  head:SetPoint("TOPRIGHT", -1, -1)
-  head:SetHeight(28)
+  local head = UI.Head(window, title, onClose or function() window:Hide() end, closeTip)
   head:EnableMouse(true)
   head:RegisterForDrag("LeftButton")
   head:SetScript("OnDragStart", function() window:StartMoving() end)
   head:SetScript("OnDragStop", function() window:StopMovingOrSizing() end)
-  local bg = head:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetTexture(0.12, 0.10, 0.16, 1)
-  local text = UI.Text(head, "GameFontNormal")
-  text:SetPoint("LEFT", 10, 0)
-  text:SetText(title)
-  window.title = text
-
-  local close = CreateFrame("Button", nil, head, "UIPanelCloseButton")
-  close:SetPoint("RIGHT", 4, 0)
-  close:SetScript("OnClick", function() window:Hide() end)
+  window.version = UI.Version(window)
 
   if name then UISpecialFrames[#UISpecialFrames + 1] = name end
   window:Hide()
   return window
+end
+
+local SIDE_WIDTH, SIDE_ROW, SIDE_ROWS = 280, 34, 9
+
+-- A list beside a window of the game, for what there is to do there. create and update as in UI.List.
+function UI.Side(title, create, update, onClose, closeTip)
+  local side = UI.Window(nil, title, SIDE_WIDTH, 100, closeTip, onClose)
+  side.list = UI.List(side, SIDE_ROW, create, update)
+  side.list:SetPoint("TOPLEFT", PAD, -UI.TOP)
+  side.list:SetPoint("BOTTOMRIGHT", -PAD, FOOT)
+  -- Shows the rows beside that window, unless another addon has moved the window out of sight.
+  function side:Open(frame, rows, emptyText)
+    self:SetHeight(UI.TOP + FOOT + 4 + SIDE_ROW * max(1, min(#rows, SIDE_ROWS)))
+    if not self:IsShown() or self.beside ~= frame then
+      self.beside = frame
+      self:ClearAllPoints()
+      local right = frame and frame:IsVisible() and frame:GetAlpha() > 0 and frame:GetRight()
+      if right and right > 0 and right < UIParent:GetWidth() then
+        self:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -12)
+      else
+        self:SetPoint("CENTER", UIParent, "CENTER", 380, 0)
+      end
+      self:Show()
+    end
+    self.list:SetData(rows, true, emptyText)
+  end
+  return side
+end
+
+local docks = 0
+
+-- Our icon beside the cross of a window of the game or the server: it shows and hides what we have for that window.
+-- parent: what it comes and goes with, if that is only a part of the window.
+function UI.Dock(frame, title, text, hint, onClick, parent)
+  local name = frame:GetName()
+  local cross = frame.CloseButton or frame.closeButton or name and _G[name .. "CloseButton"]
+  local dock = CreateFrame("Button", nil, parent or frame)
+  dock:SetSize(20, 20)
+  -- Some windows have a button of their own beside the cross, that of the skill tree only once its tab was open: we
+  -- stand left of it. So this looks again every time the window comes up.
+  local function place()
+    local arrow = frame.viewBtn or parent and parent.maximizeButton
+    local beside = arrow or cross
+    dock:ClearAllPoints()
+    if beside then
+      dock:SetPoint("RIGHT", beside, "LEFT", arrow and 3 or -1, 0)       -- the arrow has an empty rim
+    else
+      dock:SetPoint("RIGHT", frame, "TOPRIGHT", -30, -11)                -- left of a cross in the usual place
+    end
+    dock:SetFrameLevel((beside or frame):GetFrameLevel() + (beside and 1 or 6))
+  end
+  docks = docks + 1
+  local key = "dock." .. docks
+  place()
+  dock:SetScript("OnShow", function() BE.After(key, 0, place) end)
+  UI.Skin(dock, 0, 0, 0, 1, 0.45)
+  local art = dock:CreateTexture(nil, "ARTWORK")
+  art:SetTexture(UI.ICON)
+  art:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  art:SetPoint("TOPLEFT", 1, -1)
+  art:SetPoint("BOTTOMRIGHT", -1, 1)
+  dock:SetHighlightTexture(WHITE)
+  dock:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.25)
+  -- on: what it stands for is turned on
+  function dock:SetSelected(on)
+    art:SetDesaturated(not on)
+    if on then
+      self:SetBackdropBorderColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    else
+      self:SetBackdropBorderColor(0.45, 0.45, 0.48, 1)
+    end
+  end
+  UI.Tip(dock, title, text, hint)
+  dock:SetScript("OnEnter", showTip)
+  dock:SetScript("OnLeave", hideTip)
+  dock:SetScript("OnClick", function()
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    onClick()
+  end)
+  return dock
+end
+
+-- A bar that lies on the screen by itself and can be dragged. saved: the settings that keep its place, x and y from the
+-- middle of the upper edge. fill(bar) writes its tooltip, or returns false for none. onClose, closeTip: its cross.
+-- onMoved: called after it was dragged. What is in it starts 8 from the left and ends 44 from the right.
+function UI.Bar(height, saved, fill, onClose, closeTip, onMoved)
+  local bar = CreateFrame("Frame", nil, UIParent)
+  bar:Hide()
+  bar:SetSize(BAR_WIDTH, height)
+  bar:SetFrameStrata("MEDIUM")
+  bar:SetClampedToScreen(true)
+  bar:SetMovable(true)
+  bar:EnableMouse(true)
+  bar:RegisterForDrag("LeftButton")
+  UI.Skin(bar, 0.07, 0.07, 0.09, 0.80)
+
+  local function place()
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP", UIParent, "TOP", saved.x, saved.y)
+  end
+  bar:SetScript("OnDragStart", function(self)
+    hideTip()
+    self:StartMoving()
+  end)
+  bar:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    saved.x = self:GetCenter() - UIParent:GetCenter()
+    saved.y = self:GetTop() - UIParent:GetTop()
+    place()
+    if onMoved then onMoved() end
+  end)
+  function bar:ShowTip()
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    if fill(self) == false then return GameTooltip:Hide() end
+    UI.Hint("Drag: move the bar")
+    GameTooltip:Show()
+  end
+  bar:SetScript("OnEnter", bar.ShowTip)
+  bar:SetScript("OnLeave", hideTip)
+  UI.Close(bar, 20, onClose, closeTip):SetPoint("TOPRIGHT")
+  UI.Gear(bar, 14):SetPoint("TOPRIGHT", -22, -4)
+  place()
+  return bar
+end
+
+-- A menu: buttons below each other, menu:Put() adds one. It closes by itself once the mouse has been on it and is gone
+-- for a moment; nothing runs while it is hidden.
+function UI.Menu(name, title, width)
+  local menu = CreateFrame("Frame", name, UIParent)
+  menu:Hide()
+  menu:SetFrameStrata("FULLSCREEN_DIALOG")
+  menu:SetToplevel(true)
+  menu:SetClampedToScreen(true)
+  menu:EnableMouse(true)
+  menu:SetWidth(width)
+  UI.Skin(menu)
+  menu.title = UI.Text(menu, "GameFontNormal")
+  menu.title:SetPoint("TOPLEFT", 10, -8)
+  menu.title:SetText(title)
+  menu.bottom = -28
+  function menu:Put(button)
+    button:SetWidth(width - 16)
+    button:SetPoint("TOPLEFT", 8, self.bottom)
+    self.bottom = self.bottom - 25
+    return button
+  end
+  menu:SetScript("OnShow", function(self) self.away = nil end)
+  menu:SetScript("OnUpdate", function(self, elapsed)
+    if self:IsMouseOver(6, -6, -6, 6) then
+      self.away = 0
+    elseif self.away then
+      self.away = self.away + elapsed
+      if self.away > 1 then self:Hide() end
+    end
+  end)
+  UISpecialFrames[#UISpecialFrames + 1] = name
+  return menu
 end

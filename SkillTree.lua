@@ -6,10 +6,11 @@
 --   * a search starts when typing pauses and only touches nodes whose look changes
 --   * hits get a ring and a halo made once per node; one slow timer lets all of them pulse
 --   * the list only owns the rows that are visible
--- Nodes that stay when you Prestige have a turquoise ring, as hits a turquoise glow and a star. The
--- class constellations stay as a whole: they get no ring, but the star.
--- The tooltip of a node with several ranks also says what all the missing ones cost together, the one of a
--- class how many Soul Ashes it still needs for its last level.
+-- Nodes can have a ring, for one of the reasons in RINGS: marked by the player, can be learned now, stays when
+-- you Prestige and more. Which of them are on and their colors are chosen on the page "Colors". What stays also
+-- has a star among the hits. The class constellations stay as a whole: they get no ring for it, but the star.
+-- The tooltip of a node with several ranks also says what all the missing ones cost together and what higher
+-- ranks bring (NodeRanks.lua), the one of a class how many Soul Ashes it still needs for its last level.
 -- The game also builds the tree itself only when it is opened for the first time, which shows an
 -- empty window for seconds. That build is started in the background after the login.
 
@@ -26,7 +27,7 @@ local DIM = 0.1
 local VEIL = 0.65              -- darkness over the links and the background during a search
 local PULSE_LIMIT = 600        -- more hits than this glow without pulsing
 local BUILD_DELAY = 6          -- seconds after the login
-local LIST_WIDTH = 390
+local LIST_WIDTH = 398
 local ENDLESS = 1000           -- a node with more ranks than this has no last one
 local READABLE_ZOOM = 0.55
 local GLOW = "Interface\\AddOns\\BetterEbon\\Textures\\Glow"
@@ -54,7 +55,8 @@ local look = {}                -- nodeId -> "dim" | "hit"; nil = untouched
 local glows = {}               -- nodeId -> { button, halo, ring, key }
 local learnedFilter, treeFilter, keptOnly = "all", "all", false
 local kept = {}                -- nodeId -> true: stays when you Prestige
-local keptRings, ringsShown = {}, false
+local rings = {}                -- nodeId -> its ring; ring.reason = why it is there, nil = hidden
+local paintedAt = 0             -- goes up with every change of a setting or color: all hits are painted again
 
 -- --------------------------------------------------------------- index --
 
@@ -155,12 +157,10 @@ local function makeGlow(button, stays)
   local glow = { button = button }
   glow.halo = button:CreateTexture(nil, "BACKGROUND")
   glow.halo:SetTexture(GLOW)
-  if stays then glow.halo:SetVertexColor(0.1, 0.65, 1) else glow.halo:SetVertexColor(1, 0.7, 0.05) end
   glow.halo:SetPoint("CENTER", button, "CENTER", 0, 0)
   glow.ring = button:CreateTexture(nil, "OVERLAY")
   glow.ring:SetTexture(RING)
   glow.ring:SetBlendMode("ADD")
-  if stays then glow.ring:SetVertexColor(0.35, 0.9, 1) else glow.ring:SetVertexColor(1, 0.9, 0.3) end
   glow.ring:SetPoint("CENTER", button, "CENTER", 0, 0)
   if stays then
     glow.star = button:CreateTexture(nil, "OVERLAY")
@@ -180,7 +180,7 @@ local function paint(nodeId, want)
   if not button then return end
   button:SetAlpha(want == "dim" and DIM or 1)
   local glow = glows[nodeId]
-  if want == "hit" then
+  if want == "hit" and cfg.found then
     if not glow then
       glow = makeGlow(button, kept[nodeId])
       glows[nodeId] = glow
@@ -192,6 +192,9 @@ local function paint(nodeId, want)
       local halo, ring = glowSize(base, 3.4, 60), glowSize(base, 1.7, 30)
       glow.halo:SetSize(halo, halo)
       glow.ring:SetSize(ring, ring)
+      local color = BE.Color(cfg.foundKept and kept[nodeId] and "foundKept" or "found")
+      glow.halo:SetVertexColor(color[1], color[2], color[3])
+      glow.ring:SetVertexColor(color[1], color[2], color[3])
       if glow.star then
         local star = glowSize(base, 0.6, 14)
         glow.star:SetSize(star, star)
@@ -202,6 +205,7 @@ local function paint(nodeId, want)
     glow.ring:Show()
     if glow.star then glow.star:Show() end
   elseif glow then
+    glow.key = glowKey
     glow.halo:Hide()
     glow.ring:Hide()
     if glow.star then glow.star:Hide() end
@@ -209,32 +213,70 @@ local function paint(nodeId, want)
   look[nodeId] = want
 end
 
--- The ring around every node that stays. Made once, a few per frame; from then on it is a part of
--- the node, which hides, moves and dims it along.
-local function updateKeptRings()
-  if ringsShown == cfg.kept then return end
-  ringsShown = cfg.kept          -- now, not at the end: a change meanwhile starts over
-  local at = 0
-  BE.Work("tree.kept", function()
+local rankOf
+
+local function paidWith(currency)
+  return function(entry) return entry.currency == currency and not entry.classId end
+end
+
+-- Why a node has a ring. It has only one: the first of these that is turned on and fits. The key is that of the setting
+-- and of the color. The state of a node is what the tree itself paints it by.
+local RINGS = {
+  { "mine", function(entry) return cfg.marks[entry.id] end },
+  { "ready", function(_, button) return button.state == "ready" end },
+  { "started", function(entry)
+    local rank, most = rankOf(entry)
+    return rank > 0 and rank < most and most <= ENDLESS
+  end },
+  { "learned", function(_, button) return button.state == "active" end },
+  { "kept", function(entry) return kept[entry.id] and not entry.classId end },
+  { "essence", paidWith("essence") }, { "artisan", paidWith("artisan") }, { "shard", paidWith("shard") },
+}
+
+local function reasonFor(entry, button)
+  for i = 1, #RINGS do
+    local key = RINGS[i][1]
+    if cfg[key] and RINGS[i][2](entry, button) then return key end
+  end
+end
+
+-- Looks through all nodes, a few per frame. A ring is made once; from then on it is a part of the node, which hides,
+-- moves and dims it along, and it is only touched when its reason or the colors change.
+local function updateRings()
+  if not index then return end
+  local at, version = 0, paintedAt
+  BE.Work("tree.rings", function()
     for _ = 1, 10 do
       at = at + 1
       local entry = index[at]
       if not entry then return true end
-      if kept[entry.id] and not entry.classId then
-        local ring, button = keptRings[entry.id], _G["skillTreeNode" .. entry.id]
-        if not ring and button and cfg.kept then
-          ring = button:CreateTexture(nil, "BORDER")
-          ring:SetTexture(KEPT_RING)
-          ring:SetVertexColor(0.25, 0.85, 1)
-          ring:SetPoint("CENTER", button, "CENTER", 0, 0)
-          local size = (button._size or 30) * 1.6      -- just outside of the tree's own frame
-          ring:SetSize(size, size)
-          keptRings[entry.id] = ring
+      local ring, button = rings[entry.id], _G["skillTreeNode" .. entry.id]
+      local reason = button and reasonFor(entry, button)
+      if reason and not ring then
+        ring = { art = button:CreateTexture(nil, "BORDER") }
+        ring.art:SetTexture(KEPT_RING)
+        ring.art:SetPoint("CENTER", button, "CENTER", 0, 0)
+        local size = (button._size or 30) * 1.6        -- just outside of the tree's own frame
+        ring.art:SetSize(size, size)
+        rings[entry.id] = ring
+      end
+      if ring and (ring.reason ~= reason or ring.version ~= version) then
+        ring.reason, ring.version = reason, version
+        BE.UI.Show(ring.art, reason)
+        if reason then
+          local color = BE.Color(reason)
+          ring.art:SetVertexColor(color[1], color[2], color[3])
         end
-        if ring then BE.UI.Show(ring, cfg.kept) end
       end
     end
   end)
+end
+
+-- The tree has painted its nodes again: a rank, a price or what you can pay has changed.
+local function onTreePainted()
+  BE.Ranks.Refresh()
+  if not index or not skillTreeFrame:IsVisible() then return end
+  if cfg.ready or cfg.started or cfg.learned then BE.After("tree.rings", 0.2, updateRings) end
 end
 
 local function pulseStep(self, elapsed)
@@ -249,7 +291,7 @@ local function pulseStep(self, elapsed)
 end
 
 local function backdropFor(active)
-  if active and not veil then
+  if active and not pulsing then
     -- the links are drawn on the canvas itself, the nodes are frames above it
     veil = skillTreeCanvas:CreateTexture(nil, "ARTWORK")
     veil:SetAllPoints(skillTreeCanvas)
@@ -257,10 +299,10 @@ local function backdropFor(active)
     pulsing = CreateFrame("Frame", nil, skillTreeFrame)
     pulsing:SetScript("OnUpdate", pulseStep)
   end
-  if not veil then return end
-  if active then veil:Show() else veil:Hide() end
+  if not pulsing then return end
+  BE.UI.Show(veil, active and cfg.dim)
   pulsing.time, pulsing.next = 0, 0
-  if active and #results > 0 and #results <= PULSE_LIMIT then pulsing:Show() else pulsing:Hide() end
+  BE.UI.Show(pulsing, active and cfg.found and cfg.pulse and #results > 0 and #results <= PULSE_LIMIT)
 end
 
 local function highlight(active)
@@ -268,15 +310,18 @@ local function highlight(active)
   if active then
     glowZoom = max(0.05, skillTreeCanvas:GetScale())
     glowLimit = #results > 200 and 4 or 10       -- many hits: smaller, or they melt together
-    glowKey = format("%.2f/%d", glowZoom, glowLimit)
-    for i = 1, #index do want[index[i].id] = "dim" end
+    glowKey = format("%.2f/%d/%d", glowZoom, glowLimit, paintedAt)
+    if cfg.dim then
+      for i = 1, #index do want[index[i].id] = "dim" end
+    end
     for i = 1, #results do want[results[i].id] = "hit" end
   end
   backdropFor(active)
   local queue, n = {}, 0
   for i = 1, #index do
     local id = index[i].id
-    if want[id] ~= look[id] or (want[id] and glows[id] and want[id] == "hit" and glows[id].key ~= glowKey) then
+    local glow, hit = glows[id], want[id] == "hit"
+    if want[id] ~= look[id] or hit and (glow and glow.key ~= glowKey or not glow and cfg.found) then
       n = n + 1
       queue[n] = id
     end
@@ -302,7 +347,7 @@ end
 
 local function hasAll(text) return BE.HasAll(text, terms) end
 
-local function rankOf(entry)
+rankOf = function(entry)
   if entry.classId then
     local class = ProjectEbonhold.ClassTree
     return class and class.Has(entry.id) and 1 or 0, 1
@@ -320,6 +365,11 @@ local function passes(entry)
     return false
   end
   if learnedFilter == "all" then return true end
+  if learnedFilter == "mine" then return cfg.marks[entry.id] end
+  if learnedFilter == "ready" then
+    local button = _G["skillTreeNode" .. entry.id]
+    return button and button.state == "ready"
+  end
   return (rankOf(entry) > 0) == (learnedFilter == "yes")
 end
 
@@ -354,13 +404,14 @@ local function searchSoon() BE.After("tree.search", TYPING_PAUSE, search) end
 local pulse
 
 local function markNode(button)
+  if not cfg.flash then return end
   if not pulse then
     pulse = CreateFrame("Frame", nil, skillTreeCanvas)
     local ring = pulse:CreateTexture(nil, "OVERLAY")
     ring:SetTexture(GLOW)
     ring:SetBlendMode("ADD")
-    ring:SetVertexColor(0.75, 0.35, 1)
     ring:SetAllPoints()
+    pulse.ring = ring
     local group = pulse:CreateAnimationGroup()
     group:SetLooping("BOUNCE")
     local fade = group:CreateAnimation("Alpha")
@@ -368,7 +419,8 @@ local function markNode(button)
     fade:SetDuration(0.4)
     pulse.group = group
   end
-  local size = (button._size or 30) * 3.4
+  local size, color = (button._size or 30) * 3.4, BE.Color("flash")
+  pulse.ring:SetVertexColor(color[1], color[2], color[3])
   pulse:ClearAllPoints()
   pulse:SetSize(size, size)
   pulse:SetPoint("CENTER", button, "CENTER", 0, 0)
@@ -444,6 +496,14 @@ local function untilMaxed(nodeId)
     bridge.Pool(currency) >= cost and "00ff00" or "ffd100", bridge.FormatThousands(cost), bridge.CurrencyIcon(currency))
 end
 
+-- Adds what higher ranks bring and cost, or only that line. Returns true if there was something to add.
+local function addRanks(tip, nodeId)
+  if cfg.ranks and BE.Ranks.AddTo(tip, nodeId) then return true end
+  local line = untilMaxed(nodeId)
+  if line then tip:AddLine(line, 1, 1, 1) end
+  return line
+end
+
 -- The tree fills the tooltip of a node in one go, when the mouse enters it and after every click: owner,
 -- text, rank and price, Show, then the hints. Our line goes in at that first Show, right below the price.
 local function extendTooltip(tip)
@@ -452,10 +512,7 @@ local function extendTooltip(tip)
   hooksecurefunc(tip, "Show", function(self)
     local id = node and node.id
     node = nil                   -- once for each owner; the Show below comes through here too
-    local line = id and untilMaxed(id)
-    if not line then return end
-    self:AddLine(line, 1, 1, 1)
-    self:Show()
+    if id and addRanks(self, id) then self:Show() end
   end)
 end
 
@@ -564,7 +621,8 @@ local function createRow(row)
   row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   row.mark = row:CreateTexture(nil, "BACKGROUND")
   row.mark:SetAllPoints()
-  row.mark:SetTexture(0.69, 0.28, 0.97, 0.18)
+  local accent = BE.UI.ACCENT
+  row.mark:SetTexture(accent[1], accent[2], accent[3], 0.18)
   row.info = BE.UI.Text(row, "GameFontHighlightSmall", "RIGHT")
   row.info:SetPoint("TOPRIGHT", -4, -4)
   row.name = BE.UI.Text(row, "GameFontNormal")
@@ -575,7 +633,9 @@ local function createRow(row)
   row.desc:SetPoint("TOPLEFT", 42, -18)
   row.desc:SetPoint("BOTTOMRIGHT", -4, 3)
   row.desc:SetJustifyV("TOP")
-  row:SetScript("OnClick", function(self)
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", function(self, mouse)
+    if mouse == "RightButton" then return T.Mark(self.item.id) end
     for i = 1, #results do
       if results[i] == self.item then return goTo(i) end
     end
@@ -585,10 +645,10 @@ local function createRow(row)
     if not spellId then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetHyperlink("spell:" .. spellId)
-    local line = untilMaxed(self.item.id)
-    if line then GameTooltip:AddLine(line, 1, 1, 1) end
+    addRanks(GameTooltip, self.item.id)
     if kept[self.item.id] then GameTooltip:AddLine(STAR_TEXT .. "Stays when you Prestige", 0.35, 0.9, 1) end
-    GameTooltip:AddLine("Click to show it in the tree", 0.6, 0.6, 0.6)
+    BE.UI.Hint("Click: show it in the tree")
+    BE.UI.Hint(cfg.marks[self.item.id] and "Right click: take its mark away" or "Right click: mark it in the tree")
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -597,7 +657,9 @@ end
 local function updateRow(row, entry)
   local _, _, icon = GetSpellInfo(entry.spells[1] or 0)
   row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-  row.name:SetText((kept[entry.id] and STAR_TEXT or "") .. (entry.name or "?"))
+  local name, mine = entry.name or "?", cfg.marks[entry.id] and BE.Color("mine")
+  if mine then name = format("|cff%02x%02x%02x%s|r", mine[1] * 255, mine[2] * 255, mine[3] * 255, name) end
+  row.name:SetText((kept[entry.id] and STAR_TEXT or "") .. name)
   row.info:SetText(infoText(entry))
   row.desc:SetText(snippet(entry))
   BE.UI.Show(row.mark, results[current] == entry)
@@ -613,38 +675,35 @@ local function buildPanel()
   panel:EnableMouse(true)
   panel:EnableMouseWheel(true)       -- the wheel must not zoom the tree behind the list
   panel:SetScript("OnMouseWheel", function() end)
-  UI.Skin(panel, 0.05, 0.05, 0.07, 0.95)
+  UI.Skin(panel)
+  UI.Head(panel, "", function() box:SetText("") end, "Ends the search.")
+  UI.Version(panel)
 
-  panel.count = UI.Text(panel, "GameFontNormal")
-  panel.count:SetPoint("TOPLEFT", 10, -10)
-
-  panel.learned = UI.Cycle(panel, "Show: ", 184,
-    { { "all", "all" }, { "no", "not learned" }, { "yes", "learned" } },
+  panel.inner = LIST_WIDTH - 2 * UI.PAD
+  local page = UI.Page(panel, UI.TOP)
+  panel.page = page
+  page:Show()
+  page:Put(UI.Choice(page, "Show: ", 0,
+    { { "all", "all" }, { "no", "not learned" }, { "yes", "learned" }, { "ready", "can learn now" },
+      { "mine", "marked by you" } },
     function() return learnedFilter end,
     function(value) learnedFilter = value; search() end,
-    "Limits the results to nodes you have or have not learned yet.")
-  panel.learned:SetPoint("TOPLEFT", 8, -30)
-  panel.tree = UI.Cycle(panel, "Cost: ", 184,
+    "Limits the results. A right click on a node in the list marks it."))
+  page:Put(UI.Choice(page, "Cost: ", 0,
     { { "all", "all" }, { "ash", "Soul Ashes" }, { "shard", "Soul Shards" }, { "essence", "Soul Essence" },
       { "artisan", "Artisan Soul" }, { "class", "class trees" } },
     function() return treeFilter end,
     function(value) treeFilter = value; search() end,
-    "Limits the results to nodes paid with one currency, or to the class constellations.\nRight click: one step back.")
-  panel.tree:SetPoint("TOPRIGHT", -8, -30)
-  panel.descriptions = UI.Check(panel, "Search descriptions",
+    "Limits the results to nodes paid with one currency, or to the class constellations."))
+  page:Put(UI.Check(page, "Search descriptions",
     function() return cfg.descriptions end,
     function(value) cfg.descriptions = value; search() end,
-    "Off: only the names are searched.")
-  panel.descriptions:SetPoint("TOPLEFT", 6, -54)
-  panel.kept = UI.Check(panel, STAR_TEXT .. "Only what stays",
+    "Off: only the names are searched."))
+  page:Put(UI.Check(page, STAR_TEXT .. "Only what stays",
     function() return keptOnly end,
     function(value) keptOnly = value; search() end,
-    "Only nodes that stay when you Prestige. They have a star here and a turquoise ring in the tree.")
-  panel.kept:SetPoint("TOPLEFT", 200, -54)
-
-  panel.list = UI.List(panel, 46, createRow, updateRow)
-  panel.list:SetPoint("TOPLEFT", 8, -80)
-  panel.list:SetPoint("BOTTOMRIGHT", -8, 8)
+    "Only nodes that stay when you Prestige. They have a star here."))
+  panel.list = page:Fill(UI.List(page, 46, createRow, updateRow))
 end
 
 refreshPanel = function(keep)
@@ -653,10 +712,7 @@ refreshPanel = function(keep)
     return
   end
   if not panel then buildPanel() end
-  panel.learned:Sync()
-  panel.tree:Sync()
-  panel.descriptions:Sync()
-  panel.kept:Sync()
+  panel.page:Sync()
   local text = format("%d result%s", #results, #results == 1 and "" or "s")
   if cfg.descriptions and not textsDone then
     text = text .. format("  |cff909090(reading descriptions: %d%%)|r", (nodeAt - 1) * 100 / max(1, #index))
@@ -667,7 +723,7 @@ refreshPanel = function(keep)
     end
     if stay > 0 then text = format("%s, %s%d of them stay%s", text, STAR_TEXT, stay, stay == 1 and "s" or "") end
   end
-  panel.count:SetText(text)
+  panel.title:SetText(text)
   panel:Show()
   panel.list:SetData(results, keep, "Nothing found")
 end
@@ -708,7 +764,7 @@ local function buildBox()
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Search names and descriptions", 1, 0.82, 0)
     GameTooltip:AddLine("Every word must occur. Use \"quotes\" for an exact phrase.", 1, 1, 1, true)
-    GameTooltip:AddLine("Enter: show the next result in the tree", 0.6, 0.6, 0.6)
+    BE.UI.Hint("Enter: show the next result in the tree")
     GameTooltip:Show()
   end)
   box:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -738,7 +794,7 @@ local function attach()
   showNotice(not nativeBox)
   if not nativeBox then return BE.After("tree.attach", 0.2, attach) end
   if not index then buildEntries() end
-  updateKeptRings()
+  updateRings()
   if not cfg.enabled then
     if box then box:Hide() end
     nativeBox:Show()
@@ -763,8 +819,18 @@ local function onHide()
   end
 end
 
--- A setting changed in the options window.
+-- Gives a node the mark of the player, or takes it away.
+function T.Mark(nodeId)
+  cfg.marks[nodeId] = not cfg.marks[nodeId] or nil
+  updateRings()
+  if #terms > 0 then
+    if learnedFilter == "mine" then search() else refreshPanel(true) end
+  end
+end
+
+-- A setting or a color was changed in the options.
 function T.Changed()
+  paintedAt = paintedAt + 1
   if box and not cfg.enabled then box:SetText("") end
   if skillTreeFrame and skillTreeFrame:IsVisible() then
     attach()
@@ -784,9 +850,13 @@ local function prebuild()
   nativeShow(skillTreeFrame)
 end
 
+T.SpellText = spellText        -- for NodeRanks.lua
+
 BE.OnReady(function()
   cfg = BE.db.tree
   if not skillTreeFrame then return end
+  BE.OnColor(T.Changed)
+  if type(refreshAccessibility) == "function" then hooksecurefunc("refreshAccessibility", onTreePainted) end
   nativeShow = skillTreeFrame:GetScript("OnShow")
   if nativeShow then BE.After("tree.prebuild", BUILD_DELAY, prebuild) end
   skillTreeFrame:HookScript("OnShow", function() BE.After("tree.attach", 0.05, attach) end)

@@ -1,10 +1,13 @@
--- BetterEbon - Quest Summary: every item the quests ask for, broken down into materials.
+-- BetterEbon - Quest Summary: every item the quests and the wishlist of CraftList.lua ask for, broken down into
+-- materials.
 --
 -- The same page (S.BuildPage) sits in the /be window, in the Hero's Call Board and beside the
--- auction house. A click on an item searches the auction house for it.
+-- auction house. A click on an item gets it from where the player is: out of the open bank (BankPull.lua), from the
+-- open merchant (Vendor.lua), else it searches the auction house. S.Act() does that for other lists as well.
 --
--- What crafted items are made of comes from Recipes.lua. The page reads the quest log and the bags
--- when it opens and when one of them changes; nothing runs while it is closed.
+-- What crafted items are made of comes from Recipes.lua, what lies in the banks from Bank.lua. The page
+-- reads the quest log and the bags when it opens and when one of them changes; nothing runs while it is
+-- closed.
 --
 -- Prices are taken from the auction list on screen, whoever searched for it: the lowest buyout for
 -- one piece. Nothing is searched for the sake of a price. Affixes.lua and EchoBuild.lua share the prices,
@@ -18,8 +21,8 @@ BE.Summary = S
 local ipairs, pairs, tonumber, type = ipairs, pairs, tonumber, type
 local time, GetTime = time, GetTime
 local lower, match, gmatch, format = string.lower, string.match, string.gmatch, string.format
-local max, ceil, floor = math.max, math.ceil, math.floor
-local concat, sort = table.concat, table.sort
+local max, min, ceil, floor = math.max, math.min, math.ceil, math.floor
+local concat, sort, tremove = table.concat, table.sort, table.remove
 local GetItemCount, GetItemIcon = GetItemCount, GetItemIcon
 
 local NAME_TRIES = 5        -- refreshes while item names are still on their way from the server
@@ -29,14 +32,6 @@ local SCAN_KEPT = 300       -- seconds in which further pages count as the same 
 local PRICE_DAYS = 30       -- older prices are thrown away at login
 
 local cfg                   -- our settings, set at login
-
--- Sold by trade vendors without limit: no need to pay auction house prices.
-local VENDOR = {}
-for id in gmatch("3371 3372 8925 18256 40411 2320 2321 4291 8343 14341 38426 2880 3466 3857 18567 "
-    .. "4470 11291 2678 2692 3713 2604 2605 2324 2325 6260 4340 4341 4342 6261 4289 30817 159 1179 "
-    .. "4399 4400 10647 39354 10648 39501 39502 17034 17035", "%d+") do
-  VENDOR[tonumber(id)] = true
-end
 
 -- -------------------------------------------------------------- prices --
 
@@ -81,6 +76,10 @@ local function unitPrice(name)
   local price = priceOf(name)
   return price and price[1] > 0 and price[1] or nil
 end
+
+-- The same for an item, wherever it is sold.
+local function eachOf(id, name) return BE.Vendor.Price(id) or unitPrice(name) end
+S.Each = eachOf
 
 local function keepLowest(lowest, key, each)
   if not lowest[key] or each < lowest[key] then lowest[key] = each end
@@ -170,6 +169,7 @@ local function recipeOf(name)
   BE.Recipes[name] = recipe
   return recipe
 end
+S.Recipe = recipeOf
 
 local function lacks(item) return item.need > item.have end
 
@@ -189,17 +189,20 @@ end
 -- Whether the list depends on the Call Board, not just on the quest log.
 function S.UsesBoard() return cfg ~= nil and (cfg.limit or cfg.source ~= "log") end
 
--- Every item asked for, added up over the quests: { name, id, recipe, need, have, uses }.
-local function wantedItems()
+-- Every item asked for, added up over the quests, and over the wishlist if wishes is set:
+-- { name, id, recipe, need, have, uses }.
+local function wantedItems(wishes)
   local items, byName, source = {}, {}, cfg.source
-  local function want(name, need, have, title, times)
+  local function want(name, need, have, title, times, wish)
     local key = lower(name)
     local item = byName[key]
     if not item then
-      local recipe = recipeOf(key)
+      local recipe = wish or recipeOf(key)
       item = { name = name, id = recipe and recipe.id, recipe = recipe, need = 0, have = 0, uses = {} }
       byName[key] = item
       items[#items + 1] = item
+    elseif wish and not item.recipe then      -- a quest wants it, but only the wishlist knows how it is made
+      item.recipe, item.id = wish, item.id or wish.id
     end
     item.need = item.need + need * times
     item.have = max(item.have, have)
@@ -230,7 +233,48 @@ local function wantedItems()
       end
     end
   end
+
+  -- an entry of the wishlist has all that a recipe has; once the finished items are there, nothing is missing
+  for _, wish in ipairs(wishes and BE.Craft.Wishes() or {}) do
+    want(wish.id and BE.ItemName(wish.id) or wish.name, wish.count * wish.makes, 0, "Your wishlist", 1, wish)
+  end
   return items
+end
+
+-- Where an item is: item.bags, item.stored and item.where (how many lie in the banks, and in which), and
+-- item.have for all of them. The quest log counts only the bags.
+local function locate(item)
+  item.bags = max(item.have, GetItemCount(item.id or item.name) or 0)
+  item.stored, item.where = BE.Bank.Stored(item.id, item.name)
+  item.have = item.bags + item.stored
+end
+
+-- What has to be taken out of a bank, because the bags hold too few of it: rows of their own.
+local function toFetch(items)
+  local rows, byKey, ids = {}, {}, {}
+  for _, item in ipairs(items) do
+    if item.id and item.name then ids[lower(item.name)] = item.id end
+  end
+  for _, item in ipairs(items) do
+    local key = item.id or ids[lower(item.name)] or lower(item.name)
+    local row = byKey[key]
+    if row then                 -- a quest wants it as it is, and another one as a material
+      row.need = row.need + item.need
+      for _, use in ipairs(item.uses) do row.uses[#row.uses + 1] = use end
+    elseif item.stored > 0 then
+      row = { id = item.id, name = item.name, recipe = item.recipe, need = item.need, have = item.bags,
+        bags = item.bags, stored = item.stored, where = item.where, note = item.where, uses = {} }
+      for i, use in ipairs(item.uses) do row.uses[i] = use end
+      byKey[key] = row
+      rows[#rows + 1] = row
+    end
+  end
+  for i = #rows, 1, -1 do
+    local row = rows[i]
+    row.fetch = min(row.need - row.have, row.stored)
+    if row.fetch <= 0 then tremove(rows, i) end
+  end
+  return rows
 end
 
 -- What the materials for the missing ones cost; nil while one of them has no price. Vendor goods
@@ -238,23 +282,26 @@ end
 local function craftCost(item)
   local crafts, total = ceil((item.need - item.have) / item.recipe.makes), 0
   for _, reagent in ipairs(item.recipe.reagents) do
-    local each = unitPrice(BE.ItemName(reagent[1]))
+    local each = eachOf(reagent[1], BE.ItemName(reagent[1]))
     if each then
       total = total + crafts * reagent[2] * each
-    elseif not VENDOR[reagent[1]] then
+    elseif not BE.Vendor.Sells(reagent[1]) then
       return nil
     end
   end
   return total > 0 and total or nil
 end
 
--- Rows for the list, a line that sums them up, and whether names are still loading.
-local function collect()
+-- Everything the quests need, as lists: what is to be crafted, the materials for it, other items, and what of all
+-- that has to be taken out of a bank. The last value: whether names are still loading. wishes: with the wishlist.
+local function breakDown(wishes)
   local craft, other, mats, byId = {}, {}, {}, {}
+  local quests, stored = wantedItems(wishes), {}
   local loading = false
 
-  for _, item in ipairs(wantedItems()) do
-    if item.id then item.have = max(item.have, GetItemCount(item.id, true) or 0) end
+  for _, item in ipairs(quests) do
+    item.id = item.id or BE.Bank.IdOf(item.name)
+    locate(item)
     local missing = item.need - item.have
     if missing > 0 and item.recipe then
       craft[#craft + 1] = item
@@ -270,7 +317,8 @@ local function collect()
         local id = reagent[1]
         local mat = byId[id]
         if not mat then
-          mat = { id = id, name = BE.ItemName(id), need = 0, have = GetItemCount(id, true) or 0, uses = {} }
+          mat = { id = id, name = BE.ItemName(id), need = 0, have = 0, uses = {} }
+          locate(mat)
           byId[id] = mat
           mats[#mats + 1] = mat
           if not mat.name then loading = true end
@@ -290,16 +338,62 @@ local function collect()
       if mat.name and lower(mat.name) == lower(other[i].name) then
         mat.need = mat.need + other[i].need
         for _, use in ipairs(other[i].uses) do mat.uses[#mat.uses + 1] = use end
-        table.remove(other, i)
+        other[i].merged = true
+        tremove(other, i)
         break
       end
     end
   end
 
   for _, mat in ipairs(mats) do
-    mat.note = (VENDOR[mat.id] and "|cff60a0ffvendor|r  " or "") .. "for " .. concat(mat.uses, ", ")
+    mat.note = "for " .. concat(mat.uses, ", ")
   end
 
+  for _, item in ipairs(cfg.finished and quests or {}) do
+    if not item.merged then stored[#stored + 1] = item end
+  end
+  for _, mat in ipairs(cfg.mats and mats or {}) do stored[#stored + 1] = mat end
+  return craft, mats, other, toFetch(stored), loading
+end
+
+-- What the quests want crafted, without what lies in the bags and banks: item.recipe, item.need - item.have, item.uses.
+-- For this and the next two, the quest log has to be open, see QuestLog.lua.
+function S.ToCraft() return (breakDown(false)) end
+
+-- The rows below "Take out of the bank"; row.fetch = how many.
+function S.ToFetch() return (select(4, breakDown(cfg.wishes))) end
+
+-- Materials and other items that neither the bags nor the banks have: item.need - item.have, item.uses.
+function S.ToBuy()
+  local _, mats, other = breakDown(cfg.wishes)
+  local items, byKey = {}, {}
+  for _, part in ipairs({ mats, other }) do
+    for _, item in ipairs(part) do
+      local key = item.id or item.name and lower(item.name)
+      local known = key and byKey[key]
+      if known then
+        known.need = known.need + item.need
+        for _, use in ipairs(item.uses) do known.uses[#known.uses + 1] = use end
+      elseif key then
+        byKey[key] = item
+        items[#items + 1] = item
+      end
+    end
+  end
+  for i = #items, 1, -1 do
+    if not lacks(items[i]) then tremove(items, i) end
+  end
+  return items
+end
+
+-- Rows for the list, a line that sums them up, and whether names are still loading.
+local function collect()
+  local craft, mats, other, fetch, loading = breakDown(cfg.wishes)
+  local vendor, auction = {}, {}
+  for _, mat in ipairs(mats) do
+    local part = BE.Vendor.Sells(mat.id) and vendor or auction
+    part[#part + 1] = mat
+  end
   wanted = {}
   local rows = {}
   local missing, priced, cost = 0, 0, 0
@@ -312,19 +406,22 @@ local function collect()
     rows[#rows + 1] = { header = title, note = note }
     for _, item in ipairs(items) do
       rows[#rows + 1] = item
+      item.take, item.buy = item.fetch or 0, item.fetch and 0 or max(0, item.need - item.have)
       if counted and lacks(item) then
-        local each = unitPrice(item.name)
+        local each = eachOf(item.id, item.name)
         missing = missing + 1
         if each then priced, cost = priced + 1, cost + each * (item.need - item.have) end
       end
     end
   end
-  section(cfg.mats, "Materials", "to buy or gather, for everything you still have to craft", mats, true)
+  section(true, "Take out of the bank", "you have these, but not in your bags", fetch)
+  section(cfg.mats, "From a vendor", "a list of these comes up at the merchant who sells them", vendor, true)
+  section(cfg.mats, "Materials", "to buy or gather, for everything you still have to craft", auction, true)
   -- the materials and what is made of them are not added together
   section(cfg.finished, "To craft", "what the quests want finished - or buy it ready made", craft, not cfg.mats)
   section(cfg.finished, "Other quest items", "wanted as they are; many of them only drop", other, not cfg.mats)
 
-  local summary = #rows > 0 and "Click an item to search the auction house." or ""
+  local summary = #rows > 0 and "Click an item to get it, point at it to see how." or ""
   if missing > 0 then
     summary = format("|cffff6060%d %s%s missing|r", missing, cfg.mats and "material" or "item", missing == 1 and "" or "s")
     if priced == missing then
@@ -340,7 +437,7 @@ end
 
 -- ------------------------------------------------------- auction house --
 
-local pane                      -- our list beside the auction house
+local pane, dock                -- our list beside the auction house, and our icon in its window
 local waiting, waitingSince     -- a search clicked before the auction house was open
 
 -- The client limits how often it may ask: wait for the next free moment.
@@ -351,6 +448,13 @@ local function send(name)
   else
     BE.After("summary.search", 0.2, function() send(name) end)
   end
+end
+
+-- What opens the bank or the auction house from the server's Toolbelt, nil if the character does not have it.
+local function toolbelt(owned, opener)
+  local service = ProjectEbonhold.ToolbeltService
+  local state = service and service.GetState and service.GetState()
+  return state and state.owned and state.owned[owned] and service[opener] or nil
 end
 
 -- tab: the page of our list beside the auction house that belongs to the search.
@@ -370,15 +474,58 @@ local function search(name, tab)
     return send(name)
   end
   waiting, waitingSince = name, GetTime()
-  local toolbelt = ProjectEbonhold.ToolbeltService
-  local state = toolbelt and toolbelt.GetState and toolbelt.GetState()
-  if state and state.owned and state.owned.auction then
-    toolbelt.OpenAuctionHouse()
+  local open = toolbelt("auction", "OpenAuctionHouse")
+  if open then
+    open()
   else
     BE.Print(format("\"%s\" is searched as soon as you open the auction house.", name))
   end
 end
 S.Search = search
+
+-- What a click on an item does, wherever it is listed. item: id, name, take = how many of the missing ones lie in the
+-- banks, buy = how many have to be bought.
+local function plan(item)
+  if item.take > 0 and BE.Pull.IsOpen() then return "take" end
+  if BE.Vendor.Quote(item.id, item.name, item.buy) then return "buy" end
+  if AuctionFrame and AuctionFrame:IsVisible() then return "search" end
+  if item.take > 0 then return toolbelt("bank", "OpenBank") and "open" or "bank" end
+  if item.buy > 0 and BE.Vendor.Sells(item.id) then return "vendor" end
+  return "search"
+end
+
+local HINTS = {
+  open = "Click: open your bank",
+  bank = "Open your bank, then a click here takes it out",
+  vendor = "Open a merchant who sells it, then a click here buys it",
+  search = "Click: search the auction house",
+}
+
+-- The same in words, for the tooltip.
+function S.ActText(item)
+  local what = plan(item)
+  if what == "take" then return format("Click: take %d out of the bank", item.take) end
+  if what == "buy" then
+    local pieces, cost = BE.Vendor.Quote(item.id, item.name, item.buy)
+    return format("Click: buy %d for %s", pieces, coins(cost))
+  end
+  return HINTS[what]
+end
+
+function S.Act(item)
+  local what = plan(item)
+  if what == "take" then
+    BE.Pull.Take(item)
+  elseif what == "buy" then
+    BE.Vendor.Buy(item.id, item.name, item.buy)
+  elseif what == "open" then
+    toolbelt("bank", "OpenBank")()
+  elseif what == "search" then
+    if item.name then search(item.name, "quests") end
+  else
+    BE.Print(format("%s: %s.", item.name or "This item", HINTS[what]))
+  end
+end
 
 -- ---------------------------------------------------------------- page --
 
@@ -415,7 +562,7 @@ local function createRow(row)
       if link and ChatEdit_InsertLink(link) then return end
     end
     PlaySound("igMainMenuOptionCheckBoxOn")
-    search(item.name, "quests")
+    S.Act(item)
   end)
   row:SetScript("OnEnter", function(self)
     local item = self.item
@@ -435,13 +582,19 @@ local function createRow(row)
     end
     GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
     for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
-    if item.id then
-      local bags, all = GetItemCount(item.id) or 0, GetItemCount(item.id, true) or 0
-      GameTooltip:AddLine(format("You have %d in your bags and %d in the bank.", bags, all - bags), 0.7, 0.7, 0.7, true)
-      if VENDOR[item.id] then GameTooltip:AddLine("Sold by trade vendors.", 0.4, 0.65, 1) end
+    GameTooltip:AddLine(format("You have %d in your bags%s.", item.bags, item.stored > 0 and ", " .. item.where or ""),
+      0.7, 0.7, 0.7, true)
+    if not BE.Bank.Seen() then
+      GameTooltip:AddLine("Open your bank once, then the Extended Bank and the Warband Bank count, too.",
+        0.7, 0.7, 0.7, true)
     end
-    addPriceLines(item)
-    GameTooltip:AddLine("Click: search the auction house", 0.1, 1, 0.1)
+    if BE.Vendor.Sells(item.id) then
+      local each = BE.Vendor.Price(item.id)
+      GameTooltip:AddLine(each and format("Sold by vendors, %s each.", coins(each)) or "Sold by trade vendors.",
+        0.4, 0.65, 1)
+    end
+    if not item.fetch then addPriceLines(item) end
+    UI.Hint(S.ActText(item))
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -449,8 +602,16 @@ end
 
 local function updateRow(row, item)
   if UI.FillItemRow(row, item) then return end
-  row.price:SetText(priceText(priceOf(item.name)))
-  row.icon:SetTexture(item.id and GetItemIcon(item.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+  local each = BE.Vendor.Price(item.id)
+  if item.fetch then
+    row.price:SetText(format("|cff80d6a0take %d|r", item.fetch))
+  elseif BE.Vendor.Sells(item.id) then
+    row.price:SetText((each and item.buy > 0 and coins(each * item.buy) .. "  " or "") .. "|cff60a0ffvendor|r")
+  else
+    row.price:SetText(priceText(priceOf(item.name)))
+  end
+  row.icon:SetTexture(item.id and GetItemIcon(item.id) or item.recipe and item.recipe.icon
+    or "Interface\\Icons\\INV_Misc_QuestionMark")
   row.count:SetText(format("|cff%s%d|r / %d", lacks(item) and "ff6060" or "40ff40", item.have, item.need))
   row.name:SetText(item.name or "|cff909090loading ...|r")
 end
@@ -462,6 +623,9 @@ local SOURCES = {
 }
 
 local views = {}
+
+-- fn runs with every refresh of the pages, for others who show the same.
+function S.Watch(fn) views[#views + 1] = fn end
 
 -- Brings every page that is on screen up to date.
 function S.Refresh()
@@ -479,26 +643,23 @@ function S.BuildPage(parent, top)
   local timer = "summary." .. parent:GetName()
   local tries = 0
 
-  page:Add(UI.Cycle(page, "Quests: ", 300, SOURCES,
+  page:Put(UI.Choice(page, "Quests: ", 0, SOURCES,
     function() return cfg.source end,
     function(value) change("source", value) end,
-    "Which quests are added up. The contracts of the Hero's Call Board can be included before you accept them, to shop ahead."), 0, 0)
-  local function check(key, label, x, y, tip)
-    page:Add(UI.Check(page, label,
+    "Which quests are added up. The contracts of the Hero's Call Board can be included before you accept them, to shop ahead."), 2)
+  page:Break()
+  local function check(key, label, tip)
+    page:Put(UI.Check(page, label,
       function() return cfg[key] end,
-      function(value) change(key, value) end, tip), x, y)
+      function(value) change(key, value) end, tip))
   end
-  check("mats", "Show mats", 0, -25, "The materials for everything you still have to craft.")
-  check("finished", "Show finished items", 112, -25, "What the quests want handed in: crafted items and all others.")
-  check("limit", "Up to the daily limit, e.g. 2x 10", 0, -47,
-    "Counts every contract as often as you can still turn it in today, a weekly one this week. Off: every contract counts once.")
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -74)
-  status:SetPoint("TOPRIGHT", -4, -74)
-  status:SetHeight(12)
-  local list = UI.List(page, 34, createRow, updateRow)
-  list:SetPoint("TOPLEFT", 0, -91)
-  list:SetPoint("BOTTOMRIGHT", 0, 0)
+  check("mats", "Show mats", "The materials for everything you still have to craft.")
+  check("finished", "Show finished items", "What the quests want handed in: crafted items and all others.")
+  check("limit", "Up to the daily limit",
+    "Counts every contract as often as you can still turn it in today, a weekly one this week, for example 2x 10. Off: every contract counts once.")
+  check("wishes", "Wishlist", "Also what the wishlist beside the profession window needs, until you have the finished items.")
+  local status = page:Status()
+  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   local function refreshShown()
     if page:IsVisible() then page:Refresh() end
@@ -544,53 +705,49 @@ end
 -- -------------------------------------------- beside the auction house --
 
 local TABS = {
-  { "quests", "Quest Summary", function() return S.BuildPage(pane, 36) end },
-  { "affixes", "Affixes", function() return BE.Affixes.BuildPage(pane, 36) end },
-  { "echoes", "Echo Build", function() return BE.Echoes.BuildPage(pane, 36) end },
+  { "quests", "Quest Summary", function(top) return S.BuildPage(pane, top) end },
+  { "affixes", "Affixes", function(top) return BE.Affixes.BuildPage(pane, top) end },
+  { "echoes", "Echo Build", function(top) return BE.Echoes.BuildPage(pane, top) end },
 }
+
+function S.IsEnabled() return cfg.auction end
+
+function S.SetEnabled(on)
+  cfg.auction = on and true or false
+  if not pane then return end
+  UI.Show(pane, cfg.auction)
+  dock:SetSelected(cfg.auction)
+end
 
 local function buildPane()
   pane = CreateFrame("Frame", "BetterEbonAuctionPane", AuctionFrame)
   pane:Hide()
-  pane:SetSize(330, 424)
+  pane:SetSize(330, 428)
+  pane.inner = 330 - 2 * UI.PAD
   pane:SetPoint("TOPLEFT", AuctionFrame, "TOPRIGHT", 4, -12)
   pane:SetClampedToScreen(true)
   pane:EnableMouse(true)
   UI.Skin(pane)
+  UI.Head(pane, "BetterEbon", function() S.SetEnabled(false) end,
+    "Turns the list off. Our icon beside the cross of the auction house brings it back.")
   UI.Version(pane)
 
-  local pages, tabs = {}, {}
-  for i, info in ipairs(TABS) do
-    tabs[i] = UI.Button(pane, info[2], 90, function() pane:Select(info[1]) end)
-    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 94, -9)
-  end
+  local pages, labels, tabs = {}, {}, nil
+  for i, info in ipairs(TABS) do labels[i] = info[2] end
   function pane:Select(tab)
     cfg.tab = tab
     for i, info in ipairs(TABS) do
       local open = info[1] == tab
-      tabs[i]:SetSelected(open)
-      if open and not pages[i] then pages[i] = info[3]() end
+      if open then tabs:Select(i) end
+      if open and not pages[i] then pages[i] = info[3](UI.TOP + UI.LINE) end
       if pages[i] then UI.Show(pages[i], open) end
     end
   end
+  tabs = UI.Tabs(pane, UI.TOP, pane.inner, labels, function(number) pane:Select(TABS[number][1]) end)
 
-  local function setShown(shown)
-    cfg.auction = shown
-    UI.Show(pane, shown)
-  end
-  local close = CreateFrame("Button", nil, pane, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 2, 2)
-  close:SetScript("OnClick", function() setShown(false) end)
-
-  local button = CreateFrame("Button", nil, AuctionFrame, "UIPanelButtonTemplate")
-  button:SetSize(116, 20)
-  button:SetPoint("RIGHT", AuctionFrameCloseButton, "LEFT", 2, 0)
-  button:SetFrameLevel(AuctionFrame:GetFrameLevel() + 3)
-  button:SetText("BetterEbon")
-  button:SetScript("OnClick", function()
-    PlaySound("igMainMenuOptionCheckBoxOn")
-    setShown(not pane:IsShown())
-  end)
+  dock = UI.Dock(AuctionFrame, "Shopping at the auction house", "Lists what your quests need, the affixes you miss and "
+    .. "the tomes of your echo build. A click on a row searches for it.", "Click: turn the list on or off",
+    function() S.SetEnabled(not cfg.auction) end)
 end
 
 -- a moment after the event: the game loads and opens its window in the same event
@@ -599,7 +756,7 @@ BE.On("AUCTION_HOUSE_SHOW", function()
     if not (AuctionFrame and AuctionFrame:IsVisible()) then return end
     if not pane then buildPane() end
     pane:Select(cfg.tab)
-    UI.Show(pane, cfg.auction)
+    S.SetEnabled(cfg.auction)
     local name = waiting
     waiting = nil
     if name and GetTime() - waitingSince < SEARCH_KEPT then search(name, cfg.tab) end

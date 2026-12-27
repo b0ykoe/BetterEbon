@@ -3,6 +3,7 @@
 --   green check   the build wants it, in whatever quality
 --   red cross     the build does not want it
 --   red "-2"      the build wants it, but two stacks less
+-- Both can be turned off and have another color, on the page "Colors".
 --
 -- Only marks, nothing here spends an Orb. The server's UI puts the icons together anew for every change and then
 -- sets the height of the frame they are in: that is the sign to look at them again.
@@ -53,24 +54,35 @@ local function newMark(button)
   local mark = { fits = icon("ReadyCheck-Ready"), gone = icon("ReadyCheck-NotReady") }
   mark.less = top:CreateFontString(nil, "OVERLAY")
   mark.less:SetFont("Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
-  mark.less:SetTextColor(1, 0.25, 0.25)
   mark.less:SetPoint("CENTER", button, "TOP", -17, -42)
   marks[button] = mark
   button:HookScript("OnEnter", showTip)
   return mark
 end
 
+-- A mark in a color of the player. The pictures of the game are green and red by themselves.
+local function tint(picture, key)
+  local color = BE.db.colors[key]
+  picture:SetDesaturated(color and true or false)
+  if color then picture:SetVertexColor(color[1], color[2], color[3]) else picture:SetVertexColor(1, 1, 1) end
+end
+
 local function paint()
-  local state = E.FitsClass() and E.KnowsRun() and E.Compare()
+  local shown = BE.db.marks
+  local gone = BE.Color("gone")
+  local state = (shown.fits or shown.gone) and E.FitsClass() and E.KnowsRun() and E.Compare()
   for _, button in ipairs({ grid:GetChildren() }) do
     -- counts: only the echoes you have carry them, not the gray ones of a wishlist
     local echo = state and button.counts and button.spellId and state.byKey[E.KeyOf(button.spellId)] or nil
     local mark = marks[button] or echo and button.overlayFrame and newMark(button)
     if mark then
       mark.echo = echo
-      UI.Show(mark.fits, echo and echo.extra == 0)
-      UI.Show(mark.gone, echo and echo.want == 0)
-      UI.Show(mark.less, echo and echo.want > 0 and echo.extra > 0)
+      tint(mark.fits, "fits")
+      tint(mark.gone, "gone")
+      mark.less:SetTextColor(gone[1], gone[2], gone[3])
+      UI.Show(mark.fits, echo and echo.extra == 0 and shown.fits)
+      UI.Show(mark.gone, echo and echo.want == 0 and shown.gone)
+      UI.Show(mark.less, echo and echo.want > 0 and echo.extra > 0 and shown.gone)
       mark.less:SetText(echo and "-" .. echo.extra or "")
     end
   end
@@ -89,6 +101,8 @@ local function attach()
   hooksecurefunc(grid, "SetHeight", function() BE.Safe(paint) end)
   paint()
 end
+
+BE.OnColor(K.Refresh)
 
 BE.OnReady(function()
   local journal = ProjectEbonhold.EchoJournal

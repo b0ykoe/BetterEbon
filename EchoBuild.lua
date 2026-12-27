@@ -359,12 +359,12 @@ local function showTip(self)
     GameTooltip:AddLine(item.tomeName or "Tome of Echo", 1, 0.82, 0)
     GameTooltip:AddLine(item.note, 1, 1, 1, true)
     if item.bags > 0 then
-      GameTooltip:AddLine("It is in your bags: use it to learn it.", 0.1, 1, 0.1)
+      GameTooltip:AddLine("It is in your bags: use it to learn it.", 0.25, 1, 0.25)
     elseif item.bank > 0 then
-      GameTooltip:AddLine("It is in your bank.", 0.1, 1, 0.1)
+      GameTooltip:AddLine("It is in your bank.", 0.25, 1, 0.25)
     end
     GameTooltip:AddDoubleLine("Auction house", price ~= "" and price or "not searched yet", 1, 1, 1, 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Click: search the auction house", 0.1, 1, 0.1)
+    UI.Hint("Click: search the auction house")
   else
     GameTooltip:AddLine(item.note, 0.7, 0.7, 0.7, true)
   end
@@ -431,26 +431,17 @@ function E.BuildPage(parent, top)
     setBuild(text)
   end
   -- a moment later: the game may put a long text in piece by piece
-  box = UI.EditBox(page, 200, "Paste a build code or link", function() BE.After(timer .. ".code", 0.2, readBox) end)
+  box = UI.EditBox(page, 0, "Paste a build code or link", function() BE.After(timer .. ".code", 0.2, readBox) end)
   box:SetMaxLetters(0)
-  box:SetPoint("TOPLEFT", 0, 0)
-  box:SetPoint("TOPRIGHT", -140, 0)
-  local clear = UI.Button(page, "Clear", 50, function() setBuild(nil) end)
-  clear:SetPoint("TOPRIGHT", 0, 0)
-  local match = UI.Button(page, "Match run", 78, function() BE.Match.Open() end)
-  match:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+  page:Put(box, max(2, page.columns - 2))
+  local match = page:Put(UI.Button(page, "Match run", 0, function() BE.Match.Open() end))
+  local clear = page:Put(UI.Button(page, "Clear", 0, function() setBuild(nil) end))
   UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
     .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
     .. "Every step is shown before you click.")
   UI.Tip(clear, "Clear", "Forgets the build. Each character has its own.")
-  local status = UI.Text(page, "GameFontHighlightSmall")
-  status:SetPoint("TOPLEFT", 4, -28)
-  status:SetPoint("TOPRIGHT", -4, -28)
-  status:SetHeight(26)
-  status:SetJustifyV("TOP")
-  local list = UI.List(page, 34, createRow, updateRow)
-  list:SetPoint("TOPLEFT", 0, -58)
-  list:SetPoint("BOTTOMRIGHT", 0, 0)
+  local status = page:Status(2)
+  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   function page:Refresh(reset)
     local rows, summary, loading = {}, "", false

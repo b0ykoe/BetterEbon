@@ -25,8 +25,7 @@ local ANSWER = 4            -- seconds a click gets to show an effect
 local ENTERING = 15         -- seconds from the accepted invitation to the loading screen, at most
 local AUTO_PAUSE = 2        -- seconds before each step of the auto mode: time to look around and to stop it
 local AUTO_TRIES = 2        -- steps in a row without an effect until it gives up
-local WIDTH, HEIGHT = 296, 52
-local GO_WIDTH = 92
+local GO_WIDTH = 104
 local CONFIRM = "EBONHOLD_LFD_TORMENT_CONFIRM"     -- the server's question before a search above Normal
 local BUSY = { search = "Searching ...", enter = "Entering ...", leave = "Leaving ..." }
 
@@ -266,19 +265,6 @@ end
 
 local function settings() return BE.db.contract end
 
-local function place()
-  bar:ClearAllPoints()
-  bar:SetPoint("TOP", UIParent, "TOP", settings().x, settings().y)
-end
-
-local function savePlace()
-  bar:StopMovingOrSizing()
-  settings().x = bar:GetCenter() - UIParent:GetCenter()
-  settings().y = bar:GetTop() - UIParent:GetTop()
-  place()
-  C.Refresh()                   -- the "Enter" button follows
-end
-
 local function stopAuto(reason)
   if not auto then return end
   auto, tries, confirmed = false, 0, nil
@@ -364,6 +350,8 @@ local function drive(contract, where)
     stopAuto("the time of your contract is running already.")
   elseif C.Chance(contract) == false then
     stopAuto("the Dungeon Finder can not bring this dungeon.")
+  elseif where == "outside" and not isSearching() and BE.Limit.Wait() then
+    stopAuto("you had every dungeon of this hour. The next one is free in " .. select(2, BE.Limit.Wait()) .. ".")
   elseif not waiting and not isSearching() and not UnitAffectingCombat("player") then
     BE.Once("contract.auto", AUTO_PAUSE, autoStep)
   end
@@ -414,54 +402,36 @@ local function close()
   C.Refresh()
 end
 
-local function showGoal(self)
+local function showGoal()
   local contract = current()
-  if not contract then return end
-  GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+  if not contract then return false end
   GameTooltip:SetText(nameOf(contract), 1, 0.82, 0)
   GameTooltip:AddLine(goalOf(contract), 1, 1, 1, true)
   addChance(contract)
-  GameTooltip:Show()
 end
 
 local function build()
-  bar = CreateFrame("Frame", nil, UIParent)
-  bar:SetSize(WIDTH, HEIGHT)
-  bar:SetFrameStrata("MEDIUM")
-  bar:SetClampedToScreen(true)
-  bar:SetMovable(true)
-  bar:EnableMouse(true)
-  bar:RegisterForDrag("LeftButton")
-  bar:SetScript("OnDragStart", bar.StartMoving)
-  bar:SetScript("OnDragStop", savePlace)
-  bar:SetScript("OnEnter", showGoal)
-  bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  UI.Skin(bar, 0.07, 0.07, 0.09, 0.80)
-
+  -- once it is moved, the "Enter" button follows
+  bar = UI.Bar(52, settings(), showGoal, close,
+    "Closes the bar for this contract, in a dungeon only for this visit. /be contract brings it back.", C.Refresh)
   bar.text = UI.Text(bar, "GameFontHighlightSmall")
   bar.text:SetPoint("TOPLEFT", 8, -7)
-  bar.text:SetPoint("TOPRIGHT", -22, -7)
+  bar.text:SetPoint("TOPRIGHT", -44, -7)
   bar.text:SetHeight(12)
 
-  local x = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
-  x:SetSize(20, 20)
-  x:SetPoint("TOPRIGHT", 0, 0)
-  x:SetScript("OnClick", close)
-
   bar.go = UI.Button(bar, "", GO_WIDTH, function() act(bar.step) end)
-  bar.go:SetPoint("BOTTOMLEFT", 6, 5)
+  bar.go:SetPoint("BOTTOMLEFT", 8, 6)
   bar.auto = UI.Button(bar, "", 62, toggleAuto)
-  bar.auto:SetPoint("LEFT", bar.go, "RIGHT", 5, 0)
+  bar.auto:SetPoint("LEFT", bar.go, "RIGHT", UI.GAP, 0)
   UI.Tip(bar.auto, "Auto",
     "Searches and leaves by itself until you are in the dungeon of your contract. You only click \"Enter\" for each invitation. Click again to stop.")
-  bar.take = UI.Button(bar, "", 120, function()
+  bar.take = UI.Button(bar, "", 136, function()
     stopAuto("you stay here.")
     BE.Board.TakeAnyway()
   end)
-  bar.take:SetPoint("LEFT", bar.auto, "RIGHT", 5, 0)
+  bar.take:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
   UI.Tip(bar.take, "Accept them anyway",
     "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.")
-  place()
 end
 
 local function setStep(step, label, active, tip)
@@ -580,12 +550,8 @@ end
 function C.Toggle()
   local off = settings().bar and not closedFor and not closedHere
   C.SetEnabled(not off)
-  if off then
-    BE.Print("The contract bar is off. /be contract turns it on again.")
-  else
-    BE.Print("The contract bar is on" .. (current() and "." or
-      ". It comes up once you have a Spirit Healer's contract for a dungeon."))
-  end
+  BE.PrintState("The contract bar", not off, "/be contract",
+    not current() and "It comes up once you have a Spirit Healer's contract for a dungeon." or nil)
 end
 
 -- ------------------------------------------------------------- events --

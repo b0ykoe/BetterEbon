@@ -1,77 +1,228 @@
--- BetterEbon - the window with every page (/be), the small menu at the minimap button and the
--- slash commands. The Hero Board pages come from BoardDock.lua, Mass Abandon from MassAbandon.lua,
--- Quest Summary from QuestSummary.lua, Affixes from Affixes.lua, Affix Plan from AffixPlan.lua,
--- Copy Affixes from AffixCopy.lua, Echo Build from EchoBuild.lua.
+-- BetterEbon - the window with every page (/be), the minimap button with its small menu, the slash commands, and our
+-- icon in the windows of the game and the server that one of the pages belongs to.
+-- PAGES lists the pages and what builds them. Each is reached by its name at the left side and by a slash command.
 
 local _, BE = ...
 local UI = BE.UI
 
-local ipairs = ipairs
+local ipairs, pairs, unpack = ipairs, pairs, unpack
 local lower = string.lower
 
-local WIDTH, HEIGHT = 800, 520
-local window, pages, tabs, currentPage
+local WIDTH, HEIGHT = 976, 600
+local NAV = 150                   -- the pages at the left side
+local HEAD = 52                   -- of a page: its name and what it is for
+local window, area, nav           -- area: what is right of the pages
+local pages, currentPage = {}, nil
 local minimapButton, menu
 
 -- ------------------------------------------------------------- options --
+-- { name, what it does in one short line, get, set, the rest for the tooltip }
+
+local function tree(key)
+  return function() return BE.db.tree[key] end, function(value)
+    BE.db.tree[key] = value
+    BE.Tree.Changed()
+  end
+end
+
+-- Fills one of two columns of a page with cards: { { title, card, card, ... }, ... }. Returns where it ends.
+local function cards(page, column, groups)
+  local x, y = (column - 1) * (page.cell + UI.GAP), 0
+  for _, group in ipairs(groups) do
+    local title = UI.Text(page, "GameFontNormal")
+    title:SetPoint("TOPLEFT", x, y)
+    title:SetText(group[1])
+    y = y - 20
+    for i = 2, #group do
+      local card = UI.Option(page, unpack(group[i], 1, 6))
+      card:SetWidth(page.cell)
+      card:SetPoint("TOPLEFT", x, y)
+      page.widgets[#page.widgets + 1] = card
+      y = y - UI.OPTION - 4
+    end
+    y = y - 8
+  end
+  return y
+end
+
+-- A text below the cards of a column.
+local function remark(page, y, text)
+  local help = UI.Text(page, "GameFontHighlightSmall")
+  help:SetPoint("TOPLEFT", 0, y - 4)
+  help:SetWidth(page.cell)
+  help:SetTextColor(0.62, 0.62, 0.66)
+  help:SetSpacing(3)
+  help:SetText(text)
+end
 
 local function buildOptionsPage()
-  local page = UI.Page(window, 64)
-  local function treeCheck(key, label, y, tip)
-    page:Add(UI.Check(page, label,
-      function() return BE.db.tree[key] end,
-      function(value) BE.db.tree[key] = value; BE.Tree.Changed() end, tip), 0, y)
+  local page = UI.Page(area, HEAD, 2)
+  local searchGet, searchSet = tree("enabled")
+  local textGet, textSet = tree("descriptions")
+  local listGet, listSet = tree("list")
+  local earlyGet, earlySet = tree("prebuild")
+  local ranksGet, ranksSet = tree("ranks")
+
+  local bottom = cards(page, 1, {
+    { "Bars on the screen",
+      { "Contract bar", "Finds the dungeon of your Spirit Healer's contract.", BE.Contract.IsEnabled, BE.Contract.SetEnabled,
+        "One button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. /be contract turns it on or off." },
+      { "Dungeon limit", "How many dungeons you had this hour, and when the next is free.", BE.Limit.IsEnabled,
+        BE.Limit.SetEnabled, "From level 80 on, your account can do ten dungeons in an hour. /be dungeons turns the bar on or off." },
+      { "Portal bar", "An arrow to the nearest open Demonic Portal, and the trip there.", BE.Portals.IsEnabled,
+        BE.Portals.SetEnabled, "Also says how far it is. \"Travel\" takes you to a waystone next to one. /be portals turns the bar on or off." },
+    },
+    { "Map and chat",
+      { "Minimap button", "A click opens this window, a right click a small menu.",
+        function() return not BE.db.minimap.hide end,
+        function(value) BE.db.minimap.hide = not value; UI.Show(minimapButton, value) end, "/be works without the button." },
+      { "Portals on the world map", "Marks every Demonic Portal that is open on your continent.", BE.Portals.OnMap,
+        BE.Portals.SetOnMap, "Click a mark, and the arrow of the portal bar points there. The map's own filter \"Show Demonic Portals\" hides them, too." },
+      { "Dungeon and portal summary", "Says in the chat how long it took and what it brought.", BE.Stats.IsChatty,
+        BE.Stats.SetChatty, "One line after each dungeon, raid and portal. The page \"Statistics\" has all of it." },
+      { "Friends online", "Says in the chat when a linked friend comes online.", BE.Friends.Notify, BE.Friends.SetNotify,
+        "And once after your login who is online." },
+      { "New versions", "Says in the chat when there is a newer BetterEbon.",
+        function() return BE.db.update.enabled end, function(value) BE.Update.SetEnabled(value) end,
+        "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Off: the channel is left. /be update opens the download." },
+    },
+  })
+  cards(page, 2, {
+    { "Lists beside other windows",
+      { "Craft list", "Profession window: what your quests still want crafted.", BE.Craft.IsEnabled, BE.Craft.SetEnabled,
+        "With a wishlist of your own, a search for any recipe with its materials, and the button \"Craft for quests\" in the window. A click crafts. /be craft turns it on or off." },
+      { "Shopping list", "Merchant: what is sold there and your quests still need.", BE.Vendor.IsEnabled, BE.Vendor.SetEnabled,
+        "Every row says how many you miss and what they cost, a click buys them. Counts your wishlist, too. /be vendor turns it on or off." },
+      { "Auction list", "Auction house: materials, affixes and tomes to search for.", BE.Summary.IsEnabled,
+        BE.Summary.SetEnabled, "Quest Summary, Affixes and Echo Build beside the auction house. A click on a row searches for it." },
+      { "Bank list", "Bank: what your quests need from it, taken out with a click.", BE.Pull.IsEnabled, BE.Pull.SetEnabled,
+        "Comes up when there is something in the bank that your quests or your wishlist need. \"Pull from bank\" takes everything. /be bank turns it on or off." },
+    },
+    { "Skill tree",
+      { "Better search", "Our search in the place of the game's own.", searchGet, searchSet,
+        "|cffffd100fire damage|r finds nodes with both words, |cffffd100\"critical strike\"|r exactly this phrase. Click a result to fly to its node, or press Enter to step through the results." },
+      { "Search descriptions", "Finds words in the text of a node, not only in its name.", textGet, textSet },
+      { "Result list", "Lists what was found. Off: it is only marked in the tree.", listGet, listSet },
+      { "Higher ranks", "The tooltip of a node says what more ranks bring and cost.", ranksGet, ranksSet,
+        "The page \"Node Ranks\" (/be ranks) shows it for any rank you type in. That rank is in the tooltips, too." },
+      { "Prepare it after the login", "So the tree is not empty when you open it for the first time.", earlyGet, earlySet,
+        "Builds the tree in the background. Used at the next login." },
+    },
+  })
+
+  remark(page, bottom, "What is marked in the skill tree and elsewhere, and in which color, is on the page |cffffffffColors|r. "
+    .. "The rules for taking contracts are on |cffffffffAutoHeroBoard|r. Point at a card to read more about it.")
+  page.Refresh = page.Sync
+  return page
+end
+
+-- { name, what it does in one short line, get, set, the rest for the tooltip, key of the color }
+local function buildColorsPage()
+  local page = UI.Page(area, HEAD, 2)
+
+  local function treeCard(key, name, text, more)
+    local get, set = tree(key)
+    return { name, text, get, set, more, key }
   end
-  page:Heading("Skill tree", 0)
-  treeCheck("enabled", "Replace the skill tree's search box", -22, "Off: the game's own search is used again.")
-  treeCheck("descriptions", "Search descriptions", -46, "Off: only the names are searched.")
-  treeCheck("list", "Show the result list", -70, "Off: hits are only marked in the tree.")
-  treeCheck("prebuild", "Prepare the tree after the login", -94,
-    "Builds the tree in the background, so it is not empty when you open it for the first time. Used at the next login.")
-  treeCheck("kept", "Mark what stays when you Prestige", -118,
-    "A turquoise ring around every node that stays. The class constellations always stay and get no ring.")
+  local function plainCard(key, name, text, more)
+    local get, set = tree(key)
+    return { name, text, get, set, more }
+  end
+  local function markCard(key, name, text)
+    return { name, text, function() return BE.db.marks[key] end, function(value)
+      BE.db.marks[key] = value
+      BE.Marks.Refresh()
+    end, nil, key }
+  end
 
-  page:Heading("Minimap", -154)
-  page:Add(UI.Check(page, "Show the minimap button",
-    function() return not BE.db.minimap.hide end,
-    function(value) BE.db.minimap.hide = not value; UI.Show(minimapButton, value) end,
-    "Its left click opens the small menu. /be works without the button."), 0, -176)
+  local bottom = cards(page, 1, {
+    { "Rings in the skill tree",
+      treeCard("mine", "Marked by you", "Right click a node in the results of the search to mark it."),
+      treeCard("ready", "Can learn now", "Everything before it is learned, and you can pay for it."),
+      treeCard("started", "Not finished", "You have learned some of its ranks, but not all."),
+      treeCard("learned", "Learned", "Nodes with every rank learned."),
+      treeCard("kept", "Stays when you Prestige", "Every node you keep when you Prestige.",
+        "The class constellations always stay and get no ring."),
+      treeCard("essence", "Costs Soul Essence", "Nodes you pay for with Soul Essence."),
+      treeCard("artisan", "Costs Artisan Soul", "Nodes you pay for with Artisan Soul."),
+      treeCard("shard", "Costs Soul Shards", "Nodes you pay for with Soul Shards."),
+    },
+  })
+  cards(page, 2, {
+    { "Search in the skill tree",
+      treeCard("found", "Found nodes", "A glow around every node the search has found."),
+      treeCard("foundKept", "Found, and stays", "Another color for those you keep when you Prestige."),
+      treeCard("flash", "The one you picked", "Blinks for a moment when you click a result in the list."),
+      plainCard("dim", "Darken the rest", "Everything the search has not found steps back."),
+      plainCard("pulse", "Let the glow pulse", "Off: the found nodes glow without moving."),
+    },
+    { "Echoes window",
+      markCard("fits", "Fits your build", "The check on echoes your echo build wants."),
+      markCard("gone", "Can go", "The cross on echoes your build does not want."),
+    },
+    { "BetterEbon",
+      { "Our windows", "Buttons, lines and graphs. Complete after a /reload.", nil, nil, nil, "accent" },
+      { "Picked portal", "The Demonic Portal on the world map the arrow points to.", nil, nil, nil, "portal" },
+    },
+  })
 
-  page:Heading("Updates", -212)
-  page:Add(UI.Check(page, "Tell me about new versions",
-    function() return BE.db.update.enabled end,
-    function(value) BE.Update.SetEnabled(value) end,
-    "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Off: the channel is left. /be update opens the download."), 0, -234)
-
-  page:Heading("Spirit Healer's contract", -270)
-  page:Add(UI.Check(page, "Show the contract bar", BE.Contract.IsEnabled, BE.Contract.SetEnabled,
-    "Helps to find the dungeon of your contract: a small bar with one button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. Drag it where you like. /be contract turns it on or off."), 0, -292)
-
-  local help = UI.Text(page, "GameFontHighlight")
-  help:SetPoint("TOPLEFT", 4, -332)
-  help:SetPoint("TOPRIGHT", -4, -332)
-  help:SetText("Searching the skill tree:\n\n"
-    .. "|cffffd100fire damage|r  finds nodes with both words in name or description\n"
-    .. "|cffffd100\"critical strike\"|r  finds exactly this phrase\n\n"
-    .. "Click a result to fly to its node, or press Enter to step through the results.")
+  remark(page, bottom, "A node has only one ring. If several of these fit, the upper one counts. "
+    .. "Click the square of a card to choose its color.")
+  local reset = UI.Button(page, "Default colors", 180, function()
+    for key in pairs(BE.COLORS) do BE.SetColor(key, nil) end
+  end)
+  reset:SetPoint("BOTTOMLEFT", 0, 0)
+  UI.Tip(reset, "Default colors", "Takes back every color you have chosen. What is turned on or off stays.")
   page.Refresh = page.Sync
   return page
 end
 
 -- -------------------------------------------------------------- window --
 
-local SETTINGS, CUSTOM, ABANDON, SUMMARY, AFFIXES, PLAN, COPY, ECHOES, OPTIONS = 1, 2, 3, 4, 5, 6, 7, 8, 9
+-- { key, name, group, what it is for, build }; a group only with its first page
 local PAGES = {
-  { "Hero Board", function() return BE.Dock.BuildSettings(window, 64) end },
-  { "Custom List", function() return BE.Dock.BuildCustom(window, 64) end },
-  { "Mass Abandon", function() return BE.Abandon.BuildPage(window, 64) end },
-  { "Quest Summary", function() return BE.Summary.BuildPage(window, 64) end },
-  { "Affixes", function() return BE.Affixes.BuildPage(window, 64) end },
-  { "Affix Plan", function() return BE.Plan.BuildPage(window, 64) end },
-  { "Copy Affixes", function() return BE.Copy.BuildPage(window, 64) end },
-  { "Echo Build", function() return BE.Echoes.BuildPage(window, 64) end },
-  { "Options", buildOptionsPage },
+  { "options", "Options", "BetterEbon",
+    "Everything BetterEbon can show or do. Click a card to turn it on or off.",
+    buildOptionsPage },
+  { "colors", "Colors", nil,
+    "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
+    buildColorsPage },
+  { "settings", "AutoHeroBoard", "Hero's Call Board",
+    "Accepts contracts and turns them in, by the rules you set here.",
+    function() return BE.Dock.BuildSettings(area, HEAD) end },
+  { "custom", "Custom List", nil,
+    "Check the contracts AutoHeroBoard should take while its mode is Custom.",
+    function() return BE.Dock.BuildCustom(area, HEAD) end },
+  { "summary", "Quest Summary", "Quests",
+    "The items and materials your quests still need, and where to get them.",
+    function() return BE.Summary.BuildPage(area, HEAD) end },
+  { "abandon", "Mass Abandon", nil,
+    "Check single quests, or the box of an area for all of its quests, and abandon them together.",
+    function() return BE.Abandon.BuildPage(area, HEAD) end },
+  { "affixes", "Affixes", "Character",
+    "The affixes you have not learned yet. Click one to search the auction house for it.",
+    function() return BE.Affixes.BuildPage(area, HEAD) end },
+  { "plan", "Affix Plan", nil,
+    "Which piece of your gear should carry which affix, and what to learn next.",
+    function() return BE.Plan.BuildPage(area, HEAD) end },
+  { "copy", "Copy Affixes", nil,
+    "Puts affixes you have learned on spare gear in your bags, to trade it.",
+    function() return BE.Copy.BuildPage(area, HEAD) end },
+  { "echoes", "Echo Build", nil,
+    "Paste an echo build, and see what your run and your tomes still miss.",
+    function() return BE.Echoes.BuildPage(area, HEAD) end },
+  { "ranks", "Node Ranks", nil,
+    "What a node of the skill tree brings at any rank, and what it costs to get there.",
+    function() return BE.Ranks.BuildPage(area, HEAD) end },
+  { "stats", "Statistics", "Account",
+    "What you earn, how long it takes, and what is worth your time.",
+    function() return BE.StatsPage.BuildPage(area, HEAD) end },
+  { "friends", "Friends", nil,
+    "One friends list for all your characters. Click a friend to whisper.",
+    function() return BE.FriendsPage.BuildPage(area, HEAD) end },
 }
+local byKey = {}
+for _, info in ipairs(PAGES) do byKey[info[1]] = info end
 
 local function closePage()
   local page = currentPage and pages[currentPage]
@@ -82,14 +233,18 @@ local function closePage()
   end
 end
 
-local function openPage(number)
-  if currentPage == number then return end
+local function openPage(key)
+  if currentPage == key then return end
   closePage()
-  if not pages[number] then pages[number] = PAGES[number][2]() end
-  currentPage = number
-  window.last = number
-  for i = 1, #tabs do tabs[i]:SetSelected(i == number) end
-  local page = pages[number]
+  local info = byKey[key]
+  if not pages[key] then pages[key] = info[5]() end
+  currentPage = key
+  window.last = key
+  nav:Select(key)
+  window.options:SetSelected(key == "options")
+  area.name:SetText(info[2])
+  area.about:SetText(info[4])
+  local page = pages[key]
   page:Show()
   if page.OnOpen then page:OnOpen() end
   page:Refresh()
@@ -97,23 +252,48 @@ end
 
 local function buildWindow()
   window = UI.Window("BetterEbonWindow", "BetterEbon", WIDTH, HEIGHT)
-  UI.Version(window)
-  pages, tabs = {}, {}
-  for i, info in ipairs(PAGES) do
-    tabs[i] = UI.Button(window, info[1], 82, function() openPage(i) end)
-    tabs[i]:SetPoint("TOPLEFT", 12 + (i - 1) * 87, -34)
-  end
-  window:SetScript("OnShow", function(self) openPage(self.last or SETTINGS) end)
+  window.version.short = true               -- it stands below the pages
+  UI.PaintVersions()
+  -- the gear of the title strip, but with its name
+  local options = UI.Button(window.gear:GetParent(), "Options", 84, function() openPage("options") end)
+  options:SetHeight(20)
+  options:SetPoint("RIGHT", -32, 0)
+  options.text:SetPoint("CENTER", 9, 0)
+  local icon = options:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
+  icon:SetSize(14, 14)
+  icon:SetPoint("LEFT", 8, 0)
+  UI.Tip(options, "Options", "Everything BetterEbon can show or do, to turn on and off.", "Click: open the options")
+  window.options = options
+  window.gear:Hide()
+  nav = UI.Nav(window, NAV, 29, PAGES, openPage)
+  window.version:SetFrameLevel(nav:GetFrameLevel() + 2)
+  area = CreateFrame("Frame", "BetterEbonPageArea", window)
+  area:SetPoint("TOPLEFT", NAV + 2, -29)
+  area:SetPoint("BOTTOMRIGHT")
+  area.foot, area.inner = UI.PAD, WIDTH - NAV - 2 - 2 * UI.PAD
+  area.name = UI.Text(area, "GameFontNormalLarge")
+  area.name:SetPoint("TOPLEFT", UI.PAD, -10)
+  area.about = UI.Text(area, "GameFontHighlightSmall")
+  area.about:SetPoint("TOPLEFT", UI.PAD, -30)
+  area.about:SetTextColor(0.68, 0.68, 0.72)
+  window:SetScript("OnShow", function(self) openPage(self.last or "options") end)
   window:SetScript("OnHide", closePage)
 end
 
--- Without a number: open on the last page, or close.
-local function toggleWindow(number)
+-- Without a page: open on the last one, or close.
+local function toggleWindow(key)
   if not window then buildWindow() end
-  if window:IsShown() and (not number or number == currentPage) then return window:Hide() end
-  if number then window.last = number end
-  if window:IsShown() then openPage(number) else window:Show() end
+  if window:IsShown() and (not key or key == currentPage) then return window:Hide() end
+  if key then window.last = key end
+  if window:IsShown() then openPage(key) else window:Show() end
 end
+
+BE.OpenPage = toggleWindow
+
+-- For /be <key>, and for our icon in a window that has a page of its own here.
+local function opener(key) return function() toggleWindow(key) end end
 
 -- ---------------------------------------------------------------- menu --
 
@@ -122,66 +302,36 @@ local function openTree()
 end
 
 local function buildMenu()
-  menu = CreateFrame("Frame", "BetterEbonMenu", UIParent)
-  menu:SetFrameStrata("DIALOG")
-  menu:SetToplevel(true)
-  menu:SetClampedToScreen(true)
-  menu:EnableMouse(true)
-  UI.Skin(menu)
-
-  local y = -8
-  local title = UI.Text(menu, "GameFontNormal")
-  title:SetPoint("TOPLEFT", 10, y)
-  title:SetText("BetterEbon")
-  y = y - 20
-
-  local function put(button)
-    button:SetPoint("TOPLEFT", 8, y)
-    y = y - 25
-    return button
-  end
+  menu = UI.Menu("BetterEbonMenu", "BetterEbon", 220)
   local function entry(label, tip, open)
-    UI.Tip(put(UI.Button(menu, label, 204, function()
+    UI.Tip(menu:Put(UI.Button(menu, label, 0, function()
       menu:Hide()
       open()
     end)), label, tip)
   end
 
-  menu.auto = put(UI.Button(menu, "", 204, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end))
-  UI.Tip(menu.auto, "AutoHeroBoard", "Turns the automatic accepting and turning in on or off.")
-  menu.mode = put(UI.Cycle(menu, "Mode: ", 204,
+  menu.auto = menu:Put(UI.Button(menu, "", 0, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end))
+  UI.Tip(menu.auto, "AutoHeroBoard", "Accepts and turns in Hero's Call Board contracts by your settings.",
+    "Click: turn it on or off")
+  menu.mode = menu:Put(UI.Choice(menu, "Mode: ", 0,
     { { "auto", "instance / area" }, { "custom", "custom list" } },
     function() return BE.db.board.mode end,
     function(value) BE.db.board.mode = value; BE.Board.Changed() end,
     "What is accepted automatically: contracts of the place you are in, or the ones you checked."))
-  y = y - 6
-  entry("Hero Board", "Opens the Hero's Call Board. Check contracts or whole areas right in its list.",
+  menu.bottom = menu.bottom - 6
+  entry("Open BetterEbon", "The window with all pages.", function()
+    if not (window and window:IsShown()) then toggleWindow() end
+  end)
+  entry("Options", "Everything BetterEbon can show or do, to turn on and off.", opener("options"))
+  entry("Open the Call Board", "The Hero's Call Board. Check contracts or whole areas right in its list.",
     function() BE.Dock.Open() end)
-  entry("Custom List", "Opens the board with the searchable list of all contracts.",
-    function() BE.Dock.Open("custom") end)
-  y = y - 6
-  entry("Mass Abandon", "Check quests or whole areas and abandon them together.",
-    function() toggleWindow(ABANDON) end)
-  entry("Quest Summary", "Every material your quests need, with a click to search the auction house.",
-    function() toggleWindow(SUMMARY) end)
-  entry("Affixes", "The affixes you have not learned yet, with a click to search the auction house.",
-    function() toggleWindow(AFFIXES) end)
-  entry("Affix Plan", "The affixes on your gear, and which piece should carry which so that as many as possible fit.",
-    function() toggleWindow(PLAN) end)
-  entry("Copy Affixes", "Puts your learned affixes on spare gear in your bags, to trade it. Says how many items that requires.",
-    function() toggleWindow(COPY) end)
-  entry("Echo Build", "Paste an echo build and see which of its echoes are still locked, and where their tomes drop.",
-    function() toggleWindow(ECHOES) end)
-  entry("Skill Tree", "Opens the Soul Ash skill tree. Its search box also finds descriptions.", openTree)
-  y = y - 6
-  entry("All Settings", "Opens the big window with every page, like /be.",
-    function() toggleWindow(SETTINGS) end)
+  entry("Open the skill tree", "The Soul Ash skill tree. Its search box also finds descriptions.", openTree)
 
   menu.status = UI.Text(menu, "GameFontDisableSmall")
-  menu.status:SetPoint("TOPLEFT", 10, y - 2)
+  menu.status:SetPoint("TOPLEFT", 10, menu.bottom - 2)
   menu.status:SetSize(200, 24)
   menu.status:SetJustifyV("TOP")
-  menu:SetSize(220, -y + 48)
+  menu:SetHeight(48 - menu.bottom)
   UI.Version(menu)
 
   function menu:Update()
@@ -192,18 +342,7 @@ local function buildMenu()
     self.status:SetText(BE.Board.Status())
   end
 
-  -- closes by itself once the mouse has been on it and is gone for a moment
-  menu:SetScript("OnShow", function(self) self.away = nil; self:Update() end)
-  menu:SetScript("OnUpdate", function(self, elapsed)
-    if self:IsMouseOver(6, -6, -6, 6) then
-      self.away = 0
-    elseif self.away then
-      self.away = self.away + elapsed
-      if self.away > 1 then self:Hide() end
-    end
-  end)
-  UISpecialFrames[#UISpecialFrames + 1] = "BetterEbonMenu"
-  menu:Hide()
+  menu:HookScript("OnShow", menu.Update)
 end
 
 local function toggleMenu()
@@ -235,7 +374,7 @@ end
 
 local function toggleBoard()
   BE.Board.SetEnabled(not BE.Board.IsEnabled())
-  BE.Print("AutoHeroBoard is " .. (BE.Board.IsEnabled() and "|cff40ff40on|r." or "|cffff6060off|r."))
+  BE.PrintState("AutoHeroBoard", BE.Board.IsEnabled(), "/be toggle")
 end
 
 local function buildMinimapButton()
@@ -247,7 +386,7 @@ local function buildMinimapButton()
   button:RegisterForDrag("LeftButton")
   button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   button.icon = button:CreateTexture(nil, "BACKGROUND")
-  button.icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
+  button.icon:SetTexture(UI.ICON)
   button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   button.icon:SetSize(19, 19)
   button.icon:SetPoint("TOPLEFT", 7, -6)
@@ -262,15 +401,24 @@ local function buildMinimapButton()
   button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   button:SetScript("OnClick", function(_, mouse)
     GameTooltip:Hide()
-    if mouse == "RightButton" then toggleBoard() else toggleMenu() end
+    if IsShiftKeyDown() then
+      toggleBoard()
+    elseif mouse == "RightButton" then
+      toggleMenu()
+    else
+      if menu then menu:Hide() end
+      toggleWindow()
+    end
   end)
   button:SetScript("OnEnter", function(self)
     if menu and menu:IsShown() then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("BetterEbon", 1, 0.82, 0)
     GameTooltip:AddLine("AutoHeroBoard: " .. BE.Board.Status(), 1, 1, 1, true)
-    GameTooltip:AddLine("Left click: menu", 0.6, 0.6, 0.6)
-    GameTooltip:AddLine("Right click: AutoHeroBoard on / off", 0.6, 0.6, 0.6)
+    UI.Hint("Click: open or close the window")
+    UI.Hint("Right click: menu")
+    UI.Hint("Shift click: turn AutoHeroBoard on or off")
+    UI.Hint("Drag: move the button")
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -279,34 +427,73 @@ local function buildMinimapButton()
   UI.Show(button, not BE.db.minimap.hide)
 end
 
+-- ------------------------------------------------------ other windows --
+
+-- Our icon in the windows that one of our pages belongs to. Those with a list beside them have theirs from there.
+local function dockWindows()
+  local function dock(frame, key, title, text, parent)
+    if frame then UI.Dock(frame, title, text, "Click: open or close it", opener(key), parent) end
+  end
+  dock(EbonholdExtractionFrame, "plan", "Affix Plan",
+    "Which piece of your gear should carry which affix. \"Engrave now\" engraves the plan here at the anvil.")
+  dock(FriendsFrame, "friends", "Friends of all your characters", "One friends list for all your characters.")
+
+  if skillTreeFrame then
+    dock(CollectionsJournal, "ranks", "Node Ranks",
+      "What a node of the tree brings at any rank, and what it costs to get "
+      .. "there. The page \"Colors\" of the same window is for the marks in the tree.", skillTreeFrame)
+  end
+
+  -- the server builds this one when it is opened for the first time
+  local journal, docked = ProjectEbonhold.EchoJournal, false
+  if type(journal) == "table" and type(journal.Show) == "function" then
+    hooksecurefunc(journal, "Show", function()
+      if docked or not ProjectEbonholdEchoJournal then return end
+      docked = true
+      BE.Safe(dock, CollectionsJournal or ProjectEbonholdEchoJournal, "echoes", "Echo Build",
+        "Compares your run with an echo build, and lists the tomes it still needs.", ProjectEbonholdEchoJournal)
+    end)
+  end
+end
+
 -- --------------------------------------------------------------- start --
 
 local COMMANDS = {
   toggle = toggleBoard,
   board = function() BE.Dock.Open() end,
-  settings = function() toggleWindow(SETTINGS) end,
-  list = function() toggleWindow(CUSTOM) end,
-  abandon = function() toggleWindow(ABANDON) end,
-  summary = function() toggleWindow(SUMMARY) end,
-  mats = function() toggleWindow(SUMMARY) end,
-  affixes = function() toggleWindow(AFFIXES) end,
-  plan = function() toggleWindow(PLAN) end,
-  copy = function() toggleWindow(COPY) end,
-  echoes = function() toggleWindow(ECHOES) end,
+  settings = opener("settings"),
+  list = opener("custom"),
+  abandon = opener("abandon"),
+  summary = opener("summary"),
+  mats = opener("summary"),
+  affixes = opener("affixes"),
+  plan = opener("plan"),
+  copy = opener("copy"),
+  echoes = opener("echoes"),
+  friends = opener("friends"),
+  stats = opener("stats"),
   contract = function() BE.Contract.Toggle() end,
+  dungeons = function() BE.Limit.Toggle() end,
+  portals = function() BE.Portals.Toggle() end,
+  craft = function() BE.Craft.Toggle() end,
+  vendor = function() BE.Vendor.Toggle() end,
+  bank = function() BE.Pull.Toggle() end,
   tree = openTree,
-  options = function() toggleWindow(OPTIONS) end,
+  options = opener("options"),
+  colors = opener("colors"),
+  ranks = opener("ranks"),
   update = function() BE.Update.ShowLink() end,
 }
 
 BE.OnReady(function()
   buildMinimapButton()
+  dockWindows()
 
   BE.Board.onChange = function()
     BE.Once("panel.board", 0.1, function()
       paintMinimapButton()
       if menu and menu:IsShown() then menu:Update() end
-      if currentPage == SETTINGS or currentPage == CUSTOM then pages[currentPage]:Refresh() end
+      if currentPage == "settings" or currentPage == "custom" then pages[currentPage]:Refresh() end
       BE.Dock.Refresh()
       if BE.Summary.UsesBoard() then BE.Summary.Refresh() end
     end)

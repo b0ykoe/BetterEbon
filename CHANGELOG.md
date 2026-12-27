@@ -3,6 +3,13 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.18.1 - 2026-12-27
+
+### Fixed
+- Dungeon limit: "Reset" could stay gray and say that there is nothing to reset although there was. It went by a list of
+  the server that leaves dungeons out. Now it works wherever the game allows a reset, and the chat says if the game has
+  not reported any. After a reset it stays gray until you have been in a dungeon again.
+
 ## 1.18.0 - 2026-12-27
 
 ### Added

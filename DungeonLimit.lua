@@ -5,8 +5,9 @@
 -- hidden in the Raid Info window. We ask after every loading screen and when the instance tracker has news (a boss
 -- died), and count the time down ourselves.
 --
--- The bar also has the game's own "Reset all instances" on a button. The same answer of the server names the dungeons
--- that would start fresh. A click asks "OK?" on the button itself, a second one there does it.
+-- The bar also has the game's own "Reset all instances" on a button. A click asks "OK?" on the button itself, a second
+-- one there does it. The same answer of the server names dungeons that would start fresh, but only this character's
+-- own on Normal: the button shows them and never depends on them. What was reset, the game says in the chat.
 --
 -- ContractRun.lua asks Wait() before its auto mode searches again.
 
@@ -16,21 +17,25 @@ local L = {}
 BE.Limit = L
 
 local ipairs, tonumber, GetTime, strsplit = ipairs, tonumber, GetTime, strsplit
-local gmatch, format, sub = string.gmatch, string.format, string.sub
+local gmatch, gsub, find, format, sub = string.gmatch, string.gsub, string.find, string.format, string.sub
 local floor, ceil = math.floor, math.ceil
 local tremove, sort = table.remove, table.sort
 
 local ASK_DELAY = 1         -- seconds: events come in bursts
 local OK_TIME = 4           -- seconds the button waits for the second click
 local OK_AFTER = 0.3        -- seconds until that one counts, so that a double click is not an answer
+local RESET_WAIT = 3        -- seconds for the game to say what it has reset
+local GROUP_PAUSE = 30      -- seconds until a group can have something new to reset without us having been inside
 
 local bar
 local limited = false       -- whether the limit holds for this character: not below level 80, nor before an answer
 local cap = 10
 local slots = {}            -- the dungeons of the hour, the one that comes back first on top: { name, ends, cleared }
 local full = false          -- no slot was left at the last look
-local saved = {}            -- the dungeons this character has begun or cleared, as text: { name, how far }
+local saved = {}            -- dungeons this character has begun or cleared, as text: { name, how far }; not all of them
 local okSince               -- when the button began to ask "OK?"
+local done                  -- why another reset would find nothing: nil, or the text for the tooltip
+local size = 0              -- of our group
 
 local function settings() return BE.db.limit end
 
@@ -65,14 +70,15 @@ local function showSlots()
     0.7, 0.7, 0.7, true)
 end
 
--- Why there is nothing to reset or the game would not do it, by the rules of its own menu; nil if it would.
+-- Why there is nothing to reset since the last time, or the game would not do it by the rules of its own menu; nil if
+-- it would.
 local function whyNot()
   if IsInInstance() then return "Leave the dungeon first." end
   if (GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0) and not IsPartyLeader() then
     return "Only the leader of your group can do that."
   end
   if HasLFGRestrictions and HasLFGRestrictions() then return "Not in a group of the Dungeon Finder." end
-  if #saved == 0 then return "Nothing to reset: every dungeon starts fresh already." end
+  return done
 end
 
 local function paintReset()
@@ -92,11 +98,59 @@ local function stopAsking()
   paintReset()
 end
 
+-- There may be something to reset again.
+local function undone()
+  done = nil
+  BE.Cancel("limit.done")
+  if bar and bar:IsShown() then paintReset() end
+end
+
+-- "%s has been reset." -> "^.+ has been reset%.$"
+local function toPattern(text)
+  text = gsub(text, "[%(%)%.%%%+%-%*%?%[%]%^%$]", "%%%0")
+  return "^" .. gsub(text, "%%%%s", ".+") .. "$"
+end
+
+local SUCCESS = toPattern(INSTANCE_RESET_SUCCESS)
+local FAILED = { toPattern(INSTANCE_RESET_FAILED), toPattern(INSTANCE_RESET_FAILED_OFFLINE),
+  toPattern(INSTANCE_RESET_FAILED_ZONING) }
+
+local answered              -- the game has said something about the last reset
+
+local function onAnswer(text)
+  if find(text, SUCCESS) then answered = true end
+  for _, pattern in ipairs(FAILED) do
+    if find(text, pattern) then           -- somebody is still inside, for example: it can be tried again
+      answered = true
+      return undone()
+    end
+  end
+end
+
+-- The game is silent if there was nothing, so we say it.
+local function reset()
+  answered, okSince = false, nil
+  done = "Already reset. This is ready again once you have been in a dungeon."
+  if size > 0 then BE.After("limit.done", GROUP_PAUSE, undone) end
+  paintReset()
+  BE.On("CHAT_MSG_SYSTEM", onAnswer)
+  BE.After("limit.reset", RESET_WAIT, function()
+    BE.Off("CHAT_MSG_SYSTEM", onAnswer)
+    if not answered then BE.Print("The game has not reported any dungeon that was reset.") end
+  end)
+  ResetInstances()
+  L.AskSoon()
+end
+
 local function showSaved()
   local reason = whyNot()
   if reason then GameTooltip:AddLine(reason, 0.89, 0.23, 0.23, true) end
   for _, dungeon in ipairs(saved) do
     GameTooltip:AddDoubleLine(dungeon[1], dungeon[2], 1, 1, 1, 0.7, 0.7, 0.7)
+  end
+  if #saved == 0 and not reason then
+    GameTooltip:AddLine("The server names no dungeon of yours right now, but it does not name all of them.",
+      0.7, 0.7, 0.7, true)
   end
   GameTooltip:AddLine("This does not give back a dungeon of the hour.", 0.7, 0.7, 0.7, true)
 end
@@ -114,9 +168,7 @@ local function build()
       paintReset()
     elseif GetTime() - okSince >= OK_AFTER then
       BE.Cancel("limit.ok")
-      stopAsking()
-      ResetInstances()              -- the game says in the chat which ones it has reset
-      L.AskSoon()
+      reset()
     end
   end)
   bar.reset:SetHeight(18)
@@ -192,9 +244,20 @@ local function read(body)
   refresh()
 end
 
--- Only the leader of a group can reset.
+-- Only the leader of a group can reset, and a group has dungeons of its own.
 local function onGroup()
+  local now = GetNumPartyMembers() + GetNumRaidMembers()
+  if now ~= size then
+    size = now
+    return undone()
+  end
   if bar and bar:IsShown() then paintReset() end
+end
+
+local function onWorld()
+  if IsInInstance() then undone() end
+  onGroup()
+  askSoon()
 end
 
 -- "OK|...": an Elixir of Renewal was drunk
@@ -224,9 +287,9 @@ BE.OnReady(function()
   if not BE.OnServer("SEND_DUNGEON_INFO", read) then return end
   BE.OnServer("SEND_INSTANCE_TRACKER", askSoon)
   BE.OnServer("SEND_RAID_RENEWAL", onRenewal)
-  BE.On("PLAYER_ENTERING_WORLD", askSoon)
+  BE.On("PLAYER_ENTERING_WORLD", onWorld)
   BE.On("PLAYER_LEVEL_UP", askSoon)
   BE.On("PARTY_MEMBERS_CHANGED", onGroup)
   BE.On("PARTY_LEADER_CHANGED", onGroup)
-  askSoon()
+  onWorld()
 end)

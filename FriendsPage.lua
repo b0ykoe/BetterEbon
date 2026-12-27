@@ -61,7 +61,7 @@ StaticPopupDialogs["BETTEREBON_FRIEND_REMOVE"] = {
 }
 
 StaticPopupDialogs["BETTEREBON_FRIEND_UNLINK"] = {
-  text = "End the link with %s?\n\nYou both stay in each other's list, but no longer hear about other characters. To link again, one of you has to ask and the other one to accept.",
+  text = "End the link with %s?\n\nYou both stay in each other's list, but no longer hear about other characters. It stays that way until you click \"Link\" or accept a request.",
   button1 = YES, button2 = NO,
   OnAccept = function(_, person) F.Unlink(person) end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -132,6 +132,7 @@ local function openMenu(person)
     add("Take the request back", function() F.Unlink(person) end)
   else
     add("Link friends lists", function() F.Ask(person) end)
+    if not person.apart then add("Do not link", function() F.Unlink(person) end) end
   end
   add("Note ...", function() askText("BETTEREBON_FRIEND_NOTE", person, person.note or "") end)
   if person.state ~= "linked" then         -- a linked friend says it
@@ -222,6 +223,7 @@ local function describe(person)
     if state.name ~= F.NameOf(person) then parts[1] = "as " .. state.name end
     parts[#parts + 1] = what(person.chars[state.name] or {})
     parts[#parts + 1] = state.zone
+    if person.heard then parts[#parts + 1] = "has not accepted your link yet" end
     return #parts > 0 and concat(parts, ", ") or "online"
   end
   if F.IsBarred(person) then return "can not be reached from this character, most likely of the other faction" end
@@ -294,9 +296,14 @@ local function showTip(self)
   if person.state == "linked" then
     GameTooltip:AddLine("Linked: you see each other on every character.", 0.25, 1, 0.25, true)
   elseif person.state == "asked" then
-    GameTooltip:AddLine("You have asked for a link. It reaches your friend when both of you are online, and needs BetterEbon on the other side.", 1, 0.82, 0, true)
+    GameTooltip:AddLine(person.heard and "Your request for a link has arrived. Your friend has to answer it: /be friends, then \"Accept\"."
+      or "You have asked for a link, but no answer has come back. Your friend needs BetterEbon and has to add this "
+        .. "character of yours, or click \"Accept\". \"Look again\" at the top asks once more.", 1, 0.82, 0, true)
   else
-    GameTooltip:AddLine("Not linked: only the characters you know are looked for. Right click to add others, or to link.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Not linked: only the characters you know are looked for. Right click to add others.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine(person.apart and "You do not want a link, so it does not come by itself. Right click to link after all."
+      or "You are linked automatically as soon as your friend has BetterEbon and this character of yours in the list.",
+      0.7, 0.7, 0.7, true)
   end
   UI.Hint(state and "Click: whisper" or "Click: look again")
   if state then UI.Hint("Shift click: invite") end
@@ -314,7 +321,7 @@ local function createRow(row)
   row.left:SetPoint("RIGHT", row.right, "LEFT", -UI.GAP, 0)
   row.link = UI.Button(row, "Link", 60, function() F.Ask(row.item.person) end)
   row.link:SetPoint("RIGHT", row.left, "LEFT", -UI.GAP, 0)
-  UI.Tip(row.link, "Link friends lists", "Asks your friend, who needs BetterEbon and has to accept. Then you see each other on every character, with level, class and zone, and are told when the other one comes online.")
+  UI.Tip(row.link, "Link friends lists", "Asks your friend, who needs BetterEbon and has to accept, unless you are in that list already. Then you see each other on every character, with level, class and zone, and are told when the other one comes online.")
   row.state = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
   row.state:SetPoint("RIGHT", row.left, "LEFT", -10, 0)
   row.off = UI.Text(row, "GameFontDisableSmall", "RIGHT")
@@ -392,7 +399,8 @@ local function updateRow(row, item)
     char = person.chars[state and state.name or lastSeen(person)] or {}
     row.name:SetText(colored(F.NameOf(person), char.class) .. (person.note and "  |cff909090" .. person.note .. "|r" or ""))
     row.note:SetText(describe(person))
-    local link = person.state == "linked" and "|cff40ff40linked|r" or person.state == "asked" and "|cffffd100asked|r" or ""
+    local link = person.state == "linked" and "|cff40ff40linked|r" or person.heard and "|cffffd100waiting|r"
+      or person.state == "asked" and "|cff909090no answer|r" or ""
     if state then
       row.state:SetText(link)
     else
@@ -428,9 +436,10 @@ function G.BuildPage(parent, top)
       box:ClearFocus()
     end
   end))
-  UI.Tip(add, "Add", "Adds the character whose name you typed, or your target.")
+  UI.Tip(add, "Add", "Adds the character whose name you typed, or your target. If your friend has BetterEbon and adds you "
+    .. "too, you are linked: you see each other on every character, with level, class and zone.")
   local import = page:Put(UI.Button(page, "Add from friends list", 0, F.Import))
-  UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list stays as it is.")
+  UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list stays as it is. Those who have BetterEbon and you in their list are linked with you.")
   local look = page:Put(UI.Button(page, "Look again", 0, function() F.Check() end))
   UI.Tip(look, "Look again", "Finds out who is online right now. That also happens when you open this page.")
   page:Put(UI.Check(page, "Tell me who is online", F.Notify, F.SetNotify,

@@ -3,6 +3,19 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.17.0 - 2026-12-27
+
+### Changed
+- Friends: two players who have each other in the list are linked automatically, also those who are in there already.
+  Before, one of you had to click "Link" and the other one "Accept". Both need this version. Linked friends see all your
+  characters except hidden ones. To leave somebody out, right click the name and choose "Do not link".
+- Friends: "asked" is gone. "waiting" means that your request has arrived and your friend has to accept it, "no answer"
+  that nothing has come back yet. The tooltip says what is missing.
+
+### Fixed
+- Friends: a request that was taken back stayed in the other player's list, and accepting it led to nothing.
+- Friends: a friend who asked from two characters was left in the list twice.
+
 ## 1.16.0 - 2026-12-27
 
 ### Added

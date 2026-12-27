@@ -8,8 +8,10 @@
 -- second one to ourselves follows each of them: the server works them off in order, so if that comes back
 -- without the error before it, the friend is online, with BetterEbon or without.
 --
--- Two friends who both have BetterEbon can link their lists. One asks, the other one has to accept. They
--- then share a key nobody else knows, and whoever writes with it is that friend, on whichever character.
+-- Two friends who both have BetterEbon can link their lists. That happens by itself once each has the other
+-- one in the list: whoever looks for a friend also asks that BetterEbon whether it knows us, which nobody
+-- notices if it does not. Otherwise one asks, and the other one has to accept. They then share a key nobody
+-- else knows, and whoever writes with it is that friend, on whichever character.
 -- Only linked friends are told anything: the name we gave ourselves, our characters with class and level, and
 -- the zone we are in. A character of ours is in that list once we have been online with it, unless it is hidden.
 --
@@ -45,6 +47,9 @@ local realm                    -- this realm's: { people, mine, rev, asks, ended
                                --   people: { name, nick, note, chars = { [name] = { class, level, seen } }, key, state, rev }
                                --     name: the character it began with; nick: what the friend wants to be called
                                --     state: nil, "asked" (by us, no answer yet) or "linked"
+                               --     heard: our request has arrived there, and waits for an answer
+                               --     offer: the key we have proposed to a friend we are not linked with
+                               --     apart: we do not want the link, so it does not come by itself
                                --   mine: our characters, [name] = { class, level, seen, hidden }; rev: grows with each change
                                --   asks: [name] = { key, class, level, nick, at }, requests of others
                                --   ended: [key] = when; refused: [lower case name] = true
@@ -73,7 +78,7 @@ end
 local function reindex()
   byName, byKey = {}, {}
   for _, person in ipairs(realm.people) do
-    if person.key then byKey[person.key] = person end
+    if person.key or person.offer then byKey[person.key or person.offer] = person end
     for name in pairs(person.chars) do byName[lower(name)] = person end
   end
 end
@@ -123,7 +128,9 @@ local function claim(person, name)
       end
     end
     if online[other] and lower(online[other].name) == lower(name) then online[other] = nil end
-    if not next(other.chars) and not other.key then
+    -- nobody can be reached there any more: the same friend, who has linked with us a second time
+    if not next(other.chars) then
+      if other.key then realm.ended[other.key] = time() end
       person.note, person.nick = person.note or other.note, person.nick or other.nick
       dropPerson(other)
     end
@@ -198,6 +205,22 @@ local function sayStatus(name, kind, key, login)
   local own = mine()
   local zone = gsub(GetRealZoneText() or "", "[;|]", " ")
   say(name, format("%s;%s;%s;%d;%d;%d;%s", kind, key, own.class, own.level, realm.rev, login and 1 or 0, zone))
+end
+
+local KEY_CHARS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+local function newKey()
+  local key = {}
+  for i = 1, KEY_LENGTH do
+    local at = random(#KEY_CHARS)
+    key[i] = sub(KEY_CHARS, at, at)
+  end
+  return concat(key)
+end
+
+-- "M": you are in my list, am I in yours? If so, this is the key.
+local function sayOffer(name, key)
+  if not F.IsHidden() then say(name, "M;" .. key) end
 end
 
 -- "Q": may we link our lists?
@@ -278,6 +301,9 @@ local function checked()
   if #names > 0 then BE.Print("Friends online: " .. concat(names, ", ")) end
 end
 
+-- Whether we have nothing to say to this friend, and only want to know who is online.
+local function isQuiet(person) return F.IsHidden() or not person.key and person.apart end
+
 -- Asks for one character at a time, of each friend until one of them is found.
 function probeNext()
   if flight then return end
@@ -286,7 +312,7 @@ function probeNext()
   local person, state = task.person, online[task.person]
   task.i = task.i + 1
   local name = task.names[task.i]
-  if task.done or not name or state and state.at >= task.at and (state.linked or not person.key) then
+  if task.done or not name or state and state.at >= task.at and (state.linked or isQuiet(person)) then
     tremove(queue, 1)
     changed()
     return probeNext()
@@ -299,12 +325,16 @@ function probeNext()
   end
   serial = serial + 1
   flight = { person = person, name = name, serial = serial, task = task }
-  if not person.key or F.IsHidden() then
+  if isQuiet(person) then
     say(name, "P")
   elseif person.state == "asked" then
     sayRequest(name, person.key)
-  else
+  elseif person.key then
     sayStatus(name, "H", person.key, task.login)
+  else
+    person.offer = person.offer or newKey()
+    byKey[person.offer] = person
+    sayOffer(name, person.offer)
   end
   say(me, "E;" .. serial)
   BE.After("friends.wait", PROBE_WAIT, function() finish("unknown") end)
@@ -364,20 +394,9 @@ end
 
 -- --------------------------------------------------------------- links --
 
-local KEY_CHARS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-local function newKey()
-  local key = {}
-  for i = 1, KEY_LENGTH do
-    local at = random(#KEY_CHARS)
-    key[i] = sub(KEY_CHARS, at, at)
-  end
-  return concat(key)
-end
-
 local function endLink(person)
   if not person.key then return end
-  person.key, person.state, person.rev = nil, nil, nil
+  person.key, person.state, person.rev, person.heard = nil, nil, nil, nil
   lists[person] = nil
   if online[person] then online[person].linked = nil end
   reindex()
@@ -385,10 +404,66 @@ local function endLink(person)
 end
 
 local function setLinked(person, key)
-  local asked = person.state == "asked"
-  person.key, person.state = key, "linked"
+  local before = person.state
+  person.key, person.state, person.heard, person.offer, person.apart = key, "linked", nil, nil, nil
+  for name in pairs(person.chars) do realm.asks[name] = nil end
   reindex()
-  if asked then BE.Print(F.NameOf(person) .. " accepted: you are linked and see each other on every character.") end
+  if before == "linked" then return end
+  BE.Print(format(before == "asked" and "%s accepted: you are linked and see each other on every character."
+    or "You and %s have each other in the list: you are linked and see each other on every character.", F.NameOf(person)))
+end
+
+-- Whether a link with this friend may come about without a click.
+local function isWanted(person, sender)
+  return person and not person.apart and not realm.refused[lower(sender)] and not F.IsHidden()
+end
+
+-- Both want the link. Each may have sent the other one a key: both take the lower one. The "H" that confirms it
+-- is answered, so each side hears about the other one's characters.
+-- sayOwn: how to send ours
+local function meet(person, sender, key, sayOwn)
+  local own = person.key or person.offer
+  if person.state == "linked" then       -- but not over there, where the list was begun anew
+    realm.ended[own] = time()
+    person.rev, own = nil, nil
+  end
+  if not own or key < own then
+    setLinked(person, key)
+    sayStatus(sender, "H", key)
+  else
+    setLinked(person, own)
+    sayOwn(sender, own)
+  end
+  setOnline(person, sender, nil, true)
+end
+
+-- Somebody has us in their list. The player is not told, unless it is mutual.
+local function onOffer(person, sender, key)
+  if person and person.state == "linked" then
+    claim(person, sender)
+    setOnline(person, sender, nil, true)
+    return sayStatus(sender, "H", key)
+  end
+  local known = byName[lower(sender)]
+  if isWanted(known, sender) then meet(known, sender, key, sayOffer) end
+end
+
+-- A request that was taken back.
+local function dropAsk(key)
+  for name, ask in pairs(realm.asks) do
+    if ask.key == key then realm.asks[name] = nil end
+  end
+  changed()
+end
+
+-- "R": our request has arrived, and the player there has to answer it. The key does not come first, because
+-- BetterEbon before 1.17 takes every message that begins with the key of its request for a yes.
+local function onArrived(text)
+  local person = byKey[match(text, "^1;(%w+)$") or ""]
+  if person and person.state == "asked" and not person.heard then
+    person.heard = true
+    changed()
+  end
 end
 
 -- Somebody would like to link with us.
@@ -399,24 +474,18 @@ local function onRequest(person, sender, key, body)
   local known = byName[lower(sender)]
   if person then                                   -- accepted already
     person.nick = nick or person.nick
-    if person.state == "asked" then setLinked(person, key) end
+    if person.state ~= "linked" then setLinked(person, key) end
     claim(person, sender)
     fillChar(person, sender, class, level)
     setOnline(person, sender, nil, true)
-    return sayStatus(sender, "A", key)
+    return sayStatus(sender, "H", key)
   elseif realm.ended[key] then
     if not F.IsHidden() then say(sender, "N;" .. key) end
     return
-  elseif known and known.state == "asked" then     -- both have asked: both take the lower key
+  elseif isWanted(known, sender) then              -- is in our list: no question
     known.nick = nick or known.nick
-    if key < known.key then
-      setLinked(known, key)
-      sayStatus(sender, "A", key)
-    else
-      setLinked(known, known.key)
-      sayRequest(sender, known.key)
-    end
-    return setOnline(known, sender, nil, true)
+    fillChar(known, sender, class, level)
+    return meet(known, sender, key, sayRequest)
   elseif realm.refused[lower(sender)] then
     return
   end
@@ -426,6 +495,7 @@ local function onRequest(person, sender, key, body)
   if new and count >= MAX_ASKS then return end
   asks[sender] = { key = key, class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
     nick = nick, at = time() }
+  if not F.IsHidden() then say(sender, "R;1;" .. key) end
   if new then
     BE.Print(playerLink(sender) .. (nick and " (" .. nick .. ")" or "") .. " would like to link friends lists with you. |cffffd100/be friends|r to answer.")
   end
@@ -469,6 +539,7 @@ local function onList(person, body)
     -- a character that is in the list as somebody else moves only once it writes to us itself
     if cleanName(name) and found < MAX_CHARS and (not owner or owner == person) and not isMine(name) then
       found = found + 1
+      realm.asks[name] = nil                     -- the same friend has asked from there as well
       chars[name] = { class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
         seen = person.chars[name] and person.chars[name].seen }
     end
@@ -493,17 +564,22 @@ local function onMessage(prefix, text, channel, sender)
     return
   end
   if not kind or sender == me then return end
+  if kind == "R" then return onArrived(rest) end
   local key, body = match(rest, "^(%w+);?(.*)$")
   if not key or #key ~= KEY_LENGTH then return end           -- "P" has none and wants no answer
   local person = byKey[key]
+  -- only the character we have proposed a key to can take it
+  if person and not person.key and byName[lower(sender)] ~= person then return end
   if kind == "Q" then return onRequest(person, sender, key, body) end
+  if kind == "M" then return onOffer(person, sender, key) end
   if not person then
+    if kind == "N" then return dropAsk(key) end
     if kind == "H" and realm.ended[key] and not F.IsHidden() then say(sender, "N;" .. key) end
     return
   elseif kind == "N" then
     return endLink(person)
   end
-  if person.state == "asked" then setLinked(person, key) end
+  if person.state ~= "linked" then setLinked(person, key) end
   claim(person, sender)
   if kind == "H" or kind == "A" then
     onStatus(person, sender, kind, body)
@@ -623,7 +699,12 @@ function F.Add(text)
     BE.Print(format("%s is in your list already, as %s.", name, F.NameOf(byName[lower(name)])))
     return true
   end
-  F.Look(newPerson(name))
+  if realm.asks[name] and not F.IsHidden() then
+    F.Accept(name)                       -- both have added each other
+  else
+    realm.refused[lower(name)] = nil
+    F.Look(newPerson(name))
+  end
   return true
 end
 
@@ -640,7 +721,7 @@ function F.Import()
   readList()
   BE.Print(count == 0 and "Everybody on this character's friends list is in here already."
     or format("Added %d from this character's friends list.", count))
-  changed()
+  if count > 0 then F.Check() else changed() end
 end
 
 function F.SetNote(person, text)
@@ -677,15 +758,23 @@ end
 function F.Ask(person)
   if person.key then return end
   if F.IsHidden() then return BE.Print("This character is hidden from your friends, so it can not ask anybody.") end
-  person.key, person.state = newKey(), "asked"
+  for name in pairs(person.chars) do
+    if realm.asks[name] then return F.Accept(name) end      -- both want it
+  end
+  person.key, person.state, person.heard, person.offer, person.apart = person.offer or newKey(), "asked", nil, nil, nil
   for name in pairs(person.chars) do realm.refused[lower(name)] = nil end
   reindex()
   F.Look(person)
 end
 
+-- Ends the link or takes the request back, and keeps a link from coming by itself.
 function F.Unlink(person)
   local key, state = person.key, online[person]
-  if not key then return end
+  person.apart, person.offer = true, nil
+  if not key then
+    reindex()
+    return changed()
+  end
   realm.ended[key] = time()
   if state and not F.IsHidden() then say(state.name, "N;" .. key) end
   endLink(person)
@@ -705,7 +794,8 @@ function F.Accept(name)
   local person = byName[lower(name)] or newPerson(name)
   if person.key then realm.ended[person.key] = time() end
   realm.asks[name], realm.refused[lower(name)] = nil, nil
-  person.key, person.state, person.rev = ask.key, "linked", nil
+  person.key, person.state, person.rev, person.heard = ask.key, "linked", nil, nil
+  person.offer, person.apart = nil, nil
   person.nick = ask.nick or person.nick
   reindex()
   fillChar(person, name, ask.class, ask.level)

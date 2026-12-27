@@ -551,23 +551,76 @@ local function onClick(self, mouse)
 end
 
 local arrange
+local marker                -- while a value is dragged: colors it, and the place where it would land
 
--- A value that was dragged goes before the first one whose middle is on the right of the mouse.
+-- A value that is dragged goes before the first one whose middle is on the right of the mouse, or to the end.
+-- Returns that one, and the one it would come after; nil where there is none.
+local function landing(dragged)
+  local x, last = GetCursorPosition() / dragged:GetEffectiveScale(), nil
+  for _, item in ipairs(inOrder()) do
+    local other = buttons[item.key]
+    if other and other ~= dragged and other:IsShown() then
+      if other:GetCenter() > x then return other, last end
+      last = other
+    end
+  end
+  return nil, last
+end
+
+local function follow()
+  local dragged = marker.dragged
+  if not dragged:IsShown() then return marker:Hide() end       -- it has no value any more
+  local before, after = landing(dragged)
+  local moves = after ~= dragged.previous
+  UI.Show(marker.line, moves)
+  UI.Show(marker.glow, moves)
+  if moves then
+    marker.line:ClearAllPoints()
+    marker.line:SetPoint("CENTER", before or after, before and "LEFT" or "RIGHT")
+  end
+end
+
+local function onDrag(self)
+  GameTooltip:Hide()
+  if not marker then
+    marker = CreateFrame("Frame", nil, strip.middle)
+    marker:Hide()
+    marker:SetAllPoints(strip.middle)
+    marker:SetFrameLevel(strip.middle:GetFrameLevel() + 5)     -- above the values
+    marker.held = marker:CreateTexture(nil, "BACKGROUND")
+    marker.glow = marker:CreateTexture(nil, "BORDER")
+    marker.line = marker:CreateTexture(nil, "ARTWORK")
+    marker.line:SetSize(3, HEIGHT)
+    marker.glow:SetSize(15, HEIGHT)
+    marker.glow:SetPoint("CENTER", marker.line)
+    marker:SetScript("OnUpdate", follow)
+    marker:SetScript("OnHide", marker.Hide)                    -- with the strip: do not come back with it
+  end
+  local r, g, b = UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3]
+  marker.held:SetTexture(r, g, b, 0.40)
+  marker.glow:SetTexture(r, g, b, 0.35)
+  marker.line:SetTexture(r, g, b, 1)
+  marker.held:ClearAllPoints()
+  marker.held:SetAllPoints(self)
+  marker.dragged = self
+  follow()
+  marker:Show()
+end
+
 local function onDrop(self)
-  self:SetAlpha(1)
-  local x = GetCursorPosition() / self:GetEffectiveScale()
-  local order, placed = {}, false
+  if not marker or not marker:IsShown() or marker.dragged ~= self then return end
+  marker:Hide()
+  local before, after = landing(self)
+  if after == self.previous then return end                    -- still in its place
+  local order = {}
   for _, item in ipairs(inOrder()) do
     local other = buttons[item.key]
     if other ~= self then
-      if not placed and other and other:IsShown() and other:GetCenter() > x then
-        order[#order + 1] = self.item.key
-        placed = true
-      end
+      if other and other == before then order[#order + 1] = self.item.key end
       order[#order + 1] = item.key
     end
   end
-  if not placed then order[#order + 1] = self.item.key end
+  if not before then order[#order + 1] = self.item.key end
   settings().order, sequence = order, nil
   arrange()
 end
@@ -587,10 +640,7 @@ local function createButton(item)
   button:SetScript("OnEnter", I.ShowTip)
   button:SetScript("OnLeave", function() GameTooltip:Hide() end)
   button:RegisterForDrag("LeftButton")
-  button:SetScript("OnDragStart", function(self)
-    GameTooltip:Hide()
-    self:SetAlpha(0.4)
-  end)
+  button:SetScript("OnDragStart", onDrag)
   button:SetScript("OnDragStop", onDrop)
   return button
 end
@@ -610,7 +660,8 @@ function arrange()
   local less = min(ROOM - NEAR, max(0, over))
   x = 0
   for i, button in ipairs(shown) do
-    UI.Show(button.edge, i > 1 and shown[i - 1].item.group ~= button.item.group)
+    button.previous = shown[i - 1]
+    UI.Show(button.edge, i > 1 and button.previous.item.group ~= button.item.group)
     button:SetPoint("LEFT", x, 0)
     button:SetWidth(button.wide - less)
     x = x + button.wide - less

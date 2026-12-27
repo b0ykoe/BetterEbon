@@ -3,6 +3,12 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.19.2 - 2026-12-27
+
+### Changed
+- Info bar: a value you drag along the bar has a color now, and a line shows where it lands when you let go. Both use
+  the color "Our windows" of the page "Colors".
+
 ## 1.19.1 - 2026-12-27
 
 ### Fixed

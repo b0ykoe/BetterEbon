@@ -285,7 +285,7 @@ A thin bar along the upper or lower edge of the screen. It is off at first: `/be
   online from the game's own list of the character, a clock, gold, free bag slots, durability, item level and
   experience. "Info Bar" in the BetterEbon window has a card for each value, in the groups Current run, Skill tree,
   Echoes, Account and world, Friends, Computer, and Character; a right click on the bar opens it. Drag a value along
-  the bar to change the order. A thin line parts values of different groups.
+  the bar to change the order; a colored line shows where it lands. A thin gray line parts values of different groups.
 - Point at a value to read more: the gold of all your characters, room in the banks, what this session has brought and
   how much that is in an hour. A click on the memory lists the addons that take the most.
 - Everything else makes room for it, wherever you have put it: portrait, minimap and buffs move down, or the action

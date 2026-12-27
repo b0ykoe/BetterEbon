@@ -3,6 +3,64 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.19.0 - 2026-12-27
+
+### Added
+- Setup: a window with five short pages comes up when BetterEbon runs on an account for the first time. Pick how much
+  you want to see, look through the bars and lists, and give yourself a name for your friends. It changes nothing
+  before you click. `/be setup` or "Open the setup" on the page "Options" brings it up again, also if you have used
+  BetterEbon before.
+- Characters: a new page with all your characters in one table: item level, level, whether they wear their gear, gold,
+  contract bonus, Soul Ashes, the offerings left this week and a note of your own. Click the head of a column to sort.
+  Point at a character to see how its item level is made up, piece by piece. `/be chars` opens it.
+- Characters: a click on one shows every piece it wears with its name, item level and affix, and what lies in its
+  bags, its bank, the Extended Bank and the Warband Bank. For each of them you see how many slots are free and every
+  bag beside the others. Point at a bag to see what is in it: the other items below are dimmed meanwhile. The Warband
+  Bank is the same for all of them: you always see the newest look at it, and who took it.
+- Characters: a search for an item in the bags and banks of all characters. It says how many there are and who has them;
+  a click shows them there.
+- Quest Summary: "On your other characters" lists what your quests and your wishlist need and another character of yours
+  has, for materials, crafted items and everything else that can be sent. A click shows that character's bags. Uncheck
+  "Other characters" to leave it out.
+- Craft list: the materials of a recipe say which of your other characters have some, and so does the tooltip.
+- Info bar: a thin bar at the upper or lower edge of the screen with frames per second, latency, memory, the Soul Ashes
+  and Soul Shards of your run, free Soul Ashes, Artisan Souls, Orbs of Lost Memories, contract bonus, offerings, quests,
+  dungeons of the hour and the length of the session. Everything else makes room for it. It is off until you turn it on
+  under Options or with `/be bar`.
+- Info bar: "Run Ashes" are those that death or an offering would bring you, "Free Ashes" those you can spend in the
+  skill tree. Point at the first to see what an offering is worth with your contract bonus.
+- Info bar: the page "Info Bar" chooses what it shows, in groups: current run, skill tree, Echoes, account and world,
+  friends, computer, and character. A thin line on the bar parts them. There is more to turn on: free Soul Shards,
+  Soul Essence, Marks of Torment, what you show on the backpack, Soul Ashes an hour, rerolls of the run, open Demonic
+  Portals, friends online (your BetterEbon friends and those of the game's own list, each on its own), a clock, gold,
+  free bag slots, durability, item level and experience. Drag a value along the bar to change the order.
+- Info bar: quick buttons at its left end, one click for one action. At first there are your waystones, bank, mailbox,
+  auction house, vendor, repair and Affix-Anvil of the Toolbelt, as far as your character owns them, and BetterEbon, the
+  Hero's Call Board, the skill tree and "Reset dungeons". The page "Quick Buttons" (`/be quick`) has more of them, for
+  example "To a Demonic Portal", "Sell junk" and AutoHeroBoard. What sells or resets something asks for a second click.
+- Friends: your list also comes up beside the friends window of the game, with requests to answer, who is online, and
+  who is not. Our icon there turns it on or off now, "Whole list" at its bottom opens the page.
+- Friends: "My name" at the top of the list is the name you want to be called. Linked friends see it on every
+  character of yours instead of the one they have added, and so does whoever you add. Both need this version. It is
+  empty until you type one.
+- Friends: "Nickname ..." in the menu of a right click is what you call a friend. Only you see it, and it goes before
+  the name your friend has chosen.
+- Friends: "Add" also takes what a friend has as "My name". Whoever is online and called that comes up to choose from,
+  with the character they play. Both need this version. "Others find me by "My name"" above the list turns it off for you.
+
+### Changed
+- Friends: removing somebody works for both. You disappear from each other's list, at once or, if your friend is offline,
+  as soon as you meet again. Both need this version.
+- Friends: open requests have sections of their own, "Friend requests" for those you have got and "Sent requests" for
+  yours, with "Take back". "Online" and "Offline" only have friends now, and "waiting" and "no answer" are gone.
+- Friends: whoever declines your request disappears from your list, and the chat says so.
+- Friends: "Characters" at the top of the list opens the new page. There you choose which characters linked friends see.
+
+### Fixed
+- Friends: a request that came from several characters of the same friend had to be answered for each of them. Now one
+  answer counts for all.
+- Friends: nobody can fill your chat any more by sending the same request again and again.
+
 ## 1.18.1 - 2026-12-27
 
 ### Fixed

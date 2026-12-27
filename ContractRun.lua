@@ -404,7 +404,7 @@ local function showEnter(shown)
   local x, y = bar and bar.go:GetLeft(), bar and bar.go:GetBottom()
   if not shown or not x or not y then return enter:Hide() end
   enter:ClearAllPoints()
-  enter:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  enter:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y - UIParent:GetBottom())       -- see push() of InfoBar.lua
   enter:Show()
 end
 

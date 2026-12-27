@@ -2,8 +2,9 @@
 
 An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts,
 mass quest abandon, shopping and craft lists for your quests, missing affixes and the tomes of your echo build,
-a better skill tree with colors and the values of every rank, one friends list for all your characters, the way to the
-nearest Demonic Portal, statistics with graphs about what you earn, and the dungeons you have left this hour.
+a better skill tree with colors and the values of every rank, one friends list and one overview for all your characters,
+the way to the nearest Demonic Portal, statistics with graphs about what you earn, the dungeons you have left this hour,
+and an info bar with FPS, latency, Soul Ashes, quests and more.
 
 It is event driven and does its longer work in small steps, so it does not cost you frames.
 
@@ -93,10 +94,16 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
   Bank and the Warband Bank.
 - "Take out of the bank" lists what you need and have, but not in your bags: how many to take, and out of which bank.
 - The same list comes up beside your bank. A click on a row takes that out.
-- "Pull from bank", a button below the window of your bank, puts all of that into your bags with one click. Point at it
-  to see what it takes. It goes through all three banks, takes only as many as you need, and stops when your bags are
-  full or you click again. Should the server not split a stack of the Extended or the Warband Bank, you get the whole one.
-- The Extended Bank and the Warband Bank are read whenever you open your bank, and remembered until the next time.
+- "Pull from bank", a button below the window of your bank, puts all of that into your bags with one click. Point at
+  it to see what it takes. It goes through all three banks, takes only as many as you need, and stops when your bags
+  are full or you click again. Should the server not split a stack of the Extended or the Warband Bank, you get the
+  whole one.
+- The Extended Bank and the Warband Bank are read whenever you open your bank, and remembered until the next time. The
+  Warband Bank belongs to all your characters, so the newest look at it counts for each of them.
+- "On your other characters" lists what you need and another character of yours has in its bags or banks: how many to
+  send, and who has them. A click shows them on the page "Characters", or searches the auction house while that is open.
+  It goes by what they had when you last played them, only on the same realm, and leaves out what is bound or what a
+  merchant sells. It counts as if you had it; uncheck "Other characters" to leave it out.
 - "From a vendor" lists the materials merchants sell. Their price is known once you have been at such a merchant.
 - Counts contracts up to their daily limit, for example 2x 10.
 - Can include contracts you have not accepted yet, to shop ahead.
@@ -125,11 +132,11 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
   says before what and how many.
 - Your wishlist below it is for whatever you craft often: select a recipe, set the number beside "Create" and click "Add
   selected recipe". A click crafts that many. Every character has its own.
-- The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and most
-  enchantments are found once you have opened their profession since the login.
-- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it needs:
-  how many you have, what is in your bank, what a vendor sells, and what the rest costs in the auction house. Set how
-  many you want there, and put it on your wishlist or take it off.
+- The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and
+  most enchantments are found once you have opened their profession since the login.
+- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it
+  needs: how many you have, what is in your bank, which of your other characters have some, what a vendor sells, and
+  what the rest costs in the auction house. Set how many you want there, and put it on your wishlist or take it off.
 - A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
   shows how to craft it, if somebody can. What such a material is made of is not added to the shopping lists by itself:
   put it on the wishlist for that.
@@ -208,25 +215,93 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
 - One friends list for all your characters on a realm. The game keeps one for each character; this one is saved with
   the addon on your computer, and the game's own lists stay as they are.
 - Shows who is online. Click a friend to whisper, shift click to invite, right click for more.
-- Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A friend
-  can have several characters and a note.
+- Also beside the friends window of the game: requests to answer, who is online, and who is not. Our icon beside its
+  cross, or "Friends list" under Options, turns that off. "Whole list" at its bottom opens the page.
+- Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A
+  friend can have several characters and a note.
+- The name can be that of a character, or what a friend has as "My name". Whoever is online and called that comes up
+  under "Found", with the character they play, and you choose. Names are not unique and anybody can take any, so look at
+  the character. This needs BetterEbon 1.19 on both sides and the hidden channel of "New versions" under Options.
 - Whoever you add by hand is asked, too, if BetterEbon is there and both of you are online: a window says who has added
   them, with "Accept" and "Decline". Escape closes it for later, the request stays on the page "Friends". Friends added
   from the game's own list are asked only when you click "Link".
 - **Link:** once accepted you are linked and see each other on every character, new ones included, with level, class and
   zone. A line in the chat tells when a linked friend comes online, and after your login who is there. Two friends who
   have each other in the list already are linked automatically, without a question.
-- "waiting" beside a name means that your request has arrived, "no answer" that nothing has come back yet.
+- Open requests have sections of their own: "Friend requests" are those you can accept or decline, "Sent requests" those
+  you have sent, with "Take back". Whoever declines disappears from your list. A friend who is online without BetterEbon
+  can not answer and is a friend without a link.
+- **Remove:** you disappear from each other's list, at once or, if your friend is offline, as soon as you meet again.
 - "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
   "End the link".
 - Who is online is asked with hidden addon messages: after your login, when you open the page, and with "Look again". So
   a friend who logs off while you look at the page stays "online" until you look again.
-- **You:** "Characters" at the top of the list shows yours. Each one is shared by itself once you have logged in with it;
-  "Hide" keeps one to yourself, and a shift right click takes a deleted one off.
-- Linked friends get the names, classes and levels of your characters and your zone. Somebody you ask sees the character
-  you ask from, with class and level. BetterEbon also finds out by itself whether the others in your list have you in
-  theirs; the players see nothing of it unless they do. The name of your account is never read or sent.
+- **Names:** "My name" at the top of the list is what you want to be called, on all your characters and realms. Linked
+  friends see it, and so does whoever you ask. Without one they see the character they have added. "Nickname ..." in the
+  menu of a right click is what you call a friend: only you see it, and it goes before the name your friend has chosen.
+- **You:** each of your characters is shared by itself once you have logged in with it. "Characters" at the top of the
+  list opens the page of that name, where "Linked friends see this character" keeps one to yourself.
+- "Others find me by "My name"" can be turned off above the list. While it is on, whoever types exactly that name learns
+  which character you play right now, with class and level. A search does not send the name but a number made from it.
+- Linked friends get "My name", the names, classes and levels of your characters and your zone. Somebody you ask sees
+  "My name" and the character you ask from, with class and level. Your nicknames for others and your notes are never
+  sent. BetterEbon also finds out by itself whether the others in your list have you in theirs; the players see
+  nothing of it unless they do. The name of your account is never read or sent.
 - Friends of the other faction are reached only if the server lets you whisper to them.
+
+### Characters
+
+`/be chars` or "Characters" in the BetterEbon window shows all your characters in one table, so you need no notes.
+
+- **For each one:** item level, level, whether it wears its gear (equipped, how many slots are empty, or stripped),
+  gold, the bonus of its contracts, the Soul Ashes of its run, the offerings it has left this week, and a note of your
+  own. The line at the top adds up the gold and the offerings. A click on the head of a column sorts by it.
+- **Item level:** point at a character in the table to see how it is made up: the item level of every piece, empty
+  slots, which count as 0, and the sum.
+- **Gear:** below the table is every piece the chosen character wears, with its name, item level and affix.
+- **Search:** type the name of an item at the top to see who has it, in the bags and banks of all characters. A click on
+  a result shows it there.
+- **Bags, Bank, Extended Bank, Warband Bank:** every bag beside the others, how many slots are free, and all items in
+  them, the best quality first. Point at a bag to see what is in that one: a list of it comes up, and the other items
+  below are dimmed. The Warband Bank is the one all characters of the realm share: you see the newest look at it,
+  whoever of them took it, and how old it is. Point at an item to read more.
+- The game only tells about the character you play. So each one has to be logged in once, and to open the bank once
+  for its banks. After that you see what it had at its last logout.
+- "Linked friends see this character" is there, too. "Remove character" takes a deleted one off the list.
+- All of it stays on your computer.
+
+### Info bar
+
+A thin bar along the upper or lower edge of the screen. It is off at first: `/be bar` or Options turns it on.
+
+- At first it shows frames per second, latency, memory, Soul Ashes and Soul Shards of the run, free Soul Ashes, Artisan
+  Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour and the length of the session.
+- "Run Ashes" is what death or an offering would bring you; point at it to see both amounts, for the offering with your
+  contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend. The same goes for Soul
+  Shards.
+- More can be added: free Soul Shards, Soul Essence, Marks of Torment, the emblems you show on the backpack, Soul
+  Ashes an hour, rerolls, banishes and freezes of the run, open Demonic Portals, BetterEbon friends online, friends
+  online from the game's own list of the character, a clock, gold, free bag slots, durability, item level and
+  experience. "Info Bar" in the BetterEbon window has a card for each value, in the groups Current run, Skill tree,
+  Echoes, Account and world, Friends, Computer, and Character; a right click on the bar opens it. Drag a value along
+  the bar to change the order. A thin line parts values of different groups.
+- Point at a value to read more: the gold of all your characters, room in the banks, what this session has brought and
+  how much that is in an hour. A click on the memory lists the addons that take the most.
+- Everything else makes room for it, wherever you have put it: portrait, minimap and buffs move down, or the action
+  bars and the chat move up. In combat the game does not allow that, then it happens right after. While the server's
+  Edit Mode is open, the bar is gone from the lower edge, so that the Edit Mode saves the right positions.
+- It looks at its values only while it is on the screen.
+- **Quick buttons** at its left end: one click for one action. "Quick Buttons" in the BetterEbon window (`/be quick`,
+  or a right click on one of them) has a card for each:
+  - Toolbelt: your waystones, bank, guild bank, mailbox, auction house, vendor, repair, sell junk, Affix-Anvil and
+    forge. Apart from the waystones they are only on the bar if your character owns that part of the server's
+    Toolbelt.
+  - Windows: BetterEbon, Characters, Statistics, Hero's Call Board, skill tree, Echoes and Dungeon Finder.
+  - Actions: reset dungeons, travel to the waystone next to an open Demonic Portal, turn AutoHeroBoard on or off, and
+    reload the interface.
+
+  Point at one to read what it does, what a repair costs or what your junk is worth. "Sell junk", "Reset dungeons" and
+  "Reload the interface" ask first: the first click makes the icon yellow, a second one does it.
 
 ### Statistics
 
@@ -234,10 +309,10 @@ What do you earn in an hour, what does a dungeon bring, and how long did the way
 "Statistics" in the BetterEbon window shows it. Choose at the top whether it is about this character, another one or all
 of them together, and about which time.
 
-- **Overview**: about 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with your
-  average multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, dungeons, portals,
-  contracts, quests, loot and more. "New session" starts to count from zero, to measure one way of playing.
-  The tiles at the top show how things went lately; a click opens the graph for it.
+- **Overview**: about 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with
+  your average multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, dungeons, portals,
+  contracts, quests, loot and more. "New session" starts to count from zero, to measure one way of playing. The tiles
+  at the top show how things went lately; a click opens the graph for it.
 - **Graph**: lines for the last 24 or 48 hours, 7, 30 or 90 days, or for your last sessions. One for everything, one for
   each thing you did, or one for each character; in total, in an hour or added up. Point at it for the numbers, click a
   name below it to hide its line. "Style" turns the lines into bars.
@@ -294,8 +369,8 @@ from a list, or any color there is.
 
 Tells you when a newer version is out, with a button that opens the download page in your browser. An addon
 cannot look on the internet, so BetterEbon compares its version with other players who use it: through a hidden
-chat channel, your guild and your group. Only the version number is sent. The channel uses one of your ten
-chat channels; turning the notice off under Options leaves it.
+chat channel, your guild and your group. Only the version number is sent. Adding a friend by "My name" asks
+in the same channel. The channel uses one of your ten chat channels; turning the notice off under Options leaves it.
 
 ## Installation
 
@@ -303,7 +378,8 @@ chat channels; turning the notice off under Options leaves it.
    [latest release](https://github.com/b0ykoe/BetterEbon/releases/latest).
 2. Extract it into `Interface\AddOns` of your Ebonhold folder. The result is
    `Interface\AddOns\BetterEbon\BetterEbon.toc`.
-3. Start the game.
+3. Start the game. The first time on an account a setup comes up and asks what you want to see. Close it if you like, then
+   everything stays as it is, and `/be setup` opens it again.
 
 To update, overwrite the folder. Your settings are kept.
 
@@ -350,7 +426,12 @@ Tooltips say in green what a click does.
 | `/be echoes` | Echo Build |
 | `/be ranks` | Node Ranks |
 | `/be friends` | Friends |
+| `/be chars` | Characters |
 | `/be stats` | Statistics |
+| `/be bar` | turns the info bar on or off |
+| `/be info` | Info Bar: what it shows |
+| `/be quick` | Quick Buttons: which icons are on the info bar |
+| `/be setup` | the setup of the first start |
 | `/be options` | Options: bars, lists, map, chat and skill tree |
 | `/be colors` | Colors: what is marked, and in which color |
 | `/be board` | the Hero's Call Board |

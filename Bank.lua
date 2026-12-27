@@ -1,4 +1,5 @@
--- BetterEbon - Bank: what lies in the banks, for QuestSummary.lua and BankPull.lua.
+-- BetterEbon - Bank: what lies in the banks, for QuestSummary.lua and BankPull.lua, and which bags they have, for
+-- Characters.lua.
 --
 -- The client counts the personal bank by itself, wherever the player is. It knows nothing of the server's own
 -- two: the Extended Bank of a character and the Warband Bank of the account. Those come as messages for the
@@ -20,6 +21,7 @@ local GetItemInfo, GetItemCount, GetTime = GetItemInfo, GetItemCount, GetTime
 local EXTENDED, WARBAND = 0, 1
 local PICK = 240            -- ExtBankMove: not an item to move, but the bank to show
 local TO_BAGS = 254         -- and the target "first free slot of the bags"
+local FIRST_BAG = 20        -- the bag of an item is the slot of that bag and this
 local BAG_SIZE = 20         -- hex digits of a bag in a message
 local CELL_SIZE = 46        -- and of an item
 local PEEK_DELAY = 0.5      -- seconds after the Extended Bank has come in
@@ -28,6 +30,9 @@ local NAMES_AGAIN = 1       -- seconds until names that were missing are looked 
 local counts = { [EXTENDED] = {}, [WARBAND] = {} }    -- [bank][item id] = how many; the saved tables
 local cells = {}            -- [bank][place] = { id, count }, since the last whole list of this session;
                             -- place = slot * 256 + bag, as it comes in the messages
+local places = {}           -- [bank] = { slots = open bag slots, size = slots of all bags,
+                            --            bags = { { item id, slots, slot = its slot }, ... } }
+local used = {}             -- [bank] = how many of these are taken
 local packets = {}          -- messages that are not read yet, or not to their end
 local character, realm
 local seen = false          -- whether the Extended Bank of this character was ever read
@@ -44,6 +49,8 @@ B.EXTENDED, B.WARBAND = EXTENDED, WARBAND
 -- Set by BankPull.lua:
 -- B.onRead()               a list or a change was read
 -- B.onOther()              somebody else picked a bank or moved an item
+-- Set by Characters.lua:
+-- B.onBags(bank, place, used, gold, unlocked)      the same as onRead; place as above, the rest is the Warband Bank's
 
 -- ------------------------------------------------------------- answers --
 
@@ -101,11 +108,13 @@ local function readCell(packet)
   if old then
     local rest = (count[old[1]] or 0) - old[2]
     count[old[1]] = rest > 0 and rest or nil
+    packet.used = packet.used - 1
   end
   if id == 0 then
     known[key] = nil
   else
     known[key] = { id, amount }
+    packet.used = packet.used + 1
     count[id] = (count[id] or 0) + amount
     BE.ItemName(id)         -- asks for the name if the client does not know it
   end
@@ -113,7 +122,8 @@ end
 
 local function finish(packet)
   local bank = packet.bank
-  cells[bank], counts[bank] = packet.cells, packet.counts
+  cells[bank], counts[bank], used[bank] = packet.cells, packet.counts, packet.used
+  places[bank] = packet.place or places[bank]
   if bank == WARBAND then
     BE.db.bank.warband[realm] = packet.counts
   else
@@ -122,6 +132,9 @@ local function finish(packet)
   end
   byName = nil
   if B.onRead then B.onRead() end
+  if B.onBags and places[bank] and packet.gold then
+    B.onBags(bank, places[bank], packet.used, packet.gold, packet.unlocked)
+  end
   BE.Once("bank.refresh", 0.3, BE.Summary.Refresh)
 end
 
@@ -131,9 +144,9 @@ local function read()
   if not packet then return true end
   if not packet.cells then
     if packet.whole then
-      packet.cells, packet.counts = {}, {}
+      packet.cells, packet.counts, packet.used = {}, {}, 0
     elseif cells[packet.bank] then
-      packet.cells, packet.counts = cells[packet.bank], counts[packet.bank]
+      packet.cells, packet.counts, packet.used = cells[packet.bank], counts[packet.bank], used[packet.bank]
     else                    -- a change to a list we have not seen
       tremove(packets, 1)
       return #packets == 0
@@ -182,6 +195,20 @@ end
 
 local function onActive(active) inUse = active == 1 or active == true end
 
+-- The bags of a whole list, each u8 bag slot, u32 id, u32 its number, u8 slots.
+local function readBags(hex)
+  local place = { slots = number(hex, 3, 1), size = 0, bags = {} }
+  for i = 0, number(hex, 5, 1) - 1 do
+    local at = 7 + i * BAG_SIZE
+    local id, size = number(hex, at + 2, 4), number(hex, at + 18, 1)
+    if id ~= 0 then
+      place.bags[#place.bags + 1] = { id, size, slot = number(hex, at, 1) }
+      place.size = place.size + size
+    end
+  end
+  return place
+end
+
 -- The message: u8 kind (0 = whole list, else changes), u8 open bag slots, u8 bags, the bags of a whole list,
 -- u16 items, the items (u8 bag, u8 slot, u32 id, u32 count, 13 bytes more), u8 bank, u64 its gold, u8 Warband
 -- Bank unlocked.
@@ -193,7 +220,10 @@ local function onPacket(hex)
   at = at + 4
   local tail = at + left * CELL_SIZE
   local bank = number(hex, tail, 1) == WARBAND and WARBAND or EXTENDED
-  packets[#packets + 1] = { hex = hex, at = at, left = left, bank = bank, whole = whole }
+  packets[#packets + 1] = { hex = hex, at = at, left = left, bank = bank, whole = whole,
+    place = whole and readBags(hex) or nil,
+    gold = #hex >= tail + 17 and number(hex, tail + 2, 8) or nil,
+    unlocked = number(hex, tail + 18, 1) == 1 }
   BE.Work("bank.read", read)
 
   if bank == WARBAND then
@@ -229,6 +259,20 @@ end
 function B.Finish(home)
   busy = false
   if home and picked ~= home then B.Show(home) end
+end
+
+-- What lies in each bag of a bank: [slot of the bag] = { used, items = { [item id] = how many } }; nil if its list was
+-- not read in this session.
+function B.Contents(bank)
+  if not cells[bank] then return nil end
+  local bags = {}
+  for place, cell in pairs(cells[bank]) do
+    local slot = place % 256 - FIRST_BAG
+    local bag = bags[slot] or { used = 0, items = {} }
+    bags[slot] = bag
+    bag.used, bag.items[cell[1]] = bag.used + 1, (bag.items[cell[1]] or 0) + cell[2]
+  end
+  return bags
 end
 
 -- The stacks of an item in a bank that is ready: [place] = how many.

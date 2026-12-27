@@ -6,11 +6,12 @@
 --   UI.Page              one page. page:Put() fills it line by line in equal columns, so that everything lines up;
 --                        nothing on a page is placed by hand
 --   UI.Swatch            a color to choose, see BE.COLORS in Core.lua
---   UI.Option            an option with its explanation; UI.Gear in every title strip and bar leads to all of them
+--   UI.Option, UI.Cards  an option with its explanation, and a column of them; UI.Gear in every title strip and bar leads to all of them
 --   UI.Bar, UI.Menu      a bar on the screen, a menu
 --   UI.Dock, UI.Side     our icon beside the cross of a window of the game or the server, and a list beside such a window
 --   UI.Button            in our own windows; UI.GameButton in those of the game and the server
 --   UI.Choice            one of several: a button that opens the list of them
+--   UI.List, UI.Table    rows of any number, and the same with columns that can be sorted by
 --   UI.Tip, UI.Hint      tooltips: what it is in white, what a click does in green ("Click: ...", "Right click: ...")
 
 local _, BE = ...
@@ -19,6 +20,7 @@ BE.UI = UI
 
 local _G, ipairs, pairs, type = _G, ipairs, pairs, type
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
+local format, time = string.format, time
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local BACKDROP = { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
@@ -52,6 +54,32 @@ function UI.Text(parent, font, justify)
   local text = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
   text:SetJustifyH(justify or "LEFT")
   return text
+end
+
+local CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+
+-- A name in the color of its class.
+function UI.ClassName(name, class)
+  local color = class and RAID_CLASS_COLORS[class]
+  if not color then return name end
+  return format("|cff%02x%02x%02x%s|r", color.r * 255, color.g * 255, color.b * 255, name)
+end
+
+-- The icon of a class as part of a text.
+function UI.ClassIcon(class, size)
+  local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+  if not coords then return "" end
+  return format("|T%s:%d:%d:0:0:256:256:%d:%d:%d:%d|t", CLASS_ICONS, size, size, coords[1] * 256 + 4, coords[2] * 256 - 4,
+    coords[3] * 256 + 4, coords[4] * 256 - 4)
+end
+
+function UI.Ago(at)
+  local seconds = time() - at
+  if seconds < 60 then return "just now" end
+  if seconds < 3600 then return format("%d min ago", seconds / 60) end
+  if seconds < 86400 then return format("%d h ago", seconds / 3600) end
+  local days = floor(seconds / 86400)
+  return days == 1 and "yesterday" or days .. " days ago"
 end
 
 -- The line of a tooltip that says what a click does.
@@ -645,6 +673,79 @@ function UI.List(parent, rowHeight, create, update, template)
   return list
 end
 
+-- --------------------------------------------------------------- table --
+-- A list with columns. Each is { label, x = left edge, width } for text or { label, right = right edge } for numbers, and
+-- may have a tip for its head. onHead(number): a click on one.
+-- An item is { cells = texts, head = true for a title, share = length of the bar behind it (0 to 1),
+-- tip = function(tooltip), click = function }.
+
+function UI.Table(parent, columns, y, onHead)
+  local heads = {}
+  for i, column in ipairs(columns) do
+    local head = CreateFrame("Button", nil, parent)
+    head:SetHeight(16)
+    head.text = UI.Text(head, "GameFontNormalSmall", column.right and "RIGHT" or "LEFT")
+    head.text:SetAllPoints()
+    head:SetWidth(column.width or 80)
+    if column.right then
+      head:SetPoint("TOPRIGHT", parent, "TOPLEFT", column.right + 3, y)
+    else
+      head:SetPoint("TOPLEFT", column.x + 3, y)
+    end
+    head.text:SetText(column[1])
+    if onHead then
+      head:SetScript("OnClick", function() onHead(i) end)
+      if column.tip then
+        UI.Tip(head, column[1], column.tip, "Click: sort by it")
+        head:SetScript("OnEnter", showTip)
+        head:SetScript("OnLeave", hideTip)
+      end
+    else
+      head:EnableMouse(false)
+    end
+    heads[i] = head
+  end
+
+  local list = UI.List(parent, 18, function(row)
+    row.cells = {}
+    row.bar = row:CreateTexture(nil, "BORDER")
+    row.bar:SetTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.28)
+    row.bar:SetPoint("TOPLEFT", 0, -1)
+    row.bar:SetPoint("BOTTOMLEFT", 0, 1)
+    for i, column in ipairs(columns) do
+      local cell = UI.Text(row, "GameFontHighlightSmall", column.right and "RIGHT" or "LEFT")
+      if column.right then
+        cell:SetPoint("RIGHT", row, "LEFT", column.right, 0)
+      else
+        cell:SetPoint("LEFT", column.x, 0)
+        cell:SetWidth(column.width)
+        cell:SetHeight(12)
+      end
+      row.cells[i] = cell
+    end
+    row:SetScript("OnEnter", function(self)
+      if not self.item or not self.item.tip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+      self.item.tip(GameTooltip)
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", hideTip)
+    row:SetScript("OnClick", function(self)
+      if self.item and self.item.click then self.item.click() end
+    end)
+  end, function(row, item)
+    for i = 1, #columns do
+      local text = item.cells[i] or ""
+      row.cells[i]:SetText(item.head and "|cffffd100" .. text .. "|r" or text)
+    end
+    local long = (item.share or 0) * row:GetWidth()
+    UI.Show(row.bar, long >= 1)
+    if long >= 1 then row.bar:SetWidth(long) end
+  end)
+  list.heads = heads
+  return list
+end
+
 -- The regions of a row for something to buy: icon, name and a line below it, two values on the right.
 function UI.ItemRow(row)
   row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -775,6 +876,28 @@ function UI.Page(parent, top, columns)
     return widget
   end
   return page
+end
+
+-- Fills one column of a page with options: { { title, option, option, ... }, ... }, each option with what UI.Option takes.
+-- y: where it begins, the top of the page without it. Returns where it ends.
+function UI.Cards(page, column, groups, y)
+  local x = (column - 1) * (page.cell + GAP)
+  y = y or 0
+  for _, group in ipairs(groups) do
+    local title = UI.Text(page, "GameFontNormal")
+    title:SetPoint("TOPLEFT", x, y)
+    title:SetText(group[1])
+    y = y - 20
+    for i = 2, #group do
+      local card = UI.Option(page, unpack(group[i], 1, 6))
+      card:SetWidth(page.cell)
+      card:SetPoint("TOPLEFT", x, y)
+      page.widgets[#page.widgets + 1] = card
+      y = y - UI.OPTION - 4
+    end
+    y = y - 8
+  end
+  return y
 end
 
 -- The pages at the side of a window: { key, name, group }, a group only with its first page. open(key) is what a click

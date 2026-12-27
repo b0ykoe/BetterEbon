@@ -3,7 +3,8 @@
 -- An addon cannot read the web, so the news travels between players who have BetterEbon. Each one
 -- says its version once after the login: in a chat channel all of them join, which no chat window
 -- shows, and to the guild and group. Whoever has a newer version answers, everybody else stays
--- silent. Nothing but the version number is sent.
+-- silent. Nothing but the version number is sent. Friends.lua uses the same channel to look for a player by the name
+-- they gave themself.
 --
 -- A version with a suffix ("1.9.0-dev") is a build that is not released: it listens, but never says
 -- its version.
@@ -141,9 +142,23 @@ local function mute(_, _, _, _, _, title, _, _, _, _, name) return isNet(title, 
 
 -- A frame of its own: this event comes with every line of every channel.
 local listener = CreateFrame("Frame")
-listener:SetScript("OnEvent", function(_, _, text, _, _, title, _, _, _, _, name)
-  if isNet(title, name) then heard(match(text or "", "^" .. PREFIX .. " (%S+)$"), NET) end
+listener:SetScript("OnEvent", function(_, _, text, sender, _, title, _, _, _, _, name)
+  if not isNet(title, name) then return end
+  heard(match(text or "", "^" .. PREFIX .. " (%S+)$"), NET)
+  local code = match(text or "", "^" .. PREFIX .. "%? (%x+)$")
+  if code and sender then N.onSearch(sender, code) end
 end)
+
+-- Set by Friends.lua: somebody looks for a player.
+function N.onSearch() end
+
+-- Asks everybody in the channel. Returns false if we are not in it.
+function N.Search(code)
+  local id = cfg.enabled and netId()
+  if not id then return false end
+  SendChatMessage(PREFIX .. "? " .. code, "CHANNEL", nil, id)
+  return true
+end
 
 -- Joined for this session only, so nothing is left behind without the addon.
 local function join(try)

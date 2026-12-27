@@ -133,15 +133,10 @@ end
 
 -- ----------------------------------------------------------- selection --
 
-local function colored(name, class)
-  local color = class and RAID_CLASS_COLORS[class]
-  if not color then return name end
-  return format("|cff%02x%02x%02x%s|r", color.r * 255, color.g * 255, color.b * 255, name)
-end
-
 local function nameOf(char)
   local mine = S.Mine()
-  return colored(char.name or "?", char.class) .. (char.realm ~= mine.realm and " (" .. (char.realm or "?") .. ")" or "")
+  return UI.ClassName(char.name or "?", char.class)
+    .. (char.realm ~= mine.realm and " (" .. (char.realm or "?") .. ")" or "")
 end
 
 local function readWho()
@@ -209,73 +204,6 @@ local function eachEntry(period, from, fn)
       if entry.at >= first then fn(entry, char) end
     end
   end
-end
-
--- --------------------------------------------------------------- table --
--- columns: { label, x = left edge, width } for text, { label, right = right edge } for numbers.
--- An item is { cells = texts, head = true for a title, share = length of the bar behind it (0 to 1),
--- tip = function(tooltip) }.
-
-local function createTable(parent, columns, y, onHead)
-  local heads = {}
-  for i, column in ipairs(columns) do
-    local head = CreateFrame("Button", nil, parent)
-    head:SetHeight(16)
-    head.text = UI.Text(head, "GameFontNormalSmall", column.right and "RIGHT" or "LEFT")
-    head.text:SetAllPoints()
-    head:SetWidth(column.width or 80)
-    if column.right then
-      head:SetPoint("TOPRIGHT", parent, "TOPLEFT", column.right + 3, y)
-    else
-      head:SetPoint("TOPLEFT", column.x + 3, y)
-    end
-    head.text:SetText(column[1])
-    if onHead then
-      head:SetScript("OnClick", function() onHead(i) end)
-    else
-      head:EnableMouse(false)
-    end
-    heads[i] = head
-  end
-
-  local list = UI.List(parent, 18, function(row)
-    row.cells = {}
-    row.bar = row:CreateTexture(nil, "BORDER")
-    row.bar:SetTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.28)
-    row.bar:SetPoint("TOPLEFT", 0, -1)
-    row.bar:SetPoint("BOTTOMLEFT", 0, 1)
-    for i, column in ipairs(columns) do
-      local cell = UI.Text(row, "GameFontHighlightSmall", column.right and "RIGHT" or "LEFT")
-      if column.right then
-        cell:SetPoint("RIGHT", row, "LEFT", column.right, 0)
-      else
-        cell:SetPoint("LEFT", column.x, 0)
-        cell:SetWidth(column.width)
-        cell:SetHeight(12)
-      end
-      row.cells[i] = cell
-    end
-    row:SetScript("OnEnter", function(self)
-      if not self.item or not self.item.tip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-      self.item.tip(GameTooltip)
-      GameTooltip:Show()
-    end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row:SetScript("OnClick", function(self)
-      if self.item and self.item.click then self.item.click() end
-    end)
-  end, function(row, item)
-    for i = 1, #columns do
-      local text = item.cells[i] or ""
-      row.cells[i]:SetText(item.head and "|cffffd100" .. text .. "|r" or text)
-    end
-    local long = (item.share or 0) * row:GetWidth()
-    UI.Show(row.bar, long >= 1)
-    if long >= 1 then row.bar:SetWidth(long) end
-  end)
-  list.heads = heads
-  return list
 end
 
 -- ------------------------------------------------------------- columns --
@@ -401,7 +329,7 @@ local function buildOverview()
   local tiles = {}
   for i, key in ipairs(TILES) do tiles[i] = createTile(page, key) end
   local below = -TILE - 8
-  local list = createTable(page, {
+  local list = UI.Table(page, {
     { "", x = 8, width = 260 }, { "In this time", right = 380, width = 110 }, { "In an hour", right = 510, width = 120 },
     { "Usually in an hour", right = 660, width = 140 }, { "Difference", right = 770, width = 100 },
   }, below)
@@ -590,7 +518,7 @@ local function buildTable(choices, byKey, modeKey, first, emptyText)
     if sortBy == key then down = not down else sortBy, down = key, key ~= "name" end
     page:Refresh()
   end
-  list = createTable(page, {
+  list = UI.Table(page, {
     { "Name", x = 8, width = 218 }, { "Times", right = 270, width = 42 }, { "Time", right = 346, width = 72 },
     { "Experience", right = 418, width = 70 }, { "Soul Ashes", right = 490, width = 70 },
     { "Shards", right = 546, width = 54 }, { "Gold", right = 616, width = 68 }, { "Loot", right = 686, width = 68 },
@@ -691,7 +619,7 @@ end
 
 local function buildHistory()
   local page = newView(2)
-  local list = createTable(page, {
+  local list = UI.Table(page, {
     { "When", x = 8, width = 96 }, { "What", x = 108, width = 206 }, { "", x = 318, width = 84 },
     { "Time", right = 464, width = 58 }, { "Experience", right = 538, width = 72 },
     { "Soul Ashes", right = 614, width = 74 }, { "Shards", right = 668, width = 52 },
@@ -1077,7 +1005,7 @@ local function buildLeveling()
   end, "How long you had played when you reached a level, or how long each level took by itself."))
   page:Break()
   local selected
-  local list = createTable(page, { { "Run", x = 8, width = 180 }, { "Time played", right = 268, width = 80 } }, 0)
+  local list = UI.Table(page, { { "Run", x = 8, width = 180 }, { "Time played", right = 268, width = 80 } }, 0)
   list:SetPoint("TOPLEFT", 0, -18)
   list:SetPoint("BOTTOMLEFT", 0, 0)
   list:SetWidth(LIST)
@@ -1117,7 +1045,7 @@ local function buildLeveling()
     for i, one in ipairs(runs) do
       local run, char, isNow = one[1], one[2], one[3]
       rows[i] = {
-        cells = { format("%s%s, %d to %d%s", one == shown and "|cffffd100>|r " or "", colored(char.name, run.class),
+        cells = { format("%s%s, %d to %d%s", one == shown and "|cffffd100>|r " or "", UI.ClassName(char.name, run.class),
           run.from, run.top, isNow and " (now)" or ""), S.Time(run.done or run.c.t or 0) },
         click = function()
           selected = run
@@ -1211,7 +1139,7 @@ local function buildLeveling()
         complete and S.Time(others) or "-"))
     end
     local c = run.c
-    title:SetText(format("%s, level %d to %d%s", colored(char.name, run.class), run.from, run.top,
+    title:SetText(format("%s, level %d to %d%s", UI.ClassName(char.name, run.class), run.from, run.top,
       run.done and " in " .. S.Time(run.done) or ""))
     facts:SetText(format("%s played in all since %s. %s experience in an hour, %s kills, %d deaths, %d dungeons, "
       .. "%d portals, %s Soul Ashes.",
@@ -1232,7 +1160,7 @@ local RECORDED = { { "a", "Soul Ashes", "number" }, { "s", "Soul Shards", "numbe
 
 local function buildRecords()
   local page = UI.Page(root, TOP)
-  local list = createTable(page, {
+  local list = UI.Table(page, {
     { "", x = 8, width = 264 }, { "Record", right = 376, width = 100 }, { "When", x = 398, width = 104 },
     { "Who", x = 508, width = 110 }, { "Where", x = 624, width = 158 },
   }, 0)

@@ -481,6 +481,41 @@ function P.Find(id)
   return best
 end
 
+-- For the info bar: how many are open on this continent, the names of their zones, and [name] = how many there. Nil where
+-- the server does not say anything about portals.
+function P.Open()
+  if not openMap then return nil end
+  local names, zones = {}, {}
+  for _, spot in ipairs(spots) do
+    local name = ZONES[spot.zone] or "?"
+    if not zones[name] then names[#names + 1] = name end
+    zones[name] = (zones[name] or 0) + 1
+  end
+  sort(names)
+  return #spots, names, zones
+end
+
+-- For QuickButtons.lua: the portal a trip leads to, the picked one or the one next to a waystone, with stone and walk; or
+-- nil and why there is none.
+function P.Trip()
+  local x, y = position()
+  if not openMap or #spots == 0 or not x or IsInInstance() then return nil, "No open portal is known here." end
+  local goal, near = best, nil
+  for _, spot in ipairs(spots) do
+    if spot.id == chosen then goal = spot end
+    near = min(near or yardsTo(spot, x, y), yardsTo(spot, x, y))
+  end
+  if not goal or not goal.stone then return nil, "You have not discovered a waystone near an open portal." end
+  if goal.id == chosen then near = yardsTo(goal, x, y) end
+  if goal.walk >= near then return nil, "You are closer to it than any waystone." end
+  return goal
+end
+
+function P.Travel()
+  local spot = P.Trip()
+  if spot then travel({ stone = spot.stone.id }) end
+end
+
 -- ------------------------------------------------------------ settings --
 
 function P.IsEnabled() return settings().bar end

@@ -5,7 +5,7 @@
 local _, BE = ...
 local UI = BE.UI
 
-local ipairs, pairs, unpack = ipairs, pairs, unpack
+local ipairs, pairs = ipairs, pairs
 local lower = string.lower
 
 local WIDTH, HEIGHT = 976, 600
@@ -25,93 +25,134 @@ local function tree(key)
   end
 end
 
--- Fills one of two columns of a page with cards: { { title, card, card, ... }, ... }. Returns where it ends.
-local function cards(page, column, groups)
-  local x, y = (column - 1) * (page.cell + UI.GAP), 0
-  for _, group in ipairs(groups) do
-    local title = UI.Text(page, "GameFontNormal")
-    title:SetPoint("TOPLEFT", x, y)
-    title:SetText(group[1])
-    y = y - 20
-    for i = 2, #group do
-      local card = UI.Option(page, unpack(group[i], 1, 6))
-      card:SetWidth(page.cell)
-      card:SetPoint("TOPLEFT", x, y)
-      page.widgets[#page.widgets + 1] = card
-      y = y - UI.OPTION - 4
-    end
-    y = y - 8
-  end
-  return y
-end
+local cards = UI.Cards
 
 -- A text below the cards of a column.
-local function remark(page, y, text)
+local function remark(page, y, text, column)
   local help = UI.Text(page, "GameFontHighlightSmall")
-  help:SetPoint("TOPLEFT", 0, y - 4)
+  help:SetPoint("TOPLEFT", ((column or 1) - 1) * (page.cell + UI.GAP), y - 4)
   help:SetWidth(page.cell)
   help:SetTextColor(0.62, 0.62, 0.66)
   help:SetSpacing(3)
   help:SetText(text)
 end
 
-local function buildOptionsPage()
-  local page = UI.Page(area, HEAD, 2)
+-- What can be turned on and off, as cards for the page "Options" and for Setup.lua.
+local function listOptions()
   local searchGet, searchSet = tree("enabled")
   local textGet, textSet = tree("descriptions")
   local listGet, listSet = tree("list")
   local earlyGet, earlySet = tree("prebuild")
   local ranksGet, ranksSet = tree("ranks")
+  return {
+    contract = { "Contract bar", "Finds the dungeon of your Spirit Healer's contract.", BE.Contract.IsEnabled, BE.Contract.SetEnabled,
+      "One button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. /be contract turns it on or off." },
+    limit = { "Dungeon limit", "How many dungeons you had this hour, and when the next is free.", BE.Limit.IsEnabled,
+      BE.Limit.SetEnabled, "From level 80 on, your account can do ten dungeons in an hour. /be dungeons turns the bar on or off." },
+    portals = { "Portal bar", "An arrow to the nearest open Demonic Portal, and the trip there.", BE.Portals.IsEnabled,
+      BE.Portals.SetEnabled, "Also says how far it is. \"Travel\" takes you to a waystone next to one. /be portals turns the bar on or off." },
+    info = { "Info bar", "FPS, latency, Soul Ashes, quests and more at the edge of the screen.", BE.Info.IsEnabled, BE.Info.SetEnabled,
+      "The page \"Info Bar\" has a card for each value. A right click on the bar opens it. /be bar turns the bar on or off." },
+    minimap = { "Minimap button", "A click opens BetterEbon, a right click a small menu.",
+      function() return not BE.db.minimap.hide end,
+      function(value) BE.db.minimap.hide = not value; UI.Show(minimapButton, value) end, "/be works without the button." },
+    map = { "Portals on the world map", "Marks every Demonic Portal that is open on your continent.", BE.Portals.OnMap,
+      BE.Portals.SetOnMap, "Click a mark, and the arrow of the portal bar points there. The map's own filter \"Show Demonic Portals\" hides them, too." },
+    chat = { "Dungeon and portal summary", "Says in the chat how long it took and what it brought.", BE.Stats.IsChatty,
+      BE.Stats.SetChatty, "One line after each dungeon, raid and portal. The page \"Statistics\" has all of it." },
+    friends = { "Friends online", "Says in the chat when a linked friend comes online.", BE.Friends.Notify, BE.Friends.SetNotify,
+      "And once after your login who is online." },
+    updates = { "New versions", "Says in the chat when there is a newer BetterEbon.",
+      function() return BE.db.update.enabled end, function(value) BE.Update.SetEnabled(value) end,
+      "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Adding a friend by \"My name\" uses the channel, too. Off: the channel is left. /be update opens the download." },
+    craft = { "Craft list", "Profession window: what your quests still want crafted.", BE.Craft.IsEnabled, BE.Craft.SetEnabled,
+      "With a wishlist of your own, a search for any recipe with its materials, and the button \"Craft for quests\" in the window. A click crafts. /be craft turns it on or off." },
+    vendor = { "Shopping list", "Merchant: what is sold there and your quests still need.", BE.Vendor.IsEnabled, BE.Vendor.SetEnabled,
+      "Every row says how many you miss and what they cost, a click buys them. Counts your wishlist, too. /be vendor turns it on or off." },
+    auction = { "Auction list", "Auction house: materials, affixes and tomes to search for.", BE.Summary.IsEnabled,
+      BE.Summary.SetEnabled, "Quest Summary, Affixes and Echo Build beside the auction house. A click on a row searches for it." },
+    bank = { "Bank list", "Bank: what your quests need from it, taken out with a click.", BE.Pull.IsEnabled, BE.Pull.SetEnabled,
+      "Comes up when there is something in the bank that your quests or your wishlist need. \"Pull from bank\" takes everything. /be bank turns it on or off." },
+    social = { "Friends list", "Friends window: those of all your characters beside it.", BE.FriendsPage.IsBeside,
+      BE.FriendsPage.SetBeside, "Who is online, on which character and where, and requests to answer. A click whispers, "
+        .. "a right click has more. /be friends opens the whole list." },
+    search = { "Better search", "Our search in the place of the game's own.", searchGet, searchSet,
+      "|cffffd100fire damage|r finds nodes with both words, |cffffd100\"critical strike\"|r exactly this phrase. Click a result to fly to its node, or press Enter to step through the results." },
+    texts = { "Search descriptions", "Finds words in the text of a node, not only in its name.", textGet, textSet },
+    results = { "Result list", "Lists what was found. Off: it is only marked in the tree.", listGet, listSet },
+    ranks = { "Higher ranks", "The tooltip of a node says what more ranks bring and cost.", ranksGet, ranksSet,
+      "The page \"Node Ranks\" (/be ranks) shows it for any rank you type in. That rank is in the tooltips, too." },
+    early = { "Prepare it after the login", "So the tree is not empty when you open it for the first time.", earlyGet, earlySet,
+      "Builds the tree in the background. Used at the next login." },
+  }
+end
+BE.Options = listOptions()
 
+local function buildOptionsPage()
+  local page, o = UI.Page(area, HEAD, 2), BE.Options
   local bottom = cards(page, 1, {
-    { "Bars on the screen",
-      { "Contract bar", "Finds the dungeon of your Spirit Healer's contract.", BE.Contract.IsEnabled, BE.Contract.SetEnabled,
-        "One button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. /be contract turns it on or off." },
-      { "Dungeon limit", "How many dungeons you had this hour, and when the next is free.", BE.Limit.IsEnabled,
-        BE.Limit.SetEnabled, "From level 80 on, your account can do ten dungeons in an hour. /be dungeons turns the bar on or off." },
-      { "Portal bar", "An arrow to the nearest open Demonic Portal, and the trip there.", BE.Portals.IsEnabled,
-        BE.Portals.SetEnabled, "Also says how far it is. \"Travel\" takes you to a waystone next to one. /be portals turns the bar on or off." },
-    },
-    { "Map and chat",
-      { "Minimap button", "A click opens this window, a right click a small menu.",
-        function() return not BE.db.minimap.hide end,
-        function(value) BE.db.minimap.hide = not value; UI.Show(minimapButton, value) end, "/be works without the button." },
-      { "Portals on the world map", "Marks every Demonic Portal that is open on your continent.", BE.Portals.OnMap,
-        BE.Portals.SetOnMap, "Click a mark, and the arrow of the portal bar points there. The map's own filter \"Show Demonic Portals\" hides them, too." },
-      { "Dungeon and portal summary", "Says in the chat how long it took and what it brought.", BE.Stats.IsChatty,
-        BE.Stats.SetChatty, "One line after each dungeon, raid and portal. The page \"Statistics\" has all of it." },
-      { "Friends online", "Says in the chat when a linked friend comes online.", BE.Friends.Notify, BE.Friends.SetNotify,
-        "And once after your login who is online." },
-      { "New versions", "Says in the chat when there is a newer BetterEbon.",
-        function() return BE.db.update.enabled end, function(value) BE.Update.SetEnabled(value) end,
-        "Compares versions with other players who use BetterEbon, through a hidden chat channel, your guild and your group. Only the version number is sent. Off: the channel is left. /be update opens the download." },
-    },
+    { "Bars on the screen", o.contract, o.limit, o.portals, o.info },
+    { "Map and chat", o.minimap, o.map, o.chat, o.friends, o.updates },
   })
-  cards(page, 2, {
-    { "Lists beside other windows",
-      { "Craft list", "Profession window: what your quests still want crafted.", BE.Craft.IsEnabled, BE.Craft.SetEnabled,
-        "With a wishlist of your own, a search for any recipe with its materials, and the button \"Craft for quests\" in the window. A click crafts. /be craft turns it on or off." },
-      { "Shopping list", "Merchant: what is sold there and your quests still need.", BE.Vendor.IsEnabled, BE.Vendor.SetEnabled,
-        "Every row says how many you miss and what they cost, a click buys them. Counts your wishlist, too. /be vendor turns it on or off." },
-      { "Auction list", "Auction house: materials, affixes and tomes to search for.", BE.Summary.IsEnabled,
-        BE.Summary.SetEnabled, "Quest Summary, Affixes and Echo Build beside the auction house. A click on a row searches for it." },
-      { "Bank list", "Bank: what your quests need from it, taken out with a click.", BE.Pull.IsEnabled, BE.Pull.SetEnabled,
-        "Comes up when there is something in the bank that your quests or your wishlist need. \"Pull from bank\" takes everything. /be bank turns it on or off." },
-    },
-    { "Skill tree",
-      { "Better search", "Our search in the place of the game's own.", searchGet, searchSet,
-        "|cffffd100fire damage|r finds nodes with both words, |cffffd100\"critical strike\"|r exactly this phrase. Click a result to fly to its node, or press Enter to step through the results." },
-      { "Search descriptions", "Finds words in the text of a node, not only in its name.", textGet, textSet },
-      { "Result list", "Lists what was found. Off: it is only marked in the tree.", listGet, listSet },
-      { "Higher ranks", "The tooltip of a node says what more ranks bring and cost.", ranksGet, ranksSet,
-        "The page \"Node Ranks\" (/be ranks) shows it for any rank you type in. That rank is in the tooltips, too." },
-      { "Prepare it after the login", "So the tree is not empty when you open it for the first time.", earlyGet, earlySet,
-        "Builds the tree in the background. Used at the next login." },
-    },
-  })
-
   remark(page, bottom, "What is marked in the skill tree and elsewhere, and in which color, is on the page |cffffffffColors|r. "
     .. "The rules for taking contracts are on |cffffffffAutoHeroBoard|r. Point at a card to read more about it.")
+  bottom = cards(page, 2, {
+    { "Lists beside other windows", o.craft, o.vendor, o.auction, o.bank, o.social },
+    { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early },
+  })
+  local setup = UI.Button(page, "Open the setup", 130, function() BE.Setup.Open() end)
+  setup:SetPoint("TOPLEFT", page.cell + UI.GAP, bottom - 4)
+  UI.Tip(setup, "Setup", "The questions BetterEbon asks when it runs on an account for the first time. /be setup opens "
+    .. "them, too.")
+  page.Refresh = page.Sync
+  return page
+end
+
+-- The cards for what InfoBar.lua or QuickButtons.lua lists under the name of a group.
+local function groupOf(part, list, name)
+  local group = { name }
+  for _, item in ipairs(list) do
+    if item.group == name then
+      group[#group + 1] = { item.name, item.about, function() return part.IsShown(item.key) end,
+        function(value) part.SetShown(item.key, value) end, item.more }
+    end
+  end
+  return group
+end
+
+local function buildQuickPage()
+  local page = UI.Page(area, HEAD, 3)
+  local function group(name) return groupOf(BE.Quick, BE.Quick.ACTIONS, name) end
+  cards(page, 1, { group("Toolbelt") })
+  cards(page, 2, { group("Windows") })
+  local bottom = cards(page, 3, {
+    { "Info bar",
+      { "Show the info bar", "The buttons are at its left end.", BE.Info.IsEnabled, BE.Info.SetEnabled,
+        "The buttons are a part of the info bar. What else it shows is on the page \"Info Bar\"." } },
+    group("Actions"),
+  })
+  remark(page, bottom, "What sells or resets something asks first: the first click makes its icon yellow, a second one "
+    .. "there does it.\n\nThe parts of the Toolbelt are only on the bar if your character owns them.", 3)
+  page.Refresh = page.Sync
+  return page
+end
+
+local function buildInfoPage()
+  local page = UI.Page(area, HEAD, 3)
+  local function group(name) return groupOf(BE.Info, BE.Info.ITEMS, name) end
+  local bottom = cards(page, 1, {
+    { "Info bar",
+      { "Show the info bar", "A thin strip at the edge of the screen.", BE.Info.IsEnabled, BE.Info.SetEnabled,
+        "Everything else makes room for it, in combat right after it. /be bar turns it on or off, too. Point at a value to read more about it." },
+      { "At the lower edge", "Off: at the upper edge.", BE.Info.IsBottom, BE.Info.SetBottom,
+        "Everything else makes room for it there, too. While the server's Edit Mode is open the bar is gone from the lower edge, so that the Edit Mode saves the right positions." },
+    },
+    group("Current run"),
+    group("Echoes"),
+  })
+  cards(page, 2, { group("Skill tree"), group("Friends"), group("Computer") })
+  cards(page, 3, { group("Account and world"), group("Character") })
+  remark(page, bottom, "Drag a value along the bar to change the order. A right click on the bar opens this page.")
   page.Refresh = page.Sync
   return page
 end
@@ -187,6 +228,12 @@ local PAGES = {
   { "colors", "Colors", nil,
     "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
     buildColorsPage },
+  { "info", "Info Bar", nil,
+    "A thin bar with frames, latency, Soul Ashes, quests and more. Click a card to choose what it shows.",
+    buildInfoPage },
+  { "quick", "Quick Buttons", nil,
+    "Icons at the left end of the info bar, one click for each. Click a card to choose what is there.",
+    buildQuickPage },
   { "settings", "AutoHeroBoard", "Hero's Call Board",
     "Accepts contracts and turns them in, by the rules you set here.",
     function() return BE.Dock.BuildSettings(area, HEAD) end },
@@ -214,7 +261,10 @@ local PAGES = {
   { "ranks", "Node Ranks", nil,
     "What a node of the skill tree brings at any rank, and what it costs to get there.",
     function() return BE.Ranks.BuildPage(area, HEAD) end },
-  { "stats", "Statistics", "Account",
+  { "characters", "Characters", "Account",
+    "All your characters: gear, gold, offerings, bags and banks, and your own notes.",
+    function() return BE.CharactersPage.BuildPage(area, HEAD) end },
+  { "stats", "Statistics", nil,
     "What you earn, how long it takes, and what is worth your time.",
     function() return BE.StatsPage.BuildPage(area, HEAD) end },
   { "friends", "Friends", nil,
@@ -436,7 +486,6 @@ local function dockWindows()
   end
   dock(EbonholdExtractionFrame, "plan", "Affix Plan",
     "Which piece of your gear should carry which affix. \"Engrave now\" engraves the plan here at the anvil.")
-  dock(FriendsFrame, "friends", "Friends of all your characters", "One friends list for all your characters.")
 
   if skillTreeFrame then
     dock(CollectionsJournal, "ranks", "Node Ranks",
@@ -472,6 +521,11 @@ local COMMANDS = {
   echoes = opener("echoes"),
   friends = opener("friends"),
   stats = opener("stats"),
+  chars = opener("characters"),
+  characters = opener("characters"),
+  bar = function() BE.Info.Toggle() end,
+  info = opener("info"),
+  quick = opener("quick"),
   contract = function() BE.Contract.Toggle() end,
   dungeons = function() BE.Limit.Toggle() end,
   portals = function() BE.Portals.Toggle() end,
@@ -480,6 +534,7 @@ local COMMANDS = {
   bank = function() BE.Pull.Toggle() end,
   tree = openTree,
   options = opener("options"),
+  setup = function() BE.Setup.Open() end,
   colors = opener("colors"),
   ranks = opener("ranks"),
   update = function() BE.Update.ShowLink() end,
@@ -495,6 +550,7 @@ BE.OnReady(function()
       if menu and menu:IsShown() then menu:Update() end
       if currentPage == "settings" or currentPage == "custom" then pages[currentPage]:Refresh() end
       BE.Dock.Refresh()
+      BE.Quick.Paint()
       if BE.Summary.UsesBoard() then BE.Summary.Refresh() end
     end)
   end

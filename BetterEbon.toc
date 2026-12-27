@@ -1,8 +1,8 @@
 ## Interface: 30300
 ## Title: Better|cffb048f8Ebon|r
-## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests, a list beside the profession window that crafts what they need and finds any recipe with its materials, a shopping list at merchants, a list of the affixes you still need, a plan which piece of gear carries which affix and which ones are worth getting, copies of your affixes to trade, how far your run is from an echo build and the tomes it still needs, a skill tree search that also reads the descriptions, marks in the tree in your own colors and what a node brings at any rank, one friends list for all your characters, the way to the nearest Demonic Portal, statistics with graphs about what you earn and how fast you level, and how many dungeons you have left this hour. Event driven, no background polling.
+## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests, a list beside the profession window that crafts what they need and finds any recipe with its materials, a shopping list at merchants, a list of the affixes you still need, a plan which piece of gear carries which affix and which ones are worth getting, copies of your affixes to trade, how far your run is from an echo build and the tomes it still needs, a skill tree search that also reads the descriptions, marks in the tree in your own colors and what a node brings at any rank, one friends list and one overview for all your characters with their gear, gold and bags, the way to the nearest Demonic Portal, statistics with graphs about what you earn and how fast you level, how many dungeons you have left this hour, and an info bar with FPS, latency, memory, gold and more. Event driven, no background polling.
 ## Author: BetterEbon
-## Version: 1.18.1
+## Version: 1.19.0
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariables: BetterEbonDB
 
@@ -30,6 +30,10 @@ AffixPlan.lua
 AffixCopy.lua
 Friends.lua
 FriendsPage.lua
+Characters.lua
+CharactersPage.lua
+QuickButtons.lua
+InfoBar.lua
 EchoBuild.lua
 EchoMatch.lua
 EchoMarks.lua
@@ -37,3 +41,4 @@ SkillTree.lua
 NodeRanks.lua
 BoardDock.lua
 Panel.lua
+Setup.lua

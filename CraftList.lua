@@ -385,15 +385,17 @@ local function closeView()
   paint()
 end
 
--- A row of the view. take = how many of the missing ones lie in the banks, buy = how many nobody has yet.
+-- A row of the view. take = how many of the missing ones lie in the banks, buy = how many are still missing then,
+-- holders = the other characters who have some.
 local function material(reagent, crafts)
   local id, need = reagent[1], reagent[2] * crafts
   local bags = GetItemCount(id) or 0
   local stored, where = BE.Bank.Stored(id)
   local lack = max(0, need - bags)
   local take = min(lack, stored)
+  local holders = lack > take and select(2, BE.Chars.Elsewhere(id)) or {}
   return { mat = true, id = id, name = BE.ItemName(id), need = need, bags = bags, where = where, take = take,
-    buy = lack - take }
+    buy = lack - take, holders = holders }
 end
 
 local function viewRows(skill)
@@ -508,6 +510,10 @@ local function showMaterial(mat)
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine(format("%d needed, %d in your bags%s.", mat.need, mat.bags,
     mat.where ~= "" and ", " .. mat.where or ""), 1, 1, 1, true)
+  if #mat.holders > 0 then
+    GameTooltip:AddLine("On your other characters:", 1, 0.82, 0)
+    BE.Chars.AddHolders(GameTooltip, mat.holders)
+  end
   if mat.buy > 0 and BE.Vendor.Sells(mat.id) then
     GameTooltip:AddLine(each and format("Sold by vendors, %s each.", BE.Summary.Coins(each)) or "Sold by trade vendors.",
       0.4, 0.65, 1)
@@ -546,12 +552,19 @@ local function showTip(row)
       if not enough then
         local stored, where = BE.Bank.Stored(reagent[1])
         if stored > 0 then GameTooltip:AddLine("   " .. where, 0.5, 0.84, 0.63) end
+        local far, holders = BE.Chars.Elsewhere(reagent[1])
+        if far > 0 then GameTooltip:AddLine("   " .. BE.Chars.Where(holders), 0.78, 0.63, 1) end
       end
     end
   end
   if job.uses then
     GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
     for _, use in ipairs(job.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
+  end
+  local far, holders = BE.Chars.Elsewhere(job.id)
+  if far > 0 then
+    GameTooltip:AddLine("Finished ones on your other characters:", 1, 0.82, 0)
+    BE.Chars.AddHolders(GameTooltip, holders)
   end
   if job.missing then GameTooltip:AddLine("You have not learned this.", 1, 0.38, 0.38) end
   local action = actionOf(job)
@@ -622,6 +635,7 @@ local function updateMaterial(row, mat)
       if recipeFor(mat.id, mat.name) then note = note .. ", or craft it" end
     end
   end
+  if #mat.holders > 0 then note = note .. "; " .. BE.Chars.Where(mat.holders) end
   row.icon:SetTexture(GetItemIcon(mat.id) or UNKNOWN)
   row.name:SetText(mat.name or "|cff909090loading ...|r")
   row.note:SetText(note)

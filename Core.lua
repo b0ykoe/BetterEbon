@@ -15,11 +15,12 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.18.1"
+BE.version = "1.19.0"
 
 -- ------------------------------------------------------------- settings --
 
 local DEFAULTS = {
+  setup = { open = false, step = 1 },          -- the window of Setup.lua: still to be answered, and where it is
   minimap = { hide = false, angle = 200 },
   board = {
     enabled = false,         -- master switch: nothing is accepted before the player turns it on
@@ -71,6 +72,7 @@ local DEFAULTS = {
     finished = true,         -- list what the quests want handed in
     limit = true,            -- count a contract as often as it can still be turned in
     wishes = true,           -- also what the wishlist of CraftList.lua needs
+    others = true,           -- also what the other characters have
     vendor = true,           -- the list of Vendor.lua beside a merchant
     bank = true,             -- the list of BankPull.lua beside the bank
   },
@@ -90,8 +92,33 @@ local DEFAULTS = {
   copyOut = {},              -- [character - realm][affix family or "item:" .. id] = true: left out of the copies
   echoBuild = {},            -- [character - realm] = the pasted build code or link
   friends = {
-    notify = true,           -- say in the chat who is online
+    notify = true,           -- say in the chat who is online; name = what the player wants to be called, if set
+    findable = true,         -- others can add the player by that name
+    side = true,             -- the list beside the friends window of the game
     realms = {},             -- [realm] = the friends and our own characters there, see Friends.lua
+  },
+  characters = {             -- see Characters.lua
+    list = {},               -- [character - realm] = what that character has
+    warband = {},            -- [realm] = the bags and the gold of the Warband Bank
+    pools = {},              -- [realm] = what the account can spend in the skill tree
+    seeded = false,          -- the characters the statistics know were taken over
+    sort = "level", down = true,
+  },
+  info = {                   -- the strip of InfoBar.lua: shown, at the lower edge of the screen, and its values
+    bar = false,
+    bottom = false,
+    order = {},              -- the keys of all values, once the player has moved one
+    values = { fps = true, ms = true, memory = true, clock = false,
+      ashes = true, freeAshes = true, rate = false, shards = true, freeShards = false, artisan = true,
+      essence = false, orbs = true, marks = false, watched = false, bonus = true, offerings = true, rerolls = false,
+      quests = true, dungeons = true, portals = false, session = true,
+      friends = false, gameFriends = false,
+      gold = false, bags = false, durability = false, level = false, xp = false },
+    buttons = {              -- the icons of QuickButtons.lua
+      waystones = true, bank = true, guild = false, mail = true, auction = true, vendor = true, repair = true,
+      sell = false, anvil = true, forge = false,
+      window = true, characters = false, stats = false, board = true, tree = true, echoes = false, finder = false,
+      reset = true, portal = false, auto = false, reload = false },
   },
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for
@@ -410,8 +437,10 @@ function BE.OnReady(fn) starters[#starters + 1] = fn end
 local function onLoaded(name)
   if name ~= ADDON then return end
   BE.Off("ADDON_LOADED", onLoaded)
-  BetterEbonDB = fill(type(BetterEbonDB) == "table" and BetterEbonDB or {}, DEFAULTS)
+  local new = type(BetterEbonDB) ~= "table"
+  BetterEbonDB = fill(new and {} or BetterEbonDB, DEFAULTS)
   BE.db = BetterEbonDB
+  if new then BE.db.setup.open = true end      -- the first time on this account
 end
 
 local function onLogin()

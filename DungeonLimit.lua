@@ -9,7 +9,7 @@
 -- one there does it. The same answer of the server names dungeons that would start fresh, but only this character's
 -- own on Normal: the button shows them and never depends on them. What was reset, the game says in the chat.
 --
--- ContractRun.lua asks Wait() before its auto mode searches again.
+-- ContractRun.lua asks Wait() before its auto mode searches again, InfoBar.lua shows Count().
 
 local _, BE = ...
 local UI = BE.UI
@@ -58,6 +58,11 @@ function L.Wait()
   return left, format("%d:%02d", floor(seconds / 60), seconds % 60)
 end
 
+-- How many dungeons of the hour are used up, and of how many; nil while there is no limit for this character.
+function L.Count()
+  if limited then return used(), cap end
+end
+
 -- ----------------------------------------------------------------- bar --
 
 local function showSlots()
@@ -69,6 +74,8 @@ local function showSlots()
   GameTooltip:AddLine("Your whole account shares them. Raids do not count. An Elixir of Renewal gives them all back.",
     0.7, 0.7, 0.7, true)
 end
+
+L.ShowSlots = showSlots
 
 -- Why there is nothing to reset since the last time, or the game would not do it by the rules of its own menu; nil if
 -- it would.
@@ -84,6 +91,7 @@ end
 local function paintReset()
   local reason = whyNot()
   if reason then okSince = nil end
+  if not bar then return end               -- it was one of the quick buttons
   bar.reset:SetLabel(okSince and "|cffffd100OK?|r" or "Reset")
   bar.reset:SetSelected(okSince)
   bar.reset:SetActive(not reason)
@@ -140,6 +148,13 @@ local function reset()
   end)
   ResetInstances()
   L.AskSoon()
+end
+
+-- For QuickButtons.lua, which asks "OK?" by itself.
+L.WhyNot = whyNot
+
+function L.Reset()
+  if not whyNot() then reset() end
 end
 
 local function showSaved()

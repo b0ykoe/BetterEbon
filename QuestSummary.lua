@@ -5,7 +5,8 @@
 -- auction house. A click on an item gets it from where the player is: out of the open bank (BankPull.lua), from the
 -- open merchant (Vendor.lua), else it searches the auction house. S.Act() does that for other lists as well.
 --
--- What crafted items are made of comes from Recipes.lua, what lies in the banks from Bank.lua. The page
+-- What crafted items are made of comes from Recipes.lua, what lies in the banks from Bank.lua, and what the other
+-- characters have from Characters.lua. The page
 -- reads the quest log and the bags when it opens and when one of them changes; nothing runs while it is
 -- closed.
 --
@@ -242,14 +243,20 @@ local function wantedItems(wishes)
 end
 
 -- Where an item is: item.bags, item.stored and item.where (how many lie in the banks, and in which), and
--- item.have for all of them. The quest log counts only the bags.
-local function locate(item)
+-- item.have for all of them. The quest log counts only the bags. others: with item.far, how many the other characters
+-- have, and item.holders, who; not for what a merchant sells, that is quicker to buy.
+local function locate(item, others)
   item.bags = max(item.have, GetItemCount(item.id or item.name) or 0)
   item.stored, item.where = BE.Bank.Stored(item.id, item.name)
-  item.have = item.bags + item.stored
+  item.have, item.far = item.bags + item.stored, 0
+  if others and not BE.Vendor.Sells(item.id) then
+    item.far, item.holders = BE.Chars.Elsewhere(item.id, item.name)
+    item.have = item.have + item.far
+  end
 end
 
--- What has to be taken out of a bank, because the bags hold too few of it: rows of their own.
+-- What has to be taken out of a bank, because the bags hold too few of it, and what of the rest another character has:
+-- rows of their own, with row.fetch or row.ask = how many.
 local function toFetch(items)
   local rows, byKey, ids = {}, {}, {}
   for _, item in ipairs(items) do
@@ -261,20 +268,30 @@ local function toFetch(items)
     if row then                 -- a quest wants it as it is, and another one as a material
       row.need = row.need + item.need
       for _, use in ipairs(item.uses) do row.uses[#row.uses + 1] = use end
-    elseif item.stored > 0 then
+    elseif item.stored > 0 or item.far > 0 then
       row = { id = item.id, name = item.name, recipe = item.recipe, need = item.need, have = item.bags,
-        bags = item.bags, stored = item.stored, where = item.where, note = item.where, uses = {} }
+        bags = item.bags, stored = item.stored, where = item.where, note = item.where, far = item.far,
+        holders = item.holders, uses = {} }
       for i, use in ipairs(item.uses) do row.uses[i] = use end
       byKey[key] = row
       rows[#rows + 1] = row
     end
   end
-  for i = #rows, 1, -1 do
-    local row = rows[i]
-    row.fetch = min(row.need - row.have, row.stored)
-    if row.fetch <= 0 then tremove(rows, i) end
+  local fetch, ask = {}, {}
+  for _, row in ipairs(rows) do
+    local lack = row.need - row.bags
+    local far = min(lack - row.stored, row.far)
+    if min(lack, row.stored) > 0 then
+      row.fetch = min(lack, row.stored)
+      fetch[#fetch + 1] = row
+    end
+    if far > 0 then
+      ask[#ask + 1] = { id = row.id, name = row.name, recipe = row.recipe, need = row.need, have = row.bags + row.stored,
+        bags = row.bags, stored = row.stored, where = row.where, note = BE.Chars.Where(row.holders),
+        holders = row.holders, uses = row.uses, ask = far }
+    end
   end
-  return rows
+  return fetch, ask
 end
 
 -- What the materials for the missing ones cost; nil while one of them has no price. Vendor goods
@@ -293,15 +310,16 @@ local function craftCost(item)
 end
 
 -- Everything the quests need, as lists: what is to be crafted, the materials for it, other items, and what of all
--- that has to be taken out of a bank. The last value: whether names are still loading. wishes: with the wishlist.
-local function breakDown(wishes)
+-- that has to be taken out of a bank. Then whether names are still loading, and what another character has to send.
+-- wishes: with the wishlist, others: what other characters have counts as well.
+local function breakDown(wishes, others)
   local craft, other, mats, byId = {}, {}, {}, {}
   local quests, stored = wantedItems(wishes), {}
   local loading = false
 
   for _, item in ipairs(quests) do
-    item.id = item.id or BE.Bank.IdOf(item.name)
-    locate(item)
+    item.id = item.id or BE.Bank.IdOf(item.name) or others and BE.Chars.IdOf(item.name) or nil
+    locate(item, others)
     local missing = item.need - item.have
     if missing > 0 and item.recipe then
       craft[#craft + 1] = item
@@ -318,7 +336,7 @@ local function breakDown(wishes)
         local mat = byId[id]
         if not mat then
           mat = { id = id, name = BE.ItemName(id), need = 0, have = 0, uses = {} }
-          locate(mat)
+          locate(mat, others)
           byId[id] = mat
           mats[#mats + 1] = mat
           if not mat.name then loading = true end
@@ -353,7 +371,8 @@ local function breakDown(wishes)
     if not item.merged then stored[#stored + 1] = item end
   end
   for _, mat in ipairs(cfg.mats and mats or {}) do stored[#stored + 1] = mat end
-  return craft, mats, other, toFetch(stored), loading
+  local fetch, ask = toFetch(stored)
+  return craft, mats, other, fetch, loading, ask
 end
 
 -- What the quests want crafted, without what lies in the bags and banks: item.recipe, item.need - item.have, item.uses.
@@ -388,7 +407,7 @@ end
 
 -- Rows for the list, a line that sums them up, and whether names are still loading.
 local function collect()
-  local craft, mats, other, fetch, loading = breakDown(cfg.wishes)
+  local craft, mats, other, fetch, loading, ask = breakDown(cfg.wishes, cfg.others)
   local vendor, auction = {}, {}
   for _, mat in ipairs(mats) do
     local part = BE.Vendor.Sells(mat.id) and vendor or auction
@@ -406,7 +425,7 @@ local function collect()
     rows[#rows + 1] = { header = title, note = note }
     for _, item in ipairs(items) do
       rows[#rows + 1] = item
-      item.take, item.buy = item.fetch or 0, item.fetch and 0 or max(0, item.need - item.have)
+      item.take, item.buy = item.fetch or 0, (item.fetch or item.ask) and 0 or max(0, item.need - item.have)
       if counted and lacks(item) then
         local each = eachOf(item.id, item.name)
         missing = missing + 1
@@ -415,6 +434,7 @@ local function collect()
     end
   end
   section(true, "Take out of the bank", "you have these, but not in your bags", fetch)
+  section(true, "On your other characters", "send them, or put them in the Warband Bank there", ask)
   section(cfg.mats, "From a vendor", "a list of these comes up at the merchant who sells them", vendor, true)
   section(cfg.mats, "Materials", "to buy or gather, for everything you still have to craft", auction, true)
   -- the materials and what is made of them are not added together
@@ -484,8 +504,9 @@ end
 S.Search = search
 
 -- What a click on an item does, wherever it is listed. item: id, name, take = how many of the missing ones lie in the
--- banks, buy = how many have to be bought.
+-- banks, buy = how many have to be bought; ask = how many another character has to send, then only that counts.
 local function plan(item)
+  if item.ask then return AuctionFrame and AuctionFrame:IsVisible() and "search" or "holder" end
   if item.take > 0 and BE.Pull.IsOpen() then return "take" end
   if BE.Vendor.Quote(item.id, item.name, item.buy) then return "buy" end
   if AuctionFrame and AuctionFrame:IsVisible() then return "search" end
@@ -499,6 +520,7 @@ local HINTS = {
   bank = "Open your bank, then a click here takes it out",
   vendor = "Open a merchant who sells it, then a click here buys it",
   search = "Click: search the auction house",
+  holder = "Click: show the character who has most of it",
 }
 
 -- The same in words, for the tooltip.
@@ -520,6 +542,8 @@ function S.Act(item)
     BE.Vendor.Buy(item.id, item.name, item.buy)
   elseif what == "open" then
     toolbelt("bank", "OpenBank")()
+  elseif what == "holder" then
+    BE.CharactersPage.Show(item.holders[1].key, item.id)
   elseif what == "search" then
     if item.name then search(item.name, "quests") end
   else
@@ -584,6 +608,10 @@ local function createRow(row)
     for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
     GameTooltip:AddLine(format("You have %d in your bags%s.", item.bags, item.stored > 0 and ", " .. item.where or ""),
       0.7, 0.7, 0.7, true)
+    if item.holders and #item.holders > 0 then
+      GameTooltip:AddLine("On your other characters:", 1, 0.82, 0)
+      BE.Chars.AddHolders(GameTooltip, item.holders)
+    end
     if not BE.Bank.Seen() then
       GameTooltip:AddLine("Open your bank once, then the Extended Bank and the Warband Bank count, too.",
         0.7, 0.7, 0.7, true)
@@ -593,7 +621,7 @@ local function createRow(row)
       GameTooltip:AddLine(each and format("Sold by vendors, %s each.", coins(each)) or "Sold by trade vendors.",
         0.4, 0.65, 1)
     end
-    if not item.fetch then addPriceLines(item) end
+    if not item.fetch and not item.ask then addPriceLines(item) end
     UI.Hint(S.ActText(item))
     GameTooltip:Show()
   end)
@@ -605,6 +633,8 @@ local function updateRow(row, item)
   local each = BE.Vendor.Price(item.id)
   if item.fetch then
     row.price:SetText(format("|cff80d6a0take %d|r", item.fetch))
+  elseif item.ask then
+    row.price:SetText(format("|cffc8a0ffsend %d|r", item.ask))
   elseif BE.Vendor.Sells(item.id) then
     row.price:SetText((each and item.buy > 0 and coins(each * item.buy) .. "  " or "") .. "|cff60a0ffvendor|r")
   else
@@ -658,6 +688,8 @@ function S.BuildPage(parent, top)
   check("limit", "Up to the daily limit",
     "Counts every contract as often as you can still turn it in today, a weekly one this week, for example 2x 10. Off: every contract counts once.")
   check("wishes", "Wishlist", "Also what the wishlist beside the profession window needs, until you have the finished items.")
+  check("others", "Other characters", "Also what your other characters on this realm had in their bags and banks when "
+    .. "you last played them, if it can be sent. It counts as if you had it, and a list of its own says who has it.")
   local status = page:Status()
   local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 

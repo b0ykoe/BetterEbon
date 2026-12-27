@@ -37,7 +37,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `QuestLog.lua` | reading and abandoning quests |
 | `HeroBoard.lua` | AutoHeroBoard: what to accept and turn in next |
 | `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that searches, enters and leaves again, by click or with its auto mode |
-| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it, and the answer for the auto mode of `ContractRun.lua` |
+| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, and the answer for the auto mode of `ContractRun.lua` |
 | `Portals.lua` | open Demonic Portals: the bar with the arrow, travel to the waystone next to one, and the marks on the world map |
 | `Stats.lua` | counts what every character earns, how long it takes and where: totals, days, hours, sessions, runs, and a log of dungeons, portals and contracts. The counters are listed at its top |
 | `Charts.lua` | the charts of that page: lines or bars with a legend, small lines, and a map of squares |

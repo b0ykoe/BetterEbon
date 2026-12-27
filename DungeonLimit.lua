@@ -5,6 +5,9 @@
 -- hidden in the Raid Info window. We ask after every loading screen and when the instance tracker has news (a boss
 -- died), and count the time down ourselves.
 --
+-- The bar also has the game's own "Reset all instances" on a button. The same answer of the server names the dungeons
+-- that would start fresh. A click asks "OK?" on the button itself, a second one there does it.
+--
 -- ContractRun.lua asks Wait() before its auto mode searches again.
 
 local _, BE = ...
@@ -18,12 +21,16 @@ local floor, ceil = math.floor, math.ceil
 local tremove, sort = table.remove, table.sort
 
 local ASK_DELAY = 1         -- seconds: events come in bursts
+local OK_TIME = 4           -- seconds the button waits for the second click
+local OK_AFTER = 0.3        -- seconds until that one counts, so that a double click is not an answer
 
 local bar
 local limited = false       -- whether the limit holds for this character: not below level 80, nor before an answer
 local cap = 10
 local slots = {}            -- the dungeons of the hour, the one that comes back first on top: { name, ends, cleared }
 local full = false          -- no slot was left at the last look
+local saved = {}            -- the dungeons this character has begun or cleared, as text: { name, how far }
+local okSince               -- when the button began to ask "OK?"
 
 local function settings() return BE.db.limit end
 
@@ -58,12 +65,68 @@ local function showSlots()
     0.7, 0.7, 0.7, true)
 end
 
+-- Why there is nothing to reset or the game would not do it, by the rules of its own menu; nil if it would.
+local function whyNot()
+  if IsInInstance() then return "Leave the dungeon first." end
+  if (GetNumPartyMembers() > 0 or GetNumRaidMembers() > 0) and not IsPartyLeader() then
+    return "Only the leader of your group can do that."
+  end
+  if HasLFGRestrictions and HasLFGRestrictions() then return "Not in a group of the Dungeon Finder." end
+  if #saved == 0 then return "Nothing to reset: every dungeon starts fresh already." end
+end
+
+local function paintReset()
+  local reason = whyNot()
+  if reason then okSince = nil end
+  bar.reset:SetLabel(okSince and "|cffffd100OK?|r" or "Reset")
+  bar.reset:SetSelected(okSince)
+  bar.reset:SetActive(not reason)
+  bar.reset.tipHint = not reason and (okSince and "Click: yes, reset them now" or "Two clicks: reset them") or nil
+  if GameTooltip:IsShown() and GameTooltip:IsOwned(bar.reset) then         -- the mouse is on it: say the new text
+    bar.reset:GetScript("OnEnter")(bar.reset)
+  end
+end
+
+local function stopAsking()
+  okSince = nil
+  paintReset()
+end
+
+local function showSaved()
+  local reason = whyNot()
+  if reason then GameTooltip:AddLine(reason, 0.89, 0.23, 0.23, true) end
+  for _, dungeon in ipairs(saved) do
+    GameTooltip:AddDoubleLine(dungeon[1], dungeon[2], 1, 1, 1, 0.7, 0.7, 0.7)
+  end
+  GameTooltip:AddLine("This does not give back a dungeon of the hour.", 0.7, 0.7, 0.7, true)
+end
+
 local function build()
   bar = UI.Bar(22, settings(), showSlots, function() L.Toggle() end, "Turns the bar off. /be dungeons brings it back.")
   bar.text = UI.Text(bar, "GameFontHighlightSmall")
   bar.text:SetPoint("LEFT", 8, 0)
+
+  bar.reset = UI.Button(bar, "", 46, function()
+    if whyNot() then return stopAsking() end
+    if not okSince then
+      okSince = GetTime()
+      BE.After("limit.ok", OK_TIME, stopAsking)
+      paintReset()
+    elseif GetTime() - okSince >= OK_AFTER then
+      BE.Cancel("limit.ok")
+      stopAsking()
+      ResetInstances()              -- the game says in the chat which ones it has reset
+      L.AskSoon()
+    end
+  end)
+  bar.reset:SetHeight(18)
+  bar.reset:SetPoint("RIGHT", -44, 0)
+  bar.reset.tipMore = showSaved
+  UI.Tip(bar.reset, "Reset dungeons",
+    "All bosses are back the next time you walk in, also in a dungeon you have not finished. The same as \"Reset all "
+      .. "instances\" in the menu of your portrait.")
   bar.note = UI.Text(bar, "GameFontHighlightSmall", "RIGHT")
-  bar.note:SetPoint("RIGHT", -44, 0)
+  bar.note:SetPoint("RIGHT", bar.reset, "LEFT", -8, 0)
 end
 
 -- The countdown runs only while the bar is on screen: once a second when no slot is left, else once a minute.
@@ -88,8 +151,9 @@ local function refresh()
       local left = minutes(slots[1].ends)
       pause = slots[1].ends - GetTime() - (left - 1) * 60 + 0.1
       bar.text:SetText(format("%d of %d dungeons this hour", count, cap))
-      bar.note:SetText(format("|cff909090one back in %d min|r", left))
+      bar.note:SetText(format("|cff909090+1 in %d min|r", left))
     end
+    paintReset()
     BE.After("limit.tick", pause, refresh)
   end
   if bar then UI.Show(bar, shown) end
@@ -100,10 +164,12 @@ end
 local function ask() RequestRaidInfo() end
 
 local function askSoon() BE.Once("limit.ask", ASK_DELAY, ask) end
+L.AskSoon = askSoon
 
 -- "<cap>|<seconds before a new dungeon>|<name>~<seconds until its slot is back>~<cleared 0/1>;...|<saved>|<limited 0/1>"
+-- saved: "<name>~<bosses dead>~<bosses>~<cleared 0/1>;..."
 local function read(body)
-  local most, _, list, _, held = strsplit("|", body)
+  local most, _, list, begun, held = strsplit("|", body)
   if not tonumber(most) then return end
   cap = tonumber(most)
   limited = held ~= "0" and cap > 0
@@ -117,7 +183,18 @@ local function read(body)
     }
   end
   sort(slots, function(a, b) return a.ends < b.ends end)
+  saved = {}
+  for entry in gmatch(begun or "", "[^;]+") do
+    local name, dead, bosses, cleared = strsplit("~", entry)
+    saved[#saved + 1] = { name ~= "" and name or "A dungeon", cleared == "1" and "cleared"
+      or (tonumber(bosses) or 0) > 0 and format("%s of %s bosses", dead, bosses) or "begun" }
+  end
   refresh()
+end
+
+-- Only the leader of a group can reset.
+local function onGroup()
+  if bar and bar:IsShown() then paintReset() end
 end
 
 -- "OK|...": an Elixir of Renewal was drunk
@@ -149,5 +226,7 @@ BE.OnReady(function()
   BE.OnServer("SEND_RAID_RENEWAL", onRenewal)
   BE.On("PLAYER_ENTERING_WORLD", askSoon)
   BE.On("PLAYER_LEVEL_UP", askSoon)
+  BE.On("PARTY_MEMBERS_CHANGED", onGroup)
+  BE.On("PARTY_LEADER_CHANGED", onGroup)
   askSoon()
 end)

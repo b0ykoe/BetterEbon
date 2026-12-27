@@ -58,6 +58,10 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
 - A small bar shows how many you had this hour and when the next one comes back. Once you have used them all, it
   counts down by the second, and a line in the chat tells you when you can go on.
 - Point at it for the list: which dungeons they were, and when each one comes back.
+- "Reset" resets your dungeons, like "Reset all instances" in the menu of your portrait: all bosses are back the next time
+  you walk in. The first click turns the button into "OK?", a second one within four seconds does it. Point at it to see
+  which dungeons you have begun or cleared. It is gray when there is nothing to reset, inside a dungeon, and when
+  somebody else leads your group. It does not give back a dungeon of the hour.
 - It is there only while there is something to show. Drag it where you like, its cross or `/be dungeons` turns it off.
 
 ### Demonic Portals

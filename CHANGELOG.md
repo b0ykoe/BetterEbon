@@ -3,6 +3,16 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.16.0 - 2026-12-27
+
+### Added
+- Dungeon limit: "Reset" on the bar resets your dungeons, like "Reset all instances" in the menu of your portrait. The
+  first click turns the button into "OK?", a second one there does it, without a window in between. Point at it to see
+  which dungeons you have begun or cleared.
+
+### Changed
+- Dungeon limit: "+1 in 12 min" on the bar says when you get the next dungeon of the hour back.
+
 ## 1.15.1 - 2026-12-27
 
 ### Fixed

@@ -234,8 +234,9 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
 - **Remove:** you disappear from each other's list, at once or, if your friend is offline, as soon as you meet again.
 - "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
   "End the link".
-- Who is online is asked with hidden addon messages: after your login, when you open the page, and with "Look again". So
-  a friend who logs off while you look at the page stays "online" until you look again.
+- Who is online is asked with hidden addon messages: after your login, when you open the page, with "Look again", and
+  after a loading screen if the last time was more than 5 minutes ago. So a friend who logs off can stay "online" until
+  then. Friends in your group need no question.
 - **Names:** "My name" at the top of the list is what you want to be called, on all your characters and realms. Linked
   friends see it, and so does whoever you ask. Without one they see the character they have added. "Nickname ..." in the
   menu of a right click is what you call a friend: only you see it, and it goes before the name your friend has chosen.

@@ -770,8 +770,12 @@ function I.Toggle()
 end
 
 BE.OnReady(function()
-  C.OnChange(function()
+  local function paintNow()
     if strip and strip:IsVisible() then paint(true) end
+  end
+  C.OnChange(paintNow)
+  BE.Friends.OnChange(function()
+    if settings().values.friends then BE.Once("info.friends", 0.1, paintNow) end
   end)
   BE.On("PLAYER_REGEN_ENABLED", push)
   watchEditMode()

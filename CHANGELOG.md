@@ -3,6 +3,14 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.19.1 - 2026-12-27
+
+### Fixed
+- Friends: a friend could count as offline until you opened the list, even in your group. Whoever is in your group and
+  online counts as online now, right away.
+- Friends: who is online is also looked up again after a loading screen, if the last time was more than 5 minutes ago.
+- Info bar: "BE Friends" changes at the same time as the list.
+
 ## 1.19.0 - 2026-12-27
 
 ### Added

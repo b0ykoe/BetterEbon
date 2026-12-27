@@ -669,7 +669,7 @@ BE.OnReady(function()
   end)
 end)
 
-F.onChange = function()
+F.OnChange(function()
   local window = StaticPopup_Visible(REQUEST)
   if window and not F.Asks()[_G[window].data] then       -- answered on the page, taken back, or linked meanwhile
     StaticPopup_Hide(REQUEST)
@@ -679,4 +679,4 @@ F.onChange = function()
   BE.Once("friends.paint", 0.1, function()
     if page:IsVisible() then page:Refresh() end
   end)
-end
+end)

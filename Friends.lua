@@ -47,6 +47,7 @@ local PROBE_GAP = 0.2          -- between two characters asked for
 local PROBE_WAIT = 4           -- for the server's answer
 local ANSWER_WAIT = 5          -- for that of a BetterEbon, once we know that somebody is online
 local CHECK_GAP = 20           -- the page does not look for everybody again before that
+local CHECK_OLD = 300          -- nor does a loading screen
 local LIST_BYTES = 160         -- of our characters in one message, which can have 254 in all
 local NICK_BYTES = 32          -- of the name somebody gives themself
 local FIND_WAIT = 2.5          -- for the answers of those who are called that
@@ -96,8 +97,13 @@ local factionAt
 
 local TOKENS = {}              -- "Death Knight" -> "DEATHKNIGHT"
 
+local watchers = {}
+
+-- fn runs after every change of the list or of who is online, so it has to merge bursts.
+function F.OnChange(fn) watchers[#watchers + 1] = fn end
+
 local function changed()
-  if F.onChange then F.onChange() end
+  for i = 1, #watchers do watchers[i]() end
 end
 
 -- -------------------------------------------------------------- people --
@@ -196,6 +202,7 @@ local function setOnline(person, name, zone, linked)
 end
 
 local function setOffline(name)
+  if UnitIsConnected(name) then return end       -- only known of our group: the game sees that character online
   local person = byName[lower(name)]
   if person and online[person] and lower(online[person].name) == lower(name) then
     online[person] = nil
@@ -762,6 +769,26 @@ local function readList()
   end
 end
 
+-- Who is in our group is online, whether our questions have found that character or not.
+local function readGroup()
+  local raid = GetNumRaidMembers()
+  for i = 1, raid > 0 and raid or GetNumPartyMembers() do
+    local unit = (raid > 0 and "raid" or "party") .. i
+    local name, server = UnitName(unit)
+    local person = name and (server or "") == "" and byName[lower(name)]
+    if person and not UnitIsConnected(unit) then
+      setOffline(name)
+    elseif person and not (online[person] and online[person].name == name) then
+      local _, class = UnitClass(unit)
+      fillChar(person, name, class, UnitLevel(unit))
+      setOnline(person, name)
+      if lastCheck > 0 and not isQuiet(person) then F.Look(person) end       -- before: the first check asks everybody
+    end
+  end
+end
+
+local function readGroupSoon() BE.Once("friends.group", 0.3, readGroup) end
+
 -- ------------------------------------------------------- for the page --
 
 function F.People() return realm.people end
@@ -1064,6 +1091,17 @@ BE.OnReady(function()
   BE.Update.onSearch = onSearch
   BE.On("CHAT_MSG_SYSTEM", onSystem)
   BE.On("FRIENDLIST_UPDATE", function() BE.Once("friends.list", 0.2, readList) end)
+  BE.On("PARTY_MEMBERS_CHANGED", readGroupSoon)
+  BE.On("RAID_ROSTER_UPDATE", readGroupSoon)
+  BE.On("PARTY_MEMBER_ENABLE", readGroupSoon)
+  BE.On("PARTY_MEMBER_DISABLE", readGroupSoon)
+  readGroupSoon()
+  -- Nobody tells us about a friend who logs off and is not on this character's own list, and an answer can get lost.
+  BE.On("PLAYER_ENTERING_WORLD", function()
+    BE.Once("friends.world", 5, function()
+      if lastCheck > 0 and GetTime() - lastCheck > CHECK_OLD then F.Check() end
+    end)
+  end)
   BE.On("PLAYER_LOGOUT", function()
     mine()
     cfg.left = { name = me, at = time() }

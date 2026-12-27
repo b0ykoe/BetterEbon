@@ -208,21 +208,22 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
 - Shows who is online. Click a friend to whisper, shift click to invite, right click for more.
 - Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A friend
   can have several characters and a note.
-- **Link:** two friends who both have BetterEbon and each other in the list are linked automatically, once both are online
-  on characters the other one has added. Then you see each other on every character, new ones included, with level, class
-  and zone. A line in the chat tells when a linked friend comes online, and after your login who is there.
-- Is somebody in your list who has not added you? "Link" asks, and your friend can accept. "waiting" beside the name means
-  that your request has arrived, "no answer" that nothing has come back yet.
+- Whoever you add by hand is asked, too, if BetterEbon is there and both of you are online: a window says who has added
+  them, with "Accept" and "Decline". Escape closes it for later, the request stays on the page "Friends". Friends added
+  from the game's own list are asked only when you click "Link".
+- **Link:** once accepted you are linked and see each other on every character, new ones included, with level, class and
+  zone. A line in the chat tells when a linked friend comes online, and after your login who is there. Two friends who
+  have each other in the list already are linked automatically, without a question.
+- "waiting" beside a name means that your request has arrived, "no answer" that nothing has come back yet.
 - "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
   "End the link".
 - Who is online is asked with hidden addon messages: after your login, when you open the page, and with "Look again". So
   a friend who logs off while you look at the page stays "online" until you look again.
-- **You:** "My name" at the top of the list is what linked friends see instead of the name of your character. "Characters"
-  shows yours. Each one is shared by itself once you have logged in with it; "Hide" keeps one to yourself, and
-  a shift right click takes a deleted one off.
-- Linked friends get that name, the names, classes and levels of your characters and your zone. Somebody you ask with
-  "Link" sees that name and the character you ask from, with class and level. BetterEbon finds out by itself whether those
-  in your list have you in theirs; the players themselves see nothing of it unless they do.
+- **You:** "Characters" at the top of the list shows yours. Each one is shared by itself once you have logged in with it;
+  "Hide" keeps one to yourself, and a shift right click takes a deleted one off.
+- Linked friends get the names, classes and levels of your characters and your zone. Somebody you ask sees the character
+  you ask from, with class and level. BetterEbon also finds out by itself whether the others in your list have you in
+  theirs; the players see nothing of it unless they do. The name of your account is never read or sent.
 - Friends of the other faction are reached only if the server lets you whisper to them.
 
 ### Statistics

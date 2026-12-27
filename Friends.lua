@@ -10,10 +10,11 @@
 --
 -- Two friends who both have BetterEbon can link their lists. That happens by itself once each has the other
 -- one in the list: whoever looks for a friend also asks that BetterEbon whether it knows us, which nobody
--- notices if it does not. Otherwise one asks, and the other one has to accept. They then share a key nobody
--- else knows, and whoever writes with it is that friend, on whichever character.
--- Only linked friends are told anything: the name we gave ourselves, our characters with class and level, and
--- the zone we are in. A character of ours is in that list once we have been online with it, unless it is hidden.
+-- notices if it does not. Otherwise one asks, and the other one has to accept; adding somebody by hand asks,
+-- too. They then share a key nobody else knows, and whoever writes with it is that friend, on whichever character.
+-- Only linked friends are told anything: our characters with class and level, and the zone we are in.
+-- There is no name for the account: the game does not tell it to addons, and it is what the player logs in with.
+-- A character of ours is in that list once we have been online with it, unless it is hidden.
 --
 -- Nothing polls: friends are looked for after the login, when the page opens and on a click. A linked friend
 -- who logs in says so. The page is in FriendsPage.lua.
@@ -36,7 +37,6 @@ local PROBE_GAP = 0.2          -- between two characters asked for
 local PROBE_WAIT = 4           -- for the server's answer
 local CHECK_GAP = 20           -- the page does not look for everybody again before that
 local LIST_BYTES = 160         -- of our characters in one message, which can have 254 in all
-local NICK_BYTES = 32
 local MAX_CHARS = 60           -- of one friend
 local MAX_ASKS = 20            -- open requests
 local DAY = 86400
@@ -44,14 +44,15 @@ local ASK_KEPT, ENDED_KEPT, MINE_KEPT = 30 * DAY, 90 * DAY, 180 * DAY
 
 local cfg                      -- { notify, realms, left, name }; name: what our friends shall call us
 local realm                    -- this realm's: { people, mine, rev, asks, ended, refused }
-                               --   people: { name, nick, note, chars = { [name] = { class, level, seen } }, key, state, rev }
-                               --     name: the character it began with; nick: what the friend wants to be called
+                               --   people: { name, note, chars = { [name] = { class, level, seen } }, key, state, rev }
+                               --     name: the character it began with
                                --     state: nil, "asked" (by us, no answer yet) or "linked"
                                --     heard: our request has arrived there, and waits for an answer
                                --     offer: the key we have proposed to a friend we are not linked with
                                --     apart: we do not want the link, so it does not come by itself
                                --   mine: our characters, [name] = { class, level, seen, hidden }; rev: grows with each change
-                               --   asks: [name] = { key, class, level, nick, at }, requests of others
+                               --   asks: [name] = { key, class, level, at, shown }, requests of others
+                               --     shown: the player has seen the window for it
                                --   ended: [key] = when; refused: [lower case name] = true
 local me                       -- our name
 local byName, byKey = {}, {}   -- lower case name / key -> person
@@ -97,16 +98,7 @@ local function cleanName(text)
   return upper(sub(name, 1, 1)) .. lower(sub(name, 2))
 end
 
--- What a player calls themself: any text, but nothing that could break a message or a line of ours.
-local function cleanNick(text)
-  text = BE.Trim(gsub(text or "", "[%c|;]", ""))
-  if #text > NICK_BYTES then           -- not in the middle of a letter, which can have several bytes
-    text = gsub(sub(text, 1, NICK_BYTES), "[\192-\255][\128-\191]*$", "")
-  end
-  return text ~= "" and text or nil
-end
-
-function F.NameOf(person) return person.nick or person.name end
+function F.NameOf(person) return person.name end
 
 local function dropPerson(person)
   for i = #realm.people, 1, -1 do
@@ -131,7 +123,7 @@ local function claim(person, name)
     -- nobody can be reached there any more: the same friend, who has linked with us a second time
     if not next(other.chars) then
       if other.key then realm.ended[other.key] = time() end
-      person.note, person.nick = person.note or other.note, person.nick or other.nick
+      person.note = person.note or other.note
       dropPerson(other)
     end
   end
@@ -223,14 +215,14 @@ local function sayOffer(name, key)
   if not F.IsHidden() then say(name, "M;" .. key) end
 end
 
--- "Q": may we link our lists?
+-- "Q": may we link our lists? The empty end of it was a name for the account before BetterEbon 1.18.
 local function sayRequest(name, key)
   if F.IsHidden() then return end
   local own = mine()
-  say(name, format("Q;%s;%s;%d;%s", key, own.class, own.level, cfg.name or ""))
+  say(name, format("Q;%s;%s;%d;", key, own.class, own.level))
 end
 
--- "C": our name and characters, in as many messages as they need. last: this character has just been
+-- "C": our characters, in as many messages as they need, with an empty field like "Q". last: this character has just been
 -- hidden, and the list without it is the last thing it says.
 local function sayList(name, key, last)
   if F.IsHidden() and not last then return end
@@ -247,7 +239,7 @@ local function sayList(name, key, last)
     end
   end
   parts[#parts + 1] = text
-  for i = 1, #parts do say(name, format("C;%s;%d;%d;%d;%s;%s", key, realm.rev, i, #parts, cfg.name or "", parts[i])) end
+  for i = 1, #parts do say(name, format("C;%s;%d;%d;%d;;%s", key, realm.rev, i, #parts, parts[i])) end
 end
 
 -- ------------------------------------------------------ who is online? --
@@ -271,7 +263,7 @@ local function finish(result)
   BE.After("friends.probe", PROBE_GAP, probeNext)
 end
 
--- Our name or our characters have changed. Linked friends we know to be online get the news now, the
+-- Our characters have changed. Linked friends we know to be online get the news now, the
 -- others with the next message.
 local function mineChanged(last)
   realm.rev = realm.rev + 1
@@ -468,12 +460,10 @@ end
 
 -- Somebody would like to link with us.
 local function onRequest(person, sender, key, body)
-  local class, level, nick = match(body, "^(%u+);(%d+);(.*)$")
+  local class, level = match(body, "^(%u+);(%d+);")
   if not class then return end
-  nick = cleanNick(nick)
   local known = byName[lower(sender)]
   if person then                                   -- accepted already
-    person.nick = nick or person.nick
     if person.state ~= "linked" then setLinked(person, key) end
     claim(person, sender)
     fillChar(person, sender, class, level)
@@ -483,7 +473,6 @@ local function onRequest(person, sender, key, body)
     if not F.IsHidden() then say(sender, "N;" .. key) end
     return
   elseif isWanted(known, sender) then              -- is in our list: no question
-    known.nick = nick or known.nick
     fillChar(known, sender, class, level)
     return meet(known, sender, key, sayRequest)
   elseif realm.refused[lower(sender)] then
@@ -491,15 +480,17 @@ local function onRequest(person, sender, key, body)
   end
   local asks, count = realm.asks, 0
   for _ in pairs(asks) do count = count + 1 end
-  local new = not asks[sender]
-  if new and count >= MAX_ASKS then return end
+  local before = asks[sender]
+  local new = not before or before.key ~= key
+  if not before and count >= MAX_ASKS then return end
   asks[sender] = { key = key, class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
-    nick = nick, at = time() }
+    at = time(), shown = not new and before.shown or nil }
   if not F.IsHidden() then say(sender, "R;1;" .. key) end
   if new then
-    BE.Print(playerLink(sender) .. (nick and " (" .. nick .. ")" or "") .. " would like to link friends lists with you. |cffffd100/be friends|r to answer.")
+    BE.Print(playerLink(sender) .. " has added you as a friend. |cffffd100/be friends|r to answer.")
   end
   changed()
+  F.onAsk()
 end
 
 local function onStatus(person, sender, kind, body)
@@ -519,7 +510,7 @@ local function onStatus(person, sender, kind, body)
 end
 
 local function onList(person, body)
-  local rev, i, count, nick, text = match(body, "^(%d+);(%d+);(%d+);([^;]*);(.*)$")
+  local rev, i, count, text = match(body, "^(%d+);(%d+);(%d+);[^;]*;(.*)$")
   rev, i, count = tonumber(rev), tonumber(i), tonumber(count)
   if not rev or i < 1 or i > count or count > 20 then return end
   local list = lists[person]
@@ -544,11 +535,12 @@ local function onList(person, body)
         seen = person.chars[name] and person.chars[name].seen }
     end
   end
-  person.rev, person.nick = rev, cleanNick(nick)
+  person.rev = rev
   -- the list always has the character it comes from, unless that one has just been hidden
   if online[person] and not chars[online[person].name] then online[person] = nil end
   if found > 0 then
     person.chars = chars
+    if not chars[person.name] then person.name = charsOf(person)[1] end        -- deleted or hidden by now
     reindex()
   end
   changed()
@@ -664,12 +656,6 @@ function F.Notify() return cfg.notify end
 function F.SetNotify(value) cfg.notify = value end
 
 function F.Mine() return realm.mine end
-function F.MyName() return cfg.name end
-
-function F.SetMyName(text)
-  cfg.name = cleanNick(text)
-  mineChanged()
-end
 
 function F.SetHidden(name, value)
   local own = realm.mine[name]
@@ -686,7 +672,7 @@ function F.Forget(name)
   mineChanged()
 end
 
--- Returns whether the name is in the list now.
+-- Adds a character by hand, and asks the player there. Returns whether the name is in the list now.
 function F.Add(text)
   local name = cleanName(text)
   if not name then
@@ -699,12 +685,9 @@ function F.Add(text)
     BE.Print(format("%s is in your list already, as %s.", name, F.NameOf(byName[lower(name)])))
     return true
   end
-  if realm.asks[name] and not F.IsHidden() then
-    F.Accept(name)                       -- both have added each other
-  else
-    realm.refused[lower(name)] = nil
-    F.Look(newPerson(name))
-  end
+  local person = newPerson(name)
+  realm.refused[lower(name)] = nil
+  if F.IsHidden() then F.Look(person) else F.Ask(person) end
   return true
 end
 
@@ -796,7 +779,6 @@ function F.Accept(name)
   realm.asks[name], realm.refused[lower(name)] = nil, nil
   person.key, person.state, person.rev, person.heard = ask.key, "linked", nil, nil
   person.offer, person.apart = nil, nil
-  person.nick = ask.nick or person.nick
   reindex()
   fillChar(person, name, ask.class, ask.level)
   F.Look(person)
@@ -827,6 +809,8 @@ BE.OnReady(function()
   end
   realm = cfg.realms[name]
   mine()
+  cfg.name = nil                                   -- the name for the account is gone, that of friends as well
+  for _, person in ipairs(realm.people) do person.nick = nil end
   forget(realm.asks, ASK_KEPT)
   forget(realm.ended, ENDED_KEPT)
   local before, after = 0, 0
@@ -850,5 +834,8 @@ BE.OnReady(function()
 
   local left = cfg.left
   local reloaded = type(left) == "table" and left.name == me and time() - left.at < RELOAD
-  BE.After("friends.login", LOGIN_DELAY, function() F.Check(not reloaded) end)
+  BE.After("friends.login", LOGIN_DELAY, function()
+    F.Check(not reloaded)
+    F.onAsk()
+  end)
 end)

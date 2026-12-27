@@ -3,6 +3,16 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.18.0 - 2026-12-27
+
+### Added
+- Friends: a window tells you when somebody adds you, with "Accept" and "Decline". Escape closes it for later; the request
+  stays on the page "Friends". It comes when somebody types your name or targets you and clicks "Add", or clicks "Link".
+
+### Changed
+- Friends: "Add" asks the other player, unless you are in that list already. "Add from friends list" asks nobody.
+- Friends: "My name" is gone. Friends see each other by the name of the character they have added.
+
 ## 1.17.0 - 2026-12-27
 
 ### Changed

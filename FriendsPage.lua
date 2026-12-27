@@ -84,17 +84,45 @@ local function typeDialog(name, text, letters, save)
 end
 
 typeDialog("BETTEREBON_FRIEND_NOTE", "Your note about %s:", 60, F.SetNote)
-typeDialog("BETTEREBON_MY_NAME", "What shall linked friends see as your name?\n\nEmpty: the name of your character.", 24,
-  function(_, text) F.SetMyName(text) end)
 typeDialog("BETTEREBON_FRIEND_CHARS", "The characters of %s, with a comma between them:", 240, F.SetChars)
 
 local function askText(name, person, text)
-  local dialog = StaticPopup_Show(name, person and F.NameOf(person), nil, person)
+  local dialog = StaticPopup_Show(name, F.NameOf(person), nil, person)
   if not dialog then return end
   dialog.wideEditBox:SetText(text)
   dialog.wideEditBox:SetFocus()
   dialog.wideEditBox:HighlightText()
 end
+
+-- ------------------------------------------------------------ requests --
+
+local REQUEST = "BETTEREBON_FRIEND_REQUEST"
+
+-- The window for a request, once for each and one at a time. Escape is no answer: the request stays on the page.
+local function askNext()
+  if F.IsHidden() or StaticPopup_Visible(REQUEST) then return end
+  for name, ask in pairs(F.Asks()) do
+    if not ask.shown then
+      local text = what(ask)
+      local who = colored(name, ask.class) .. (text and ", " .. text .. "," or "")
+      ask.shown = StaticPopup_Show(REQUEST, who, nil, name) and true       -- no window is free: later
+      return
+    end
+  end
+end
+F.onAsk = askNext
+
+StaticPopupDialogs[REQUEST] = {
+  text = "%s has added you as a friend.\n\nAccept: you are in each other's list and see each other on every character, except hidden ones.",
+  button1 = ACCEPT, button2 = DECLINE,
+  OnAccept = function(_, name) F.Accept(name) end,
+  OnCancel = function(_, name, reason)
+    if reason == "clicked" then F.Decline(name) end
+  end,
+  OnHide = function() BE.After("friends.request", 0.5, askNext) end,
+  sound = "igPlayerInvite",
+  timeout = 0, whileDead = 1, hideOnEscape = 1, noCancelOnEscape = 1,
+}
 
 -- ---------------------------------------------------------------- menu --
 
@@ -156,7 +184,7 @@ end
 
 local function matches(person, terms)
   if #terms == 0 then return true end
-  local text = { person.name, person.note or "", person.nick or "" }
+  local text = { person.name, person.note or "" }
   for name in pairs(person.chars) do text[#text + 1] = name end
   return BE.HasAll(lower(concat(text, " ")), terms)
 end
@@ -247,7 +275,6 @@ local KINDS = {
     right = "Decline", onRight = function(item) F.Decline(item.name) end,
   },
   me = {
-    left = "My name", onLeft = function() askText("BETTEREBON_MY_NAME", nil, F.MyName() or "") end,
     right = "Characters", onRight = toggleMine,
   },
   own = {
@@ -261,7 +288,7 @@ local function showTip(self)
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   if item.kind == "me" then
     GameTooltip:SetText("What linked friends see of you", 1, 0.82, 0)
-    GameTooltip:AddLine("The name you give yourself here, and your characters with level, class and zone. Every character is in that list by itself once you have logged in with it. Nobody else is told any of it.", 1, 1, 1, true)
+    GameTooltip:AddLine("Your characters with level, class and zone. Every character is in that list by itself once you have logged in with it. Nobody else is told any of it.", 1, 1, 1, true)
     UI.Hint("Click: show or hide your characters")
     return GameTooltip:Show()
   elseif item.kind == "own" then
@@ -383,7 +410,7 @@ local function updateRow(row, item)
   local char
   if item.kind == "me" then
     char = F.Mine()[UnitName("player")] or {}
-    row.name:SetText(F.MyName() or "|cff909090no name yet, friends see your character's|r")
+    row.name:SetText(colored(UnitName("player"), char.class))
     row.note:SetText(format("%d of your characters shared with linked friends%s", item.count - item.hidden,
       item.hidden > 0 and format(", %d hidden", item.hidden) or ""))
   elseif item.kind == "own" then
@@ -393,8 +420,8 @@ local function updateRow(row, item)
     row.state:SetText(char.hidden and "|cffff6060hidden|r" or "|cff40ff40shared|r")
   elseif item.kind == "ask" then
     char = item.ask
-    row.name:SetText(colored(item.name, char.class) .. (char.nick and "  |cff909090" .. char.nick .. "|r" or ""))
-    row.note:SetText((what(char) and what(char) .. ", " or "") .. "would like to link friends lists with you")
+    row.name:SetText(colored(item.name, char.class))
+    row.note:SetText((what(char) and what(char) .. ", " or "") .. "has added you as a friend")
   else
     char = person.chars[state and state.name or lastSeen(person)] or {}
     row.name:SetText(colored(F.NameOf(person), char.class) .. (person.note and "  |cff909090" .. person.note .. "|r" or ""))
@@ -436,8 +463,9 @@ function G.BuildPage(parent, top)
       box:ClearFocus()
     end
   end))
-  UI.Tip(add, "Add", "Adds the character whose name you typed, or your target. If your friend has BetterEbon and adds you "
-    .. "too, you are linked: you see each other on every character, with level, class and zone.")
+  UI.Tip(add, "Add", "Adds the character whose name you typed, or your target. If your friend has BetterEbon, a window "
+    .. "asks there whether to add you as well. Once accepted, you see each other on every character, with level, class "
+    .. "and zone. If you are in that list already, nobody is asked.")
   local import = page:Put(UI.Button(page, "Add from friends list", 0, F.Import))
   UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list stays as it is. Those who have BetterEbon and you in their list are linked with you.")
   local look = page:Put(UI.Button(page, "Look again", 0, function() F.Check() end))
@@ -470,6 +498,10 @@ function G.BuildPage(parent, top)
 end
 
 F.onChange = function()
+  local window = StaticPopup_Visible(REQUEST)
+  if window and not F.Asks()[_G[window].data] then       -- answered on the page, taken back, or linked meanwhile
+    StaticPopup_Hide(REQUEST)
+  end
   if not page or not page:IsVisible() then return end
   BE.Once("friends.paint", 0.1, function()
     if page:IsVisible() then page:Refresh() end

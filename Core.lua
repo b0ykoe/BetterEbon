@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.21.0"
+BE.version = "1.21.1"
 
 -- ------------------------------------------------------------- settings --
 
@@ -62,6 +62,7 @@ local DEFAULTS = {
     found = true, foundKept = true, flash = true, dim = true, pulse = true,       -- what a search does to the tree
     ranks = true,            -- the tooltip of a node says what more ranks bring
     rank = 25,               -- the rank asked for in NodeRanks.lua
+    order = "match",         -- of the results: "match" | "ready" | "cheap" | "dear" | "name"
     marks = {} },            -- [node id] = true: marked by the player
   marks = { fits = true, gone = true },        -- the marks of EchoMarks.lua
   colors = {},               -- [key of BE.COLORS] = { r, g, b }: only what the player has chosen

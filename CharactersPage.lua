@@ -46,7 +46,7 @@ local COLUMNS = {
   { "Gold", key = "gold", right = 424, width = 66, tip = "The gold the character carries." },
   { "Bonus", key = "bonus", right = 478, width = 48,
     tip = "What the contracts of the Spirit Healer add to its next offering." },
-  { "Ashes", key = "ashes", right = 534, width = 48, tip = "Soul Ashes of the run: what an offering brings." },
+  { "Ashes", key = "ashes", right = 534, width = 48, tip = "Soul Ashes of the run. An offering adds the bonus to them." },
   { "Offerings", key = "offerings", right = 602, width = 62,
     tip = "How many offerings it has left this week. They are all back on Tuesday, 3:00 UTC." },
   { "Note", key = "note", x = 620, width = 160, tip = "What you have written about it, see below." },
@@ -124,7 +124,7 @@ local function runText(char)
   local text = #parts > 0 and gray("Run: ") .. table.concat(parts, ", ") or ""
   local pools, free = C.Pools(char.realm), {}
   if not pools then return text end
-  for i, info in ipairs(POOLS) do free[i] = BE.Stats.Short(pools[info[1]][1]) .. " " .. info[2] end
+  for i, info in ipairs(POOLS) do free[i] = BE.Stats.Short(pools[info[1]] or 0) .. " " .. info[2] end
   return text .. gray("    Free on the account: ") .. table.concat(free, ", ")
 end
 

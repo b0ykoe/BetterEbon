@@ -482,9 +482,9 @@ function P.Find(id)
 end
 
 -- For the info bar: how many are open on this continent, the names of their zones, and [name] = how many there. Nil where
--- the server does not say anything about portals.
+-- the server does not say anything about portals, and inside a dungeon: there it does not say how many are open outside.
 function P.Open()
-  if not openMap then return nil end
+  if not openMap or IsInInstance() then return nil end
   local names, zones = {}, {}
   for _, spot in ipairs(spots) do
     local name = ZONES[spot.zone] or "?"

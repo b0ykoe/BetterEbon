@@ -18,7 +18,7 @@ local E = {}
 BE.Echoes = E
 
 local ipairs, pairs, type = ipairs, pairs, type
-local lower, format, sort = string.lower, string.format, table.sort
+local lower, format, match, sort = string.lower, string.format, string.match, table.sort
 local concat, min, max, band = table.concat, math.min, math.max, bit.band
 local GetItemCount, GetItemInfo, GetSpellInfo = GetItemCount, GetItemInfo, GetSpellInfo
 
@@ -198,6 +198,25 @@ function E.UpgradeOf(echo, quality)
     places = places - (echo.free[held] or 0)
     if places <= 0 then return held < quality and held or nil end
   end
+end
+
+-- The specialization an echo belongs to, the way the server's UI reads it: "Fire", "Mage - Fire"; nil without one.
+function E.SpecOf(id)
+  for _, family in ipairs(database[id] and database[id].families or {}) do
+    local spec = match(family, "^.+ %- (.+)$")
+    if spec then return spec, family end
+  end
+end
+
+-- How many stacks from a specialization, or from any without family, the build still misses, as far as the draws can
+-- bring them.
+function E.MissingOf(state, family)
+  local count = 0
+  for _, echo in ipairs(state.echoes) do
+    local _, own = E.SpecOf(echo.id)
+    if echo.open and own and own == (family or own) then count = count + echo.missing end
+  end
+  return count
 end
 
 -- "1x lower, 2x higher quality than in the build", or nil without a difference.

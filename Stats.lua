@@ -8,7 +8,9 @@
 --   t   seconds played            afk seconds away, not in t     co  seconds in combat
 --   m   Soul Ash multiplier x seconds it was known (mt); the average is m / mt
 --   xp  experience                l   levels
---   a   Soul Ashes                ab  Soul Ashes banked          as  Soul Ashes spent     s  Soul Shards   o  Orbs
+--   a   Soul Ashes of the run     as  of them paid in the run    s, ss  the same for Soul Shards           o  Orbs
+--   ab  Soul Ashes taken from the run to the account             ax  what the contract bonus added to them there
+--   at  Soul Ashes spent in the skill tree                       sb, sx, st  the same for Soul Shards
 --   g   gold looted and rewarded  gv  sold to merchants          au  sold at the auction house (all in copper)
 --   om  spent at merchants        oa  spent at the auction house oo  spent on anything else
 --   k   kills of the group        kb  killing blows of our own   b   bosses               d  deaths
@@ -50,6 +52,8 @@ local AWAY = 100            -- yards: whoever is that far away has left the figh
 local CACHE = "Champion's Cache"    -- the chest for everyone who has survived
 local LINGER = 15           -- seconds after its loot until the portal is over
 local LOOKING = 60          -- the longest a loot window holds that up
+local TOGETHER = 3          -- seconds in which the messages about one offering arrive
+local PRESTIGE = 10         -- the same for a Prestige
 
 local PLACES = { party = "dungeon", raid = "raid", pvp = "pvp", arena = "pvp" }
 
@@ -117,8 +121,10 @@ function S.Money(copper)
   return format("%s%dc", sign, rest)
 end
 
--- "in", "out" and "net" are gold; every other key is a counter.
+-- "in", "out" and "net" are gold, "bank" and "shardbank" what has reached the account; every other key is a counter.
 function S.Value(c, key)
+  if key == "bank" then return (c.ab or 0) + (c.ax or 0) end
+  if key == "shardbank" then return (c.sb or 0) + (c.sx or 0) end
   if key == "in" then return (c.g or 0) + (c.gv or 0) + (c.au or 0) end
   if key == "out" then return (c.om or 0) + (c.oa or 0) + (c.oo or 0) end
   if key == "net" then return S.Value(c, "in") - S.Value(c, "out") end
@@ -184,9 +190,10 @@ local function retarget()
   if act then put(act.c) end
 end
 
-local function put(key, amount)
-  for i = 1, #targets do
-    local c = targets[i]
+local function put(key, amount, into)
+  into = into or targets
+  for i = 1, #into do
+    local c = into[i]
     c[key] = (c[key] or 0) + amount
   end
 end
@@ -717,20 +724,105 @@ local function onLevel(unit)
 end
 
 -- ---------------------------------------------------------- soul ashes --
+--
+-- They and the Soul Shards go in a circle: a run collects them, an offering or the end of the run takes them to the
+-- account and adds the contract bonus, and there the skill tree spends them.
+
+-- [currency] = the counters for what the account got from the run, for the bonus on it, and for what the tree and the
+-- run itself have cost
+local CIRCLE = { ash = { "ab", "ax", "at", "as" }, shard = { "sb", "sx", "st", "ss" } }
+
+local balance               -- of the account, see BE.Characters.Balance(); nil until the server has said it
+local moved                 -- what has just moved: { into = counters, [currency] = { offered =, arrived =, spent = } }
+local ignoreUntil = 0       -- GetTime() up to which nothing of that counts
+
+-- The run is emptied in one message, what arrives comes in another one: the difference is the bonus.
+local function account()
+  local now = moved
+  moved = nil
+  if not now then return end
+  local function book(key, amount)
+    if amount ~= 0 then put(key, amount, now.into) end
+  end
+  for name, keys in pairs(CIRCLE) do
+    local offered, arrived = now[name].offered, now[name].arrived
+    if arrived == 0 then arrived = offered end          -- the balance is not known yet, so the bonus is not either
+    local bonus = offered > 0 and max(0, arrived - offered) or 0
+    book(keys[1], arrived - bonus)
+    book(keys[2], bonus)
+    book(keys[3], now[name].spent)
+  end
+  if S.Changed then S.Changed() end
+end
+
+-- It counts where the character is right now, even if a new run has begun until account() is there.
+local function move(name, what, amount)
+  if amount == 0 or GetTime() < ignoreUntil then return end
+  if time() >= hourEnds then settle() end
+  if not moved then
+    moved = { into = targets }
+    for currency in pairs(CIRCLE) do moved[currency] = { offered = 0, arrived = 0, spent = 0 } end
+  end
+  moved[name][what] = moved[name][what] + amount
+  BE.After("stats.account", TOGETHER, account)
+end
+
+local function setBalance(name, free, banked)
+  local old = balance[name]
+  local arrived = max(0, banked - old[2])
+  move(name, "arrived", arrived)
+  move(name, "spent", arrived - (free - old[1]))
+  old[1], old[2] = free, banked
+end
+
+local function onBalance(now)
+  if not now then return end
+  if not balance then
+    balance = now
+    return
+  end
+  for name in pairs(CIRCLE) do setBalance(name, now[name][1], now[name][2]) end
+end
+
+-- After "Apply Changes" the server only says that it worked. What is left then stands in the window of the tree, less the
+-- class nodes that are still picked there.
+local function readTree()
+  local tree, classes = ProjectEbonhold.SkillTree, ProjectEbonhold.ClassTree
+  local left = tree and tree.RebuildBridge and tree.RebuildBridge.Pool
+  if not (balance and left) then return end
+  for name in pairs(CIRCLE) do
+    local free = left(name)
+    if free and name == "ash" and classes and classes.PendingCost then free = free + classes.PendingCost() end
+    if free then setBalance(name, free, balance[name][2]) end
+  end
+end
+
+local function onApplied(body)
+  if body == "1" then BE.Once("stats.applied", 0.1, readTree) end       -- the window reads it too, maybe after us
+end
+
+-- A Prestige takes everything. That is neither spent nor offered.
+local function onPrestige(body)
+  if not match(body, "^OK") then return end
+  ignoreUntil, moved = GetTime() + PRESTIGE, nil
+  BE.Cancel("stats.account")
+end
+
+-- empty: the run has no Soul Ashes left, so they went to the account. A resurrection or the anchor only take a part.
+local function onHeld(name, key, before, now, empty)
+  if not before or not now or now == before then return end
+  if now > before then return add(key, now - before) end
+  if empty then return move(name, "offered", before - now) end
+  add(CIRCLE[name][4], before - now)
+end
 
 -- "<Soul Ashes of the run>;...;<20th: its Soul Shards>;..."
 local function onRun(body)
   local fields = { strsplit(";", body) }
   local a, s = tonumber(fields[1]), tonumber(fields[20])
-  if a then
-    if ashes and a > ashes then add("a", a - ashes) end
-    if ashes and a < ashes then add(a == 0 and "ab" or "as", ashes - a) end
-    ashes = a
-  end
-  if s then
-    if shards and s > shards then add("s", s - shards) end
-    shards = s
-  end
+  onHeld("ash", "a", ashes, a, a == 0)
+  onHeld("shard", "s", shards, s, a == 0)
+  ashes, shards = a or ashes, s or shards
 end
 
 local function setMultiplier(value)
@@ -984,6 +1076,7 @@ function S.SetChatty(on) BE.db.stats.chat = on and true or false end
 local LISTS = { "days", "hours", "places", "spots", "best", "taken", "log", "runs", "sessions", "drops" }
 
 local function onLogout()
+  account()
   S.Update()
   if portal then closePortal() end
   char.session.e = time()
@@ -1081,6 +1174,10 @@ local function listenToServer()
   readTier()
   BE.OnServer("SEND_PLAYER_RUN_DATA", onRun)
   BE.OnServer("SEND_PLAYER_SOUL_POINTS_MULTIPLIER", function(body) setMultiplier(tonumber(body)) end)
+  BE.OnServer("SEND_PLAYER_UPDATED_COMMITTED_SOUL_POINTS", function(body) onBalance(BE.Characters.Balance(body)) end)
+  BE.OnServer("SEND_LOADOUTS", function(body) onBalance(BE.Characters.Balance(body, true)) end)
+  BE.OnServer("SEND_SKILL_TREE_UPDATE_SPELL_CAST_RESULT", onApplied)
+  BE.OnServer("SEND_PRESTIGE_RESULT", onPrestige)
   BE.OnServer("SEND_ORB_CHARGES", onOrbs)
   BE.OnServer("SEND_HARDMODE_DATA", onTier)
   BE.OnServer("SEND_HARDMODE_SET_RESULT", onTier)

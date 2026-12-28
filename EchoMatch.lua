@@ -1,9 +1,14 @@
 -- BetterEbon - Match run: brings the current run closer to the build of EchoBuild.lua, step by step.
 --
 -- With a build in place, every card of an echo choice has a button above it: take the card if the build still
--- needs it or if it is an upgrade, or redraw the choice if it needs none of them. An Orb of Lost Memories forgets one stack of an echo
--- and offers a new choice in its place; that step has no cards to sit on, so a small window offers it, with its
--- button where the one of the middle card is.
+-- needs it or if it is an upgrade, or redraw the choice if it needs none of them. An Orb of Lost Memories forgets
+-- one stack of an echo and offers a new choice in its place; that step has no cards to sit on, so a small window
+-- offers it, with its button where the one of the middle card is.
+--
+-- Two choices are special. A souvenir is an echo of the last finished build, with three hidden cards beside it: it
+-- can be kept, or given up to see those, so there is one more button above them. And once in a run every card stands
+-- for a specialization, whose echoes come up every 10 levels from then on: the buttons say of which the build needs
+-- the most. For both the server's UI asks once more after the click.
 --
 -- Nothing happens by itself: the rules of the server forbid automation, so every step is a click of the player,
 -- and the button names it before. All requests go through the server's own UI (PerkService, OrbService), whose
@@ -24,8 +29,12 @@ local GRACE = 0.45          -- seconds a button ignores clicks after its card ca
 local CARDS = 6             -- so many card frames the server's UI creates at most: PerkChoice1, PerkChoice2, ...
 local ABOVE = 26            -- from the top of a card to the middle of its button
 local MIDDLE = 200 + ABOVE  -- from the middle of the screen to that of the middle card's button
+local PITCH, GAP = 232, 30  -- from one card to the next, and the room that the souvenir has beside it in addition
+local HIDDEN = 3            -- places for hidden cards, left of the souvenir; cards carried over take the first ones
+local ASK_DRAW = "PROJECTEBONHOLD_MEMORY_DRAW"      -- the server's question before a souvenir is given up
 
 local buttons = {}          -- number of the card frame -> our button above it
+local hidden                -- the button above the hidden cards
 local window                -- offers to forget an echo, while there is no choice
 local active = false        -- whether the player has opened it; it steps aside for the cards
 local folding = false       -- true while we hide it, not the player
@@ -52,8 +61,9 @@ local function rerollsLeft()
 end
 
 -- --------------------------------------------------------------- steps --
--- A step: { label, text, wanted, note, run(), done(), reveal }. Without run() its button only says why there is none.
--- The note stands above the button.
+-- A step: { label, text, wanted, note, run(), done(), reveal, asks }. Without run() its button only says why there is
+-- none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no answer
+-- to wait for.
 
 -- The server's frame for a card of the choice.
 local function frameOf(index)
@@ -116,6 +126,21 @@ end
 
 local function noStep(text) return { label = "Not needed", text = text } end
 
+-- The same step with something changed.
+local function with(step, changes)
+  local own = {}
+  for key, value in pairs(step) do own[key] = value end
+  for key, value in pairs(changes) do own[key] = value end
+  return own
+end
+
+-- The souvenir among the cards and its place, or nil.
+local function souvenirOf(choice)
+  for i, card in ipairs(choice) do
+    if card.isGuaranteed then return card, i end
+  end
+end
+
 -- One Orb for each redraw, whatever number the player has set for the server's own button.
 local function redrawWithOrb()
   local orb = orbs()
@@ -131,11 +156,7 @@ local function passStep(choice, state, upgrade)
   local take = upgrade and " Take the upgrade." or " Take any card."
   if state.missing == 0 then return noStep("The build needs nothing more that can be offered." .. take) end
   local none = upgrade and "The build needs none of these, but one is an upgrade." or "The build needs none of these."
-  for _, card in ipairs(choice) do
-    if card.isGuaranteed then
-      return noStep(none .. " One is a memory of your last build, and another one gives it up.")
-    end
-  end
+  if souvenirOf(choice) then return noStep(none .. " Give the souvenir up to see the hidden cards.") end
   if orbs() and orbs().IsOfferPending() then
     if chargesLeft() == 0 then return noStep(none .. " You have no Orb left." .. take) end
     return drawStep("Redraw (1 Orb)", none .. " Redraws the choice for 1 Orb.", redrawWithOrb)
@@ -150,19 +171,84 @@ end
 -- For an echo the build has enough of, when the card is no upgrade: does the same as for a card the build does not
 -- want at all, but says so.
 local function overflowStep(echo, step)
-  local own = {}
-  for key, value in pairs(step) do own[key] = value end
-  own.note = format("Overflow (%d / %d)", echo.have, echo.want)
-  own.text = format("Your build wants %d of this echo, you have %d, and the card is no upgrade. %s", echo.want, echo.have,
-    step.text)
-  return own
+  return with(step, {
+    note = format("Overflow (%d / %d)", echo.have, echo.want),
+    text = format("Your build wants %d of this echo, you have %d, and the card is no upgrade. %s", echo.want, echo.have,
+      step.text),
+  })
 end
 
--- What the button above each card does, by the card's place in the choice.
+-- For the hidden cards beside a souvenir. needed, upgrade: whether the build wants a card that is already on the table.
+-- choosing: the hidden ones decide the specialization. special: how many echoes of any the build is missing.
+local function hiddenStep(souvenir, state, needed, upgrade, choosing, special)
+  if not choosing then
+    if needed then return noStep("The build needs what is on the table already. Keep it.") end
+    if state.missing == 0 then
+      return noStep("The build needs nothing more that can be offered. Take the souvenir, there is nothing to gain here.")
+    end
+  end
+  local why = needed and "The build needs what is on the table." or upgrade and "The souvenir is an upgrade."
+    or "The build does not need the souvenir."
+  local what = choosing and format("Shows three echoes, each of another specialization. The one you take decides whose "
+    .. "echoes you are offered every 10 levels, and the build is still missing %d of them.", special)
+    or format("Shows three random echoes, and you take one of them. The build is still missing %d.", state.missing)
+  local name = GetSpellInfo(souvenir.spellId)
+  return {
+    label = choosing and "Show the specs" or "Draw 3 cards", asks = true,
+    wanted = special > 0 or not needed and not upgrade,
+    text = format("%s %s You lose %s for this run. The server asks before.", why, what,
+      E.NameOf(souvenir.spellId, souvenir.quality)),
+    run = function()
+      local dialog = StaticPopupDialogs[ASK_DRAW] and StaticPopup_Show(ASK_DRAW, name)
+      if not dialog then return false end
+      dialog:SetFrameStrata("FULLSCREEN_DIALOG")           -- above the cards, as the server's UI does it
+      dialog:SetFrameLevel(600)
+      return true
+    end,
+  }
+end
+
+-- When every card stands for a specialization: the one with the most echoes the build is missing.
+local function specSteps(choice, state)
+  local steps, counts, most = {}, {}, 0
+  for i, card in ipairs(choice) do
+    local _, family = E.SpecOf(card.spellId)
+    counts[i] = family and E.MissingOf(state, family) or 0
+    most = max(most, counts[i])
+  end
+  for i, card in ipairs(choice) do
+    local spec, count = E.SpecOf(card.spellId), counts[i]
+    if spec then
+      local echo = state.byKey[E.KeyOf(card.spellId)]
+      local text = format("Chooses %s for this run: every 10 levels you are offered three of its echoes. ", spec)
+        .. (count == 0 and "The build needs none of them." or format("The build is still missing %d of them%s.", count,
+        count == most and ", and no other card stands for more" or ""))
+      if echo and echo.missing > 0 and not state.avoided[card.spellId] then
+        text = format("%s It needs %s itself, too.", text, E.NameOf(card.spellId, card.quality))
+      end
+      steps[i] = {
+        label = "Choose " .. spec, text = text .. " The server asks before.", asks = true,
+        note = format("|cffffd100Build needs %d|r", count), wanted = count > 0 and count == most,
+        run = function()
+          local frame = frameOf(i)
+          local click = frame and frame._spellId == card.spellId and frame.selectButton
+          if not click then return false end
+          click:Click()
+          return true
+        end,
+      }
+    end
+  end
+  return steps
+end
+
+-- What the button above each card does, by the card's place in the choice. hidden: the one above the hidden cards.
 local function cardSteps(choice, state)
   local steps, needed, upgrade = {}, false, false
   local special = perks().currentSpecDraw
-  if special and special.chosen == 0 then return steps end     -- decides the specialization: the player's own choice
+  local choosing = special ~= nil and special.chosen == 0
+  local souvenir, place = souvenirOf(choice)
+  if choosing and not souvenir then return specSteps(choice, state) end
   for i, card in ipairs(choice) do
     local echo = state.byKey[E.KeyOf(card.spellId)]
     if echo and echo.missing > 0 and not state.avoided[card.spellId] then
@@ -183,6 +269,18 @@ local function cardSteps(choice, state)
       local echo = state.byKey[E.KeyOf(card.spellId)]
       local full = echo and echo.want > 0 and not state.avoided[card.spellId]
       steps[i] = full and overflowStep(echo, other) or other
+    end
+  end
+  if souvenir and #choice <= HIDDEN then
+    local missing = choosing and E.MissingOf(state) or 0
+    steps.hidden = hiddenStep(souvenir, state, needed, upgrade, choosing, missing)
+    if choosing then
+      -- A souvenir comes with every choice, a specialization only here. The server does not tell whether it asks again.
+      steps[place] = with(steps[place], {
+        wanted = steps[place].wanted and missing == 0,
+        text = steps[place].text .. " It chooses no specialization: only the hidden cards do, and the server does not "
+          .. "tell whether they come again.",
+      })
     end
   end
   return steps
@@ -246,7 +344,9 @@ end
 -- Does what the button says, and only that: the situation may have changed since it was written there.
 local function act(step, shown)
   if step and step.run and shown and step.text == shown.text then
-    if step.run() then
+    if step.asks then
+      if not step.run() then BE.Print("The server's UI is busy, try again.") end
+    elseif step.run() then
       waiting = { done = step.done, reveal = step.reveal, till = GetTime() + ANSWER }
       BE.After("match.wait", ANSWER, refresh)
     else
@@ -264,8 +364,14 @@ local function pressCard(button)
   act(choice and index and E.FitsClass() and cardSteps(choice, E.Compare())[index + 1], button.step)
 end
 
-local function newButton(frame)
-  local button = UI.Button(frame, "", 150, pressCard)
+local function pressHidden(button)
+  if waiting or GetTime() < button.readyAt then return end
+  local choice = choiceNow()
+  act(choice and E.FitsClass() and cardSteps(choice, E.Compare()).hidden, button.step)
+end
+
+local function newButton(frame, press)
+  local button = UI.Button(frame, "", 150, press)
   button:SetPoint("CENTER", frame, "TOP", 0, ABOVE)
   button.note = UI.Text(button, "GameFontNormal", "CENTER")
   button.note:SetPoint("BOTTOM", button, "TOP", 0, 4)
@@ -275,28 +381,47 @@ local function newButton(frame)
   return button
 end
 
+local function paintButton(button, frame, step, busy)
+  button:SetFrameLevel(frame:GetFrameLevel() + 12)         -- above the card, which rises under the mouse
+  button:SetLabel(step.label)
+  button.note:SetText(step.note or "")
+  button:SetSelected(step.wanted)
+  button:SetActive(step.run ~= nil and not busy)
+  UI.Tip(button, step.label, step.text)
+  if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end
+end
+
 local function paintCards(steps, busy)
   for n = 1, CARDS do
     local frame, button = _G["PerkChoice" .. n], buttons[n]
     local step = frame and frame.inUse and frame.perkIndex and steps[frame.perkIndex + 1]
     if step and not button then
-      button = newButton(frame)
+      button = newButton(frame, pressCard)
       buttons[n] = button
     end
     if button then
       button.step = step
       UI.Show(button, step)
     end
-    if step then
-      button:SetFrameLevel(frame:GetFrameLevel() + 12)         -- above the card, which rises under the mouse
-      button:SetLabel(step.label)
-      button.note:SetText(step.note or "")
-      button:SetSelected(step.wanted)
-      button:SetActive(step.run ~= nil and not busy)
-      UI.Tip(button, step.label, step.text)
-      if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end
-    end
+    if step then paintButton(button, frame, step, busy) end
   end
+end
+
+-- The hidden cards have no names, so their button hangs on the souvenir, whose place beside them is always the same.
+local function paintHidden(step, choice, busy)
+  local _, place = souvenirOf(step and choice or {})
+  local frame = place and frameOf(place)
+  if frame and not hidden then hidden = newButton(frame, pressHidden) end
+  if not hidden then return end
+  hidden.step = frame and step
+  if frame then
+    local middle = (#choice - 1 + HIDDEN - 1) / 2          -- of the places from the first hidden card to the last
+    hidden:SetParent(frame)
+    hidden:ClearAllPoints()
+    hidden:SetPoint("CENTER", frame, "TOP", (middle - HIDDEN) * PITCH - GAP, ABOVE)
+    paintButton(hidden, frame, step, busy)
+  end
+  UI.Show(hidden, frame)
 end
 
 -- -------------------------------------------------------------- window --
@@ -354,12 +479,15 @@ function refresh()
   if not E.FitsClass() then active, waiting = false, nil end
   if not (active or waiting or choice and E.FitsClass()) then
     paintCards({}, false)
+    paintHidden()
     return foldWindow()
   end
   local busy = isWaiting()
   local state = E.Compare()
   local leaving = busy and not waiting.reveal and not waiting.free       -- a card is taken: they all fly off
-  paintCards(choice and not leaving and cardSteps(choice, state) or {}, busy)
+  local steps = choice and not leaving and cardSteps(choice, state) or {}
+  paintCards(steps, busy)
+  paintHidden(steps.hidden, choice, busy)
   if choice or not active then return foldWindow() end
   -- after a card was taken the next choice may be on its way: no window for the blink of an eye
   if busy and not window:IsShown() then return end

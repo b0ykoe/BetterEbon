@@ -20,7 +20,7 @@ local GetContainerItemLink = GetContainerItemLink
 local WEEK = 604800
 local RESET = 442800        -- the first Tuesday of 1970, 3:00 UTC: the server begins its weeks at that time
 local BANK = -1             -- the bank itself, as a bag; its bags come after those of the character
-local ASK_POOLS = 25        -- seconds after the login until we ask for what the skill tree can spend
+local ASK_POOLS = 10        -- seconds after the login until we ask for what the skill tree can spend
 local NAMES_AGAIN = 0.5     -- seconds until names that were missing are looked up again
 local ASK = 20              -- names the server is asked for at once
 local BOUND_LINES = 5       -- of a tooltip: "Binds when picked up" is one of the first
@@ -62,8 +62,9 @@ function C.All() return saved.list end
 function C.Warband(name) return saved.warband[name or realm] end
 function C.Settings() return saved end
 
--- What the skill tree can spend. An offering or the end of a run brings it, and the whole account shares it:
--- { ash = { can be spent, banked in all }, shard = ..., essence = ..., artisan = ... }; nil until the server has said it.
+-- What the skill tree can spend, as its window shows it, so without the ranks that are picked there right now. An
+-- offering or the end of a run brings it, and the whole account shares it: { ash = amount, shard = ..., essence = ...,
+-- artisan = ... }; nil until the server has said it.
 function C.Pools(name) return saved.pools[name or realm] end
 
 -- What lies in a place of a character, "bags", "bank", "extended" or "warband": [item id] = how many. Nil if that is not
@@ -541,16 +542,40 @@ local function onRun(body)
   changed()
 end
 
--- Two messages tell what C.Pools() answers. ash and rest are the places of the first two numbers and of the six for the
--- other currencies in them.
-local function readPools(text, ash, rest)
-  local n = {}
-  for number in gmatch(text or "", "%d+") do n[#n + 1] = tonumber(number) end
-  if not n[rest + 5] then return end
+-- The window of the skill tree does the sums for C.Pools() itself: it takes off what is picked in it, and after "Apply
+-- Changes" the server only says that it worked, not what is left. So its numbers count, not those of the last message.
+local function readTree()
+  local tree, pools = ProjectEbonhold.SkillTree, saved.pools[realm]
+  local left = tree and tree.RebuildBridge and tree.RebuildBridge.Pool
+  if not (told and left) then return end               -- before the server has said it, they are all 0
+  local differs = false
+  for name, held in pairs(pools) do
+    local now = max(0, left(name) or 0)
+    if now ~= held then pools[name], differs = now, true end
+  end
+  if differs then changed() end
+end
+
+local function readTreeSoon() BE.Once("chars.tree", 0.1, readTree) end      -- it reads the same messages, maybe after us
+
+-- Two messages bring them, inLoadouts says which: { ash = { can be spent, banked }, shard = ..., essence = ...,
+-- artisan = ... }, or nil. The second number only says when something arrives: ranks that are bought for good are taken
+-- off it as well, so it is not what the tree has cost.
+function C.Balance(body, inLoadouts)
+  local n, ash, rest = {}, 1, 3
+  if inLoadouts then body, ash, rest = match(body, "^[^_]*"), 2, 5 end
+  for number in gmatch(body, "%d+") do n[#n + 1] = tonumber(number) end
+  if not n[rest + 5] then return nil end
+  return { ash = { n[ash], n[ash + 1] }, shard = { n[rest], n[rest + 1] }, essence = { n[rest + 2], n[rest + 3] },
+    artisan = { n[rest + 4], n[rest + 5] } }
+end
+
+local function readPools(now)
+  if not now then return end
   told = true
-  saved.pools[realm] = { ash = { n[ash], n[ash + 1] }, shard = { n[rest], n[rest + 1] },
-    essence = { n[rest + 2], n[rest + 3] }, artisan = { n[rest + 4], n[rest + 5] } }
+  saved.pools[realm] = { ash = now.ash[1], shard = now.shard[1], essence = now.essence[1], artisan = now.artisan[1] }
   changed()
+  readTreeSoon()
 end
 
 local function onMultiplier(body)
@@ -563,6 +588,15 @@ local function onContracts(body)
   local bonus, used, most = strsplit(";", body)
   mine.bonus = tonumber(bonus) or mine.bonus
   setOfferings(tonumber(used), tonumber(most))
+  changed()
+end
+
+-- "<bonus in percent>;...;<10th: whether this realm has it>". The run frame of the server shows this one. It comes with
+-- every change of the bonus, the message above only with one of the contracts.
+local function onReaper(body)
+  local fields = { strsplit(";", body) }
+  if fields[10] == "0" then return end
+  mine.bonus = tonumber(fields[1]) or mine.bonus
   changed()
 end
 
@@ -615,6 +649,11 @@ end
 BE.OnReady(function()
   saved = BE.db.characters
   realm = GetRealmName() or "?"
+  for _, pools in pairs(saved.pools) do                -- up to 1.21.0 there were two numbers for each currency
+    for name, held in pairs(pools) do
+      if type(held) == "table" then pools[name] = held[1] end
+    end
+  end
   seed()
   mine = add(UnitName("player") or "?", realm)
   mine.class, mine.level, mine.seen = select(2, UnitClass("player")), UnitLevel("player"), time()
@@ -628,8 +667,12 @@ BE.OnReady(function()
   BE.OnServer("SEND_PLAYER_RUN_DATA", onRun)
   BE.OnServer("SEND_PLAYER_SOUL_POINTS_MULTIPLIER", onMultiplier)
   BE.OnServer("SEND_CONTRACTS", onContracts)
-  BE.OnServer("SEND_PLAYER_UPDATED_COMMITTED_SOUL_POINTS", function(body) readPools(body, 1, 3) end)
-  BE.OnServer("SEND_LOADOUTS", function(body) readPools(match(body, "^[^_]*"), 2, 5) end)
+  BE.OnServer("SEND_REAPER_STATE", onReaper)
+  BE.OnServer("SEND_PLAYER_UPDATED_COMMITTED_SOUL_POINTS", function(body) readPools(C.Balance(body)) end)
+  BE.OnServer("SEND_LOADOUTS", function(body) readPools(C.Balance(body, true)) end)
+  BE.OnServer("SEND_SKILL_TREE_UPDATE_SPELL_CAST_RESULT", readTreeSoon)
+  BE.OnServer("SEND_CLASS_NODE_RESULT", readTreeSoon)
+  if type(refreshAccessibility) == "function" then hooksecurefunc("refreshAccessibility", readTreeSoon) end
   BE.After("chars.pools", ASK_POOLS, askPools)
   BE.Bank.onBags = onServerBank
 

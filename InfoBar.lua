@@ -97,15 +97,14 @@ end
 
 -- Of Soul Ashes and Soul Shards there are two amounts: that of the run, which only death or an offering brings to the
 -- account, and the free one, which the skill tree can spend.
--- pool: { can be spent, banked in all } of a currency; nil until the server has said it.
+-- pool: how much of a currency can be spent; nil until the server has said it.
 local function pool(name) return C.Pools() and C.Pools()[name] end
 
-local function spendable(name) return pool(name) and S.Short(pool(name)[1]) end
+local function spendable(name) return pool(name) and S.Short(pool(name)) end
 
 local function fillPool(tip, name)
   if not pool(name) then return end
-  line(tip, "Free, to spend in the skill tree", spendable(name))
-  line(tip, "Banked in all, with what the tree has cost", S.Short(pool(name)[2]))
+  line(tip, "Free, to spend in the skill tree", ProjectEbonhold.FormatThousands(pool(name)))
 end
 
 -- What the run brings to the account. The contract bonus counts for an offering, not for death.
@@ -327,8 +326,9 @@ local ITEMS = {
     about = "How many you have, to change your echoes.",
     text = function()
       local service = ProjectEbonhold.OrbService
-      local held = service and service.GetCharges and service.GetCharges()
-      return held and S.Short(held)
+      if not service or not service.GetCharges then return nil end
+      if service.IsStateKnown and not service.IsStateKnown() then return nil end       -- it would say 0
+      return S.Short(service.GetCharges())
     end,
     fill = function(tip)
       local c, seconds = session()

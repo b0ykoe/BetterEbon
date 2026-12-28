@@ -3,6 +3,36 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.21.1 - 2026-12-28
+
+### Added
+- Choosing your echo specialization: the button above each card says how many echoes of that specialization your
+  build still needs, and the one with the most is marked. A click brings up the question of the server first.
+- Statistics: the overview follows your Soul Ashes and Soul Shards all the way: what the run has brought, what has
+  reached your account, how much of that the contract bonus has added, and what you have spent in the skill tree.
+  "Soul Ashes banked" and "Soul Ashes spent" are in the graph and the week as well.
+- Skill tree: the results of the search can be sorted: best match, what you can learn now, cheapest or most expensive
+  first, or by name. Enter steps through them in that order. The choice is remembered.
+- A souvenir of your last build: one more button above the hidden cards. "Draw 3 cards" is marked when your build has
+  no use for the souvenir. It says what you lose, and the server asks once more.
+
+### Fixed
+- There was no recommendation at all while you chose your echo specialization, not even for the souvenir.
+- Statistics: what you spend in the skill tree was not counted at all, "Soul Ashes spent" only meant resurrections and the
+  anchor. Those are now "paid in the run".
+- Statistics: "Soul Ashes banked" left out the contract bonus. With a bonus of 400% five times as much reaches your
+  account. Both count from this version on; what you have offered or spent before cannot be made up for.
+- Info bar and Characters: the free Soul Ashes, Soul Shards, Soul Essence and Artisan Souls kept their old amount after
+  you had spent some in the skill tree. They now come from the window of the tree itself, so both always show the same,
+  also while you pick nodes.
+- Info bar and Characters: the contract bonus could lag behind the one below the Soul Ashes of your run, and with it what
+  an offering would bring.
+- Info bar: the Orbs of Lost Memories showed 0 until the server had told their number. They now appear once it is known.
+- Info bar: inside a dungeon the number of open Demonic Portals could be out of date, because the server only reports
+  those of the map you are on. It is hidden there now.
+- Info bar: the tooltip of the free Soul Ashes shows the exact amount, as the skill tree does. The line "Banked in all"
+  is gone, it left out what you have spent on permanent nodes.
+
 ## 1.21.0 - 2026-12-28
 
 ### Added

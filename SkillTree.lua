@@ -20,7 +20,8 @@ BE.Tree = T
 
 local pairs, ipairs, type = pairs, ipairs, type
 local lower, find, gsub, sub, format, concat = string.lower, string.find, string.gsub, string.sub, string.format, table.concat
-local max, min = math.max, math.min
+local max, min, huge = math.max, math.min, math.huge
+local sort = table.sort
 
 local TYPING_PAUSE = 0.15
 local DIM = 0.1
@@ -43,6 +44,8 @@ local CURRENCIES = {
   essence = { "Soul Essence", "c98bff", "Interface\\Icons\\inv_misc_supersoulash" },
   artisan = { "Artisan Soul", "5fe0c8", "Interface\\Icons\\ability_argus_soulbombdebufflarge" },
 }
+local PLACE = { ash = 1, shard = 2, essence = 3, artisan = 4 }      -- by price they stay apart: an Ash is no Essence
+local FINISHED = 10            -- added to that for nodes with nothing left to learn
 
 local cfg
 local box, nativeBox, panel
@@ -357,6 +360,41 @@ rankOf = function(entry)
   return bridge.Rank(entry.id) or 0, bridge.MaxRank(entry.id) or 1
 end
 
+-- What the next rank costs; nil once every rank is learned.
+local function nextCost(entry)
+  local bridge = ProjectEbonhold.SkillTree and ProjectEbonhold.SkillTree.RebuildBridge
+  local button = bridge and bridge.NodeButton(entry.id)
+  local rank, most = rankOf(entry)
+  if not button or rank >= most then return nil end
+  return bridge.Cost(button, rank + 1) or 0
+end
+
+-- "match" is the order in which they were found: those with the word in the name first, then in the order of the tree.
+local function sortResults()
+  local order = cfg.order
+  if order == "match" or #results < 2 then return end
+  local found, group, cost = {}, {}, {}
+  for i = 1, #results do
+    local entry = results[i]
+    local price = nextCost(entry)
+    found[entry], cost[entry] = i, price or huge
+    group[entry] = PLACE[entry.currency] + (price and 0 or FINISHED)
+    if order == "ready" then
+      local button = _G["skillTreeNode" .. entry.id]
+      if button and button.state == "ready" then group[entry] = group[entry] - FINISHED end
+    end
+  end
+  sort(results, function(a, b)
+    if order == "name" and a.name ~= b.name then return (a.name or "") < (b.name or "") end
+    if group[a] ~= group[b] then return group[a] < group[b] end
+    if cost[a] ~= cost[b] then
+      if order == "dear" then return cost[a] > cost[b] end
+      return cost[a] < cost[b]
+    end
+    return found[a] < found[b]
+  end)
+end
+
 local function passes(entry)
   if keptOnly and not kept[entry.id] then return false end
   if treeFilter == "class" then
@@ -392,6 +430,7 @@ search = function()
       end
     end
     for i = 1, #byText do results[#results + 1] = byText[i] end
+    sortResults()
   end
   highlight(active)
   refreshPanel()
@@ -583,11 +622,8 @@ end
 
 -- Price of the next rank with the icon of its currency; "" once every rank is learned.
 local function priceText(entry)
-  local bridge = ProjectEbonhold.SkillTree and ProjectEbonhold.SkillTree.RebuildBridge
-  local button = bridge and bridge.NodeButton(entry.id)
-  local rank, most = rankOf(entry)
-  if not button or rank >= most then return "" end
-  return format("|T%s:12:12|t %s ", CURRENCIES[entry.currency][3], BE.Short(bridge.Cost(button, rank + 1) or 0))
+  local cost = nextCost(entry)
+  return cost and format("|T%s:12:12|t %s ", CURRENCIES[entry.currency][3], BE.Short(cost)) or ""
 end
 
 local function infoText(entry)
@@ -695,6 +731,13 @@ local function buildPanel()
     function() return treeFilter end,
     function(value) treeFilter = value; search() end,
     "Limits the results to nodes paid with one currency, or to the class constellations."))
+  page:Put(UI.Choice(page, "Sort by: ", 0,
+    { { "match", "best match" }, { "ready", "can learn now" }, { "cheap", "cheapest first" },
+      { "dear", "most expensive first" }, { "name", "name" } },
+    function() return cfg.order end,
+    function(value) cfg.order = value; search() end,
+    "The order of the results, and of the steps with Enter. The price is that of the next rank. Each currency is sorted "
+      .. "for itself, and what has nothing left to learn comes last."), 2)
   page:Put(UI.Check(page, "Search descriptions",
     function() return cfg.descriptions end,
     function(value) cfg.descriptions = value; search() end,

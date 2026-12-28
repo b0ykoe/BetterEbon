@@ -237,6 +237,12 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   card is uncommon. "Overflow (6 / 5)" stands above one of your build you have enough of already, when it is no
   upgrade either. If the build needs none of them, the other buttons redraw the choice: with a reroll of the run,
   or with one Orb if an Orb has brought the choice.
+- A souvenir of your last build gets such a button, too, and there is one more above the hidden cards beside it:
+  "Draw 3 cards" is marked when your build has no use for the souvenir. Giving it up loses it for this run, so the
+  server asks once more.
+- When you choose your echo specialization, the button above each card says how many of its echoes your build still
+  needs, and marks the one with the most. If a souvenir hides these cards, "Show the specs" is marked as long as
+  your build is missing echoes of a specialization.
 - "Match run" turns echoes that are too many into new choices: a small window names one, and a click lets an Orb of
   Lost Memories forget it. It steps aside for the cards and comes back after them, until you close it.
 - It is always one Orb and one step for each click, nothing happens without one. Permanent echoes are left alone.
@@ -319,14 +325,15 @@ A thin bar along the upper or lower edge of the screen. It is off at first: `/be
 - At first it shows frames per second, latency, memory, Soul Ashes and Soul Shards of the run, free Soul Ashes, Artisan
   Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour and the length of the session.
 - "Run Ashes" is what death or an offering would bring you; point at it to see both amounts, for the offering with your
-  contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend. The same goes for Soul
-  Shards.
+  contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend, the same number as in its
+  window. The same goes for Soul Shards.
 - More can be added: free Soul Shards, Soul Essence, Marks of Torment, the emblems you show on the backpack, Soul
   Ashes an hour, rerolls, banishes and freezes of the run, open Demonic Portals, BetterEbon friends online, friends
   online from the game's own list of the character, a clock, gold, free bag slots, durability, item level and
-  experience. "Info Bar" in the BetterEbon window has a card for each value, in the groups Current run, Skill tree,
-  Echoes, Account and world, Friends, Computer, and Character; a right click on the bar opens it. Drag a value along
-  the bar to change the order; a colored line shows where it lands. A thin gray line parts values of different groups.
+  experience. The portals are hidden inside a dungeon. "Info Bar" in the BetterEbon window has a card for each value,
+  in the groups Current run, Skill tree, Echoes, Account and world, Friends, Computer, and Character; a right click on
+  the bar opens it. Drag a value along the bar to change the order; a colored line shows where it lands. A thin gray
+  line parts values of different groups.
 - Point at a value to read more: the gold of all your characters, room in the banks, what this session has brought and
   how much that is in an hour. A click on the memory lists the addons that take the most.
 - Everything else makes room for it, wherever you have put it: portrait, minimap and buffs move down, or the action
@@ -351,7 +358,7 @@ What do you earn in an hour, what does a dungeon bring, and how long did the way
 "Statistics" in the BetterEbon window shows it. Choose at the top whether it is about this character, another one or all
 of them together, and about which time.
 
-- **Overview**: about 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with
+- **Overview**: more than 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with
   your average multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, dungeons, portals,
   contracts, quests, loot and more. "New session" starts to count from zero, to measure one way of playing. The tiles
   at the top show how things went lately; a click opens the graph for it.
@@ -378,6 +385,9 @@ of them together, and about which time.
 Good to know:
 
 - It counts from the moment you have this version, and only while you play. Time while you are marked as away is left out.
+- Soul Ashes and Soul Shards are counted three times on their way: when your run collects them, when they reach your
+  account with the contract bonus, by an offering or at the end of the run, and when you spend them in the skill tree. A
+  Prestige counts as none of that.
 - A visit to the same dungeon goes on if you are back within ten minutes, for example after you died.
 - In an hour of portals, the way there counts as well, up to 15 minutes for each. Otherwise a fight of 45 seconds
   would look far too good.
@@ -394,6 +404,7 @@ Good to know:
 - The search reads names **and** descriptions. `"quotes"` find an exact phrase.
 - Result list with cost and rank. A click flies to the node, Enter steps through the results.
 - Filters: learned or not, what you can learn now, currency, and only what stays when you Prestige.
+- Sort by: best match, what you can learn now, cheapest or most expensive first, or name.
 - Rings mark what you want to see: nodes you can learn now, have not finished or have learned, that stay when you
   Prestige, or that cost Soul Shards, Soul Essence or Artisan Soul. Turn them on and off on the page "Colors".
 - Mark nodes yourself: right click one in the results of the search.

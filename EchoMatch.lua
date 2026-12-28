@@ -39,7 +39,8 @@ local window                -- offers to forget an echo, while there is no choic
 local active = false        -- whether the player has opened it; it steps aside for the cards
 local folding = false       -- true while we hide it, not the player
 local forget                -- the step its button does, nil if there is nothing to do
-local waiting               -- the step the server has not answered yet: { done, reveal, till, free }
+local waiting               -- the step the server has not answered yet: { done, reveal, recount, quiet, till, free }
+local counted               -- the list of echoes from when the last choice was on the table
 local refresh
 
 local function service() return ProjectEbonhold.PerkService or {} end
@@ -47,6 +48,9 @@ local function perks() return ProjectEbonhold.Perks or {} end
 local function orbs() return ProjectEbonhold.OrbService end
 
 local function chargesLeft() return orbs() and orbs().GetCharges() or 0 end
+
+-- The server's UI makes a new table for every list the server sends.
+local function listNow() return service().GetGrantedPerks and service().GetGrantedPerks() end
 
 local function choiceNow()
   local choice = service().GetCurrentChoice and service().GetCurrentChoice()
@@ -61,9 +65,9 @@ local function rerollsLeft()
 end
 
 -- --------------------------------------------------------------- steps --
--- A step: { label, text, wanted, note, run(), done(), reveal, asks }. Without run() its button only says why there is
--- none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no answer
--- to wait for.
+-- A step: { label, text, wanted, note, run(), done(), reveal, recount, asks }. Without run() its button only says why
+-- there is none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no
+-- answer to wait for. recount: it takes an echo away, so the list is asked for again.
 
 -- The server's frame for a card of the choice.
 local function frameOf(index)
@@ -286,11 +290,16 @@ local function cardSteps(choice, state)
   return steps
 end
 
--- What the build wants least: the lowest quality of an echo there is too many of.
-local function weakest(state)
+-- What the build wants least. Echoes that are not in it at all come first: one too many of a wanted echo still helps.
+-- Among each of the two, the lowest quality.
+local function leastWanted(state)
   local best
   for _, echo in ipairs(state.echoes) do
-    if echo.extra > 0 and echo.weakest and (not best or echo.weakest.quality < best.quality) then best = echo.weakest end
+    if echo.extra > 0 and echo.weakest then
+      local stray, bestStray = echo.want == 0, best and best.want == 0
+      if not best or stray and not bestStray
+        or stray == bestStray and echo.weakest.quality < best.weakest.quality then best = echo end
+    end
   end
   return best
 end
@@ -302,15 +311,18 @@ local function forgetStep(state)
     return nil, format("|cff40ff40Done: you have all that can be offered.|r The other %d need a tome or are not "
       .. "in the draw.", state.closed)
   end
-  local victim = weakest(state)
-  if not victim then return nil, "There is nothing left to forget. Your next levels bring new choices." end
+  local echo = leastWanted(state)
+  if not echo then return nil, "There is nothing left to forget. Your next levels bring new choices." end
   if chargesLeft() == 0 then return nil, "You have no Orb of Lost Memories left." end
-  local text = format("Forget one %s for 1 Orb and get a new choice.", E.NameOf(victim.id, victim.quality))
+  local victim = echo.weakest
+  local text = format("Forget one %s for 1 Orb and get a new choice. %s", E.NameOf(victim.id, victim.quality),
+    echo.want == 0 and "It is not in your build."
+      or format("Overflow: your build wants %d of it, you have %d.", echo.want, echo.have))
   if UnitLevel("player") < MAX_LEVEL then text = text .. " Your next levels bring choices without an Orb." end
-  return drawStep("Forget it", text, function()
+  return with(drawStep("Forget it", text, function()
     orbs().ConfirmSpend(victim.id, 1)
     return true
-  end)
+  end), { recount = true })
 end
 
 -- Unfolds the cards of a new choice the player has just asked for; the server's UI may keep them behind a button.
@@ -330,10 +342,11 @@ local function isWaiting()
     waiting.free = now + SETTLE
     BE.After("match.wait", SETTLE, refresh)
     if waiting.reveal then reveal() end
+    if waiting.recount and service().RequestGrantedPerks then service().RequestGrantedPerks() end
   end
   if now < (waiting.free or waiting.till) then return true end
   if not waiting.free then
-    BE.Print("The server did not answer the last step.")
+    if not waiting.quiet then BE.Print("The server did not answer the last step.") end
     if service().RequestGrantedPerks then service().RequestGrantedPerks() end
     if orbs() then orbs().RequestCharges() end
   end
@@ -347,7 +360,7 @@ local function act(step, shown)
     if step.asks then
       if not step.run() then BE.Print("The server's UI is busy, try again.") end
     elseif step.run() then
-      waiting = { done = step.done, reveal = step.reveal, till = GetTime() + ANSWER }
+      waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER }
       BE.After("match.wait", ANSWER, refresh)
     else
       BE.Print("The server's UI is busy, try again.")
@@ -424,6 +437,20 @@ local function paintHidden(step, choice, busy)
   UI.Show(hidden, frame)
 end
 
+-- A card can also be taken with the server's own button. The choice is gone then before the new list of echoes is here,
+-- and the window must not name the next one from the old list.
+local function awaitList(choice)
+  if choice then
+    counted = listNow()
+    return
+  end
+  local before = counted
+  counted = nil
+  if not before or not active or waiting and not waiting.free then return end      -- that one waits for the list, too
+  waiting = { done = function() return listNow() ~= before end, quiet = true, till = GetTime() + ANSWER }
+  BE.After("match.wait", ANSWER, refresh)
+end
+
 -- -------------------------------------------------------------- window --
 
 local function buildWindow()
@@ -477,6 +504,7 @@ function refresh()
   if not E.KnowsRun() then return end        -- just logged in: E.Refresh() calls again once the list is there
   local choice = choiceNow()
   if not E.FitsClass() then active, waiting = false, nil end
+  awaitList(choice)
   if not (active or waiting or choice and E.FitsClass()) then
     paintCards({}, false)
     paintHidden()

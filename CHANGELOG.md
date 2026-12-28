@@ -3,6 +3,17 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.21.2 - 2026-12-28
+
+### Changed
+- "Match run" first forgets echoes that are not in your build at all, and only then those you have too many of. Until now
+  only the quality counted, so an overflow could go before an echo you have no use for. The window says which of the two
+  it is.
+
+### Fixed
+- "Match run" waits for the new list of your echoes after every card you take, also if you click the card itself, before
+  it names the next one to forget.
+
 ## 1.21.1 - 2026-12-28
 
 ### Added

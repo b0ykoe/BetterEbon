@@ -244,7 +244,8 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   needs, and marks the one with the most. If a souvenir hides these cards, "Show the specs" is marked as long as
   your build is missing echoes of a specialization.
 - "Match run" turns echoes that are too many into new choices: a small window names one, and a click lets an Orb of
-  Lost Memories forget it. It steps aside for the cards and comes back after them, until you close it.
+  Lost Memories forget it. Echoes that are not in your build go first, then those you have more of than it wants, each
+  time the lowest quality first. It steps aside for the cards and comes back after them, until you close it.
 - It is always one Orb and one step for each click, nothing happens without one. Permanent echoes are left alone.
 - Each character has its own build. It stays saved, so there is no need to paste it again after a relog.
 

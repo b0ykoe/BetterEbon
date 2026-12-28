@@ -24,12 +24,14 @@ local TO_BAGS = 254         -- and the target "first free slot of the bags"
 local FIRST_BAG = 20        -- the bag of an item is the slot of that bag and this
 local BAG_SIZE = 20         -- hex digits of a bag in a message
 local CELL_SIZE = 46        -- and of an item
+local RANDOM = 36           -- where in it the random enchantment is; affixes are above 0, the suffixes of the game below
+local SIGN = 2147483648
 local PEEK_DELAY = 0.5      -- seconds after the Extended Bank has come in
 local NAMES_AGAIN = 1       -- seconds until names that were missing are looked up again
 
 local counts = { [EXTENDED] = {}, [WARBAND] = {} }    -- [bank][item id] = how many; the saved tables
-local cells = {}            -- [bank][place] = { id, count }, since the last whole list of this session;
-                            -- place = slot * 256 + bag, as it comes in the messages
+local cells = {}            -- [bank][place] = { id, count, its random enchantment }, since the last whole list of this
+                            -- session; place = slot * 256 + bag, as it comes in the messages
 local places = {}           -- [bank] = { slots = open bag slots, size = slots of all bags,
                             --            bags = { { item id, slots, slot = its slot }, ... } }
 local used = {}             -- [bank] = how many of these are taken
@@ -113,7 +115,8 @@ local function readCell(packet)
   if id == 0 then
     known[key] = nil
   else
-    known[key] = { id, amount }
+    local random = number(hex, at + RANDOM, 4)
+    known[key] = { id, amount, random > 0 and random < SIGN and random or nil }
     packet.used = packet.used + 1
     count[id] = (count[id] or 0) + amount
     BE.ItemName(id)         -- asks for the name if the client does not know it
@@ -124,6 +127,14 @@ local function finish(packet)
   local bank = packet.bank
   cells[bank], counts[bank], used[bank] = packet.cells, packet.counts, packet.used
   places[bank] = packet.place or places[bank]
+  local affixes = {}
+  for _, cell in pairs(packet.cells) do
+    if cell[3] then
+      affixes[cell[1]] = affixes[cell[1]] or {}
+      affixes[cell[1]][cell[3]] = (affixes[cell[1]][cell[3]] or 0) + cell[2]
+    end
+  end
+  BE.db.bank.affixes[bank == WARBAND and realm or character] = affixes
   if bank == WARBAND then
     BE.db.bank.warband[realm] = packet.counts
   else

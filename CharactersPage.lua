@@ -1,6 +1,6 @@
 -- BetterEbon - Characters: the page of the BetterEbon window (/be chars) with all characters of the account in one table.
--- A click on one shows below it what it wears, what lies in its bags and banks, and the player's note about it. What is
--- shown was collected by Characters.lua.
+-- A click on one shows below it what it wears, what lies in its bags and banks, and the player's note about it. A search
+-- finds an item on all of them, and "Valuables" lists what could be sold. What is shown was collected by Characters.lua.
 
 local _, BE = ...
 local UI, C, F = BE.UI, BE.Chars, BE.Friends
@@ -27,8 +27,9 @@ local LOCKED = "Your account has not unlocked it yet."
 local NO_COLOR = { r = 0.35, g = 0.35, b = 0.38 }       -- the client does not know the item yet
 local GRAY = "|cff909090"
 
-local page, list, detail, forget, box, results
+local page, list, detail, forget, box, results, valuables
 local terms = {}            -- what is searched for
+local valuing = false       -- the list shows what could be sold, and for how much
 local lit                   -- the items of the bag the mouse is on; the others are dimmed
 local selected              -- key of the character shown below the table
 local view = 1              -- what of it: 1 = its gear, then the PLACES
@@ -548,7 +549,7 @@ end
 
 -- Shows what a character has in a place, "bags", "bank", "extended" or "warband".
 local function open(key, place)
-  selected = key
+  selected, valuing = key, false
   for i, info in ipairs(PLACES) do
     if info[1] == place then view = i + 1 end
   end
@@ -582,13 +583,30 @@ function G.Show(key, id)
   if C.All()[key] then open(key, firstPlace(C.All()[key], id)) end
 end
 
+-- What an item of the valuables would bring.
+local function addWorth(tip, item)
+  tip:AddLine(" ")
+  if not item.each then
+    tip:AddLine("No price is known yet. A scan beside the auction house brings it.", 0.7, 0.7, 0.7, true)
+  else
+    local exact, own = BE.Market.Exact, item.own
+    local label = item.price[1] > 0 and "Lowest price, each" or "Nobody sells it. It was, each"
+    tip:AddDoubleLine(own and label or label .. ", for any item with this affix", exact(item.each), 1, 1, 1, 1, 1, 1)
+    if item.total > 1 then tip:AddDoubleLine("All " .. item.total, exact(item.worth), 1, 1, 1, 1, 1, 1) end
+    tip:AddLine("Seen " .. UI.Ago(item.price[2]) .. (item.price[3] and "." or ", but not every auction was looked at."),
+      0.7, 0.7, 0.7, true)
+    if own then BE.Trade.AddLines(tip, item.base) end
+  end
+  tip:AddLine(" ")
+end
+
 local function createFound(row)
   UI.ItemRow(row)
   row:SetScript("OnEnter", function(self)
     if not self.item then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetHyperlink("item:" .. self.item.id)
-    GameTooltip:AddLine(" ")
+    GameTooltip:SetHyperlink(self.item.link or "item:" .. self.item.id)
+    if valuing then addWorth(GameTooltip, self.item) else GameTooltip:AddLine(" ") end
     C.AddHolders(GameTooltip, self.item.holders)
     UI.Hint("Click: show it there")
     UI.Hint("Shift click: link it in the chat")
@@ -607,10 +625,21 @@ local function paintFound(row, item)
   local color = ITEM_QUALITY_COLORS[quality] or NO_COLOR
   UI.FillItemRow(row, item)
   row.icon:SetTexture(GetItemIcon(item.id) or UNKNOWN)
-  row.name:SetText(name or "")
+  row.name:SetText(item.name or name or "")
   row.name:SetTextColor(color.r, color.g, color.b)
-  row.count:SetText(item.total)
-  row.price:SetText("")
+  if not valuing then
+    row.count:SetText(item.total)
+    return row.price:SetText("")
+  end
+  row.count:SetText(item.each and C.Gold(item.worth) or gray("no price yet"))
+  row.price:SetText(item.each and format("%d x %s", item.total, BE.Stats.Money(item.each)) or item.total)
+end
+
+-- asked: how many names were asked for, so that they are there in a moment
+local function fillResults(found, asked, emptyText)
+  results:SetData(found, results.terms == terms and results.valuing == valuing, emptyText)
+  results.terms, results.valuing = terms, valuing
+  if asked > 0 then BE.Once("chars.names", 1, G.Refresh) end
 end
 
 local function paintResults()
@@ -622,9 +651,26 @@ local function paintResults()
   end)
   page.status:SetText(format("%d %s found, as of the last look at each of your bags and banks.%s", #found,
     #found == 1 and "item" or "items", asked > 0 and format(" %d names are still loading.", unknown) or ""))
-  results:SetData(found, results.terms == terms, "None of your characters has that.")
-  results.terms = terms
-  if asked > 0 then BE.Once("chars.names", 1, G.Refresh) end
+  fillResults(found, asked, "None of your characters has that.")
+end
+
+-- "57 things for 12,345g together, at the lowest prices seen. 7 characters have not opened their bank yet."
+local function paintValuables()
+  local found, sum, _, asked = C.Valuables(terms)
+  local priced, closed, realm = 0, 0, C.Mine().realm
+  for _, item in ipairs(found) do
+    item.note = C.Where(item.holders)
+    if item.each then priced = priced + 1 end
+  end
+  for _, char in pairs(C.All()) do
+    if char.realm == realm and not char.bank then closed = closed + 1 end
+  end
+  page.status:SetText(format("%d %s for %s together, at the lowest prices seen.", priced,
+    priced == 1 and "thing" or "things", C.Gold(sum)) .. (closed > 0 and format(
+    " |cffffd100%d %s not opened %s bank yet:|r what is in there is missing.", closed,
+    closed == 1 and "character has" or "characters have", closed == 1 and "its" or "their") or ""))
+  fillResults(found, asked, #terms > 0 and "Nothing like that is worth selling."
+    or "No prices yet. Open the auction house and click \"Scan prices\" in the list beside it.")
 end
 
 -- ---------------------------------------------------------------- page --
@@ -676,13 +722,15 @@ end
 
 function G.Refresh()
   if not page or not page:IsShown() then return end
-  local searching = #terms > 0
+  local searching = #terms > 0 or valuing
+  valuables:SetSelected(valuing)
   for _, head in ipairs(list.heads) do UI.Show(head, not searching) end
   UI.Show(list, not searching)
   UI.Show(detail, not searching)
   UI.Show(results, searching)
   if searching then
     forget:Hide()
+    if valuing then return paintValuables() end
     return paintResults()
   end
   local all, rows, chars = C.All(), {}, sorted()
@@ -733,6 +781,18 @@ function G.BuildPage(parent, top)
     BE.Once("chars.search", 0.2, G.Refresh)
   end)
   box:SetPoint("RIGHT", forget, "LEFT", -UI.GAP, 0)
+  valuables = UI.Button(page, "Valuables", 90, function()
+    valuing = not valuing
+    G.Refresh()
+  end)
+  valuables:SetPoint("RIGHT", box, "LEFT", -UI.GAP, 0)
+  UI.Tip(valuables, "Valuables", "What in the bags and banks of all your characters would bring more at the auction "
+    .. "house than at a merchant, the most valuable first, and where it is. The prices are those of your searches and "
+    .. "scans there.\n\nBound items are left out. Rare items without a price stand at the end.",
+    "Click: show or hide it")
+  BE.Summary.Watch(function()                             -- new prices
+    if valuing then BE.Once("chars.worth", 0.3, G.Refresh) end
+  end)
   UI.Tip(forget, "Remove character",
     "Takes the chosen character off this list, for example after you have deleted it. Asks first.")
 

@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.20.0"
+BE.version = "1.21.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -50,6 +50,7 @@ local DEFAULTS = {
   bank = {                   -- what was in the server's own banks when they were last open, see Bank.lua
     own = {},                -- [character - realm][item id] = how many are in the Extended Bank
     warband = {},            -- [realm][item id] = how many are in the Warband Bank
+    affixes = {},            -- [key of one of these two][item id][random enchantment] = how many of them carry it
   },
   craft = {                  -- the list of CraftList.lua beside the profession window
     list = true,
@@ -248,7 +249,11 @@ function BE.IsBound(bag, slot, link)
   if link and seen and seen.link == link then return seen.bound end
   bagTip = bagTip or CreateFrame("GameTooltip", "BetterEbonBagTip", nil, "GameTooltipTemplate")
   bagTip:SetOwner(UIParent, "ANCHOR_NONE")
-  bagTip:SetBagItem(bag, slot)
+  if bag == -1 then           -- the bank itself: its slots count as gear
+    bagTip:SetInventoryItem("player", BankButtonIDToInvSlotID(slot))
+  else
+    bagTip:SetBagItem(bag, slot)
+  end
   local lines = bagTip:NumLines()
   local bound = lines < 2
   for i = 2, math.min(lines, 8) do

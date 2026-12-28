@@ -112,7 +112,7 @@ function C.Forget(key)
   local char = saved.list[key]
   if not char or char == mine then return end
   saved.list[key] = nil
-  BE.db.bank.own[key] = nil
+  BE.db.bank.own[key], BE.db.bank.affixes[key] = nil, nil
   if char.realm == realm then BE.Friends.Forget(char.name) end
   changed()
 end
@@ -169,6 +169,7 @@ end
 -- for the Warband Bank, which belongs to all of them: there is one list of it for a realm, from the last look at it.
 
 local PLACES = { { "bags", "bags" }, { "bank", "bank" }, { "extended", "Extended Bank" } }
+local RARE, HEIRLOOM = 3, 7 -- qualities: from rare on something is worth a look even without a price
 
 local names, ids = {}, {}   -- [item id] = its lower case name, as far as the client knows it; [name] = its id
 local namedAt
@@ -179,7 +180,7 @@ local function eachPlace(fn)
   for key, char in pairs(saved.list) do
     for _, place in ipairs(PLACES) do
       local items = C.Items(char, place[1])
-      if items then fn(items, key, char, place[2]) end
+      if items then fn(items, key, char, place[2], place[1]) end
     end
   end
   for name, items in pairs(BE.db.bank.warband) do fn(items, name) end
@@ -226,6 +227,20 @@ local function isBound(id)
   return bound[id]
 end
 
+-- Whether any character has it.
+function C.Owns(id)
+  for _, char in pairs(saved.list) do
+    for _, place in ipairs(PLACES) do
+      local items = C.Items(char, place[1])
+      if items and items[id] then return true end
+    end
+  end
+  for _, items in pairs(BE.db.bank.warband) do
+    if items[id] then return true end
+  end
+  return false
+end
+
 local function byCount(a, b)
   if a.count ~= b.count then return a.count > b.count end
   return (a.key or "") < (b.key or "")
@@ -259,6 +274,18 @@ function C.Elsewhere(id, name)
   return total, holders
 end
 
+-- Adds what lies in one place to an item. The places of a character come one after the other.
+local function hold(item, count, key, char, place)
+  local last = item.holders[#item.holders]
+  if last and last.key == key and char then
+    last.count, last.where = last.count + count, last.where .. ", " .. place
+  else
+    item.holders[#item.holders + 1] = { count = count, key = char and key, char = char, where = place,
+      name = not char and key or nil }
+  end
+  item.total = item.total + count
+end
+
 -- Every item whose name has all the terms: { { id, total, holders }, ... }. Then how many names the client does not know
 -- yet, and how many of them were asked for just now.
 function C.Find(terms)
@@ -275,20 +302,95 @@ function C.Find(terms)
         end
         byId[id] = item
       end
-      if item then
-        local last = item.holders[#item.holders]
-        if last and last.key == key and char then          -- the places of a character come one after the other
-          last.count, last.where = last.count + count, last.where .. ", " .. place
-        else
-          item.holders[#item.holders + 1] = { count = count, key = char and key, char = char, where = place,
-            name = not char and key or nil }
-        end
-        item.total = item.total + count
-      end
+      if item then hold(item, count, key, char, place) end
     end
   end)
   for _, item in ipairs(found) do sort(item.holders, byCount) end
   return found, nameless, asked
+end
+
+-- fn(id, count, random, key, char, place) for whatever could be sold on this realm. random: the random enchantment, 0
+-- without one. What is bound is left out, as far as we have seen it: the two banks of the server do not tell.
+local function eachFree(fn)
+  eachPlace(function(items, key, char, place, short)
+    if (char and char.realm or key) ~= realm then return end
+    local kept = char and short ~= "extended" and char[short] or nil
+    local bound, affixes = kept and kept.bound, nil
+    if kept then affixes = kept.affixes else affixes = BE.db.bank.affixes[key] end
+    for id, count in pairs(items) do
+      count = count - (bound and bound[id] or 0)
+      for random, amount in pairs(affixes and affixes[id] or {}) do
+        fn(id, amount, random, key, char, place)
+        count = count - amount
+      end
+      if count > 0 then fn(id, count, 0, key, char, place) end
+    end
+  end)
+end
+
+-- What a piece would bring at the auction house, as an item without holders; false if it does not belong there.
+local function appraise(id, random)
+  local base, _, quality, _, _, _, _, _, _, _, vendor = GetItemInfo(id)
+  if not base or quality == HEIRLOOM then return false end
+  local link = format("item:%d:0:0:0:0:0:%d", id, random)
+  local affix = BE.Affixes.Of(link)
+  local each, price, own
+  for _, key in ipairs({ base, affix and BE.Affixes.Key(link) or nil }) do
+    local one = BE.Summary.PriceOf(key)
+    local copper = one and (one[1] > 0 and one[1] or one[4])
+    if copper and copper > (each or 0) then each, price, own = copper, one, key == base end
+  end
+  if each and each <= (vendor or 0) or not each and quality < RARE or isBound(id) then return false end
+  return { id = id, link = link, base = base, name = affix and format("%s (%s)", base, BE.Affixes.NameOf(affix)) or base,
+    quality = quality, each = each, price = price, own = own, total = 0, holders = {} }
+end
+
+local function byWorth(a, b)
+  if a.worth ~= b.worth then return (a.worth or -1) > (b.worth or -1) end
+  if a.quality ~= b.quality then return a.quality > b.quality end
+  if a.name ~= b.name then return a.name < b.name end
+  return a.link < b.link
+end
+
+-- What all characters of this realm have that brings more at the auction house than at a merchant, the most valuable
+-- first, then what is rare and has no price yet: { { id, link, base, name, quality, each, price, own, worth, total,
+-- holders }, ... }. price: see QuestSummary.lua; own: it is that of the item, not of its affix. Then what all of it is
+-- worth, and as with C.Find the missing names.
+function C.Valuables(terms)
+  readNames()
+  local found, byLink, sum = {}, {}, 0
+  eachFree(function(id, count, random, key, char, place)
+    local mark = id .. ":" .. random
+    local item = byLink[mark]
+    if item == nil then
+      item = appraise(id, random)
+      if item and not BE.HasAll(lower(item.name), terms) then item = false end
+      if item then found[#found + 1] = item end
+      byLink[mark] = item
+    end
+    if item then hold(item, count, key, char, place) end
+  end)
+  for _, item in ipairs(found) do
+    item.worth = item.each and item.each * item.total
+    sum = sum + (item.worth or 0)
+    sort(item.holders, byCount)
+  end
+  sort(found, byWorth)
+  return found, sum, nameless, asked
+end
+
+-- The names of all of it, for a scan of the prices.
+function C.Names()
+  readNames()
+  local list, known = {}, {}
+  eachFree(function(id)
+    if known[id] then return end
+    known[id] = true
+    local name, _, quality = GetItemInfo(id)
+    if name and quality > 0 and not isBound(id) then list[#list + 1] = name end
+  end)
+  sort(list)
+  return list
 end
 
 -- "20 on Name (bank), 5 in the Warband Bank"
@@ -312,17 +414,37 @@ end
 
 -- ---------------------------------------------------------------- bags --
 -- A place is { size = slots in all, free, slots = how many bags fit in, bags = { { item id, slots, free, items }, ... },
--- at = when, own, items }. items = { [item id] = how many }, of one bag or of all; the latter only for the bags and the
--- personal bank, see C.Items. own: the backpack or the bank itself, a bag without an item id.
+-- at = when, own, items, bound, affixes }. items = { [item id] = how many }, of one bag or of all; the latter only for
+-- the bags and the personal bank, see C.Items. own: the backpack or the bank itself, a bag without an item id. bound:
+-- like items, the gear among them that is bound; affixes = { [item id] = { [random enchantment] = how many } } of the
+-- rest.
+
+local function noteGear(place, bag, slot, link, id, count)
+  local _, _, quality, _, _, _, _, _, equip = GetItemInfo(id)
+  if (quality or 0) < 2 or (equip or "") == "" or equip == "INVTYPE_BAG" then return end
+  if BE.IsBound(bag, slot, link) then
+    place.bound[id] = (place.bound[id] or 0) + count
+    return
+  end
+  local random = BE.Affixes.Random(link)
+  if random <= 0 then return end
+  local affixes = place.affixes[id] or {}
+  affixes[random] = (affixes[random] or 0) + count
+  place.affixes[id] = affixes
+end
 
 -- Counts what is in a bag. Returns how many of its slots are free.
-local function countBag(bag, size, items)
+local function countBag(bag, size, items, place)
   local free = 0
   for slot = 1, size do
     local texture, amount = GetContainerItemInfo(bag, slot)
     if texture then
-      local id = tonumber(match(GetContainerItemLink(bag, slot) or "", "item:(%d+)"))
-      if id then items[id] = (items[id] or 0) + max(1, amount or 1) end
+      local link = GetContainerItemLink(bag, slot)
+      local id = tonumber(match(link or "", "item:(%d+)"))
+      if id then
+        items[id] = (items[id] or 0) + max(1, amount or 1)
+        noteGear(place, bag, slot, link, id, max(1, amount or 1))
+      end
     else
       free = free + 1
     end
@@ -331,13 +453,13 @@ local function countBag(bag, size, items)
 end
 
 local function lookInto(own, first, last, slots)
-  local place = { size = 0, free = 0, slots = slots, bags = {}, items = {}, at = time() }
+  local place = { size = 0, free = 0, slots = slots, bags = {}, items = {}, bound = {}, affixes = {}, at = time() }
   for i = first - 1, last do
     local bag = i < first and own or i
     local size = GetContainerNumSlots(bag) or 0
     if size > 0 then
       local one = { 0, size, items = {} }
-      one.free = countBag(bag, size, one.items)
+      one.free = countBag(bag, size, one.items, place)
       place.size, place.free = place.size + size, place.free + one.free
       for id, amount in pairs(one.items) do place.items[id] = (place.items[id] or 0) + amount end
       if bag == own then

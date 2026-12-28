@@ -136,10 +136,11 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   - It says what you would get and what the deposit is, and warns you if a merchant pays more.
   - The button says before what it posts, for example "Post 5 x 20 for 23s a stack". One click posts all stacks of this
     item, gear one piece at a time. Bid and buyout are the same unless you change them.
-- **Scan prices**, at the bottom, looks up what you still need, what is in your bags, or the whole auction house, page by
-  page. The last one can take some minutes. The button shows the page, how many there are and the time that is
-  left, for example "12 / 340 ~4 min"; a click stops it. It only reads. Gear is left out of the big scan, apart from
-  its affixes.
+- **Scan prices**, at the bottom, looks up what you still need, what is in your bags, what all your characters have, or
+  the whole auction house, page by page. The last one can take some minutes. The button shows the page, how many there are
+  and the time that is left, for example "12 / 340 ~4 min"; a click stops it. It only reads. Of gear, the big scan notes
+  only affixes and what your characters have.
+- "Valuables" on the page "Characters" shows what of all that is worth selling, and where it lies.
 - What you bought and sold, your profit and how the price of an item went are on the page "Statistics", under
   "Auctions".
 - Nothing is bought or posted by itself: each time it takes your click.
@@ -293,6 +294,15 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 - **Gear:** below the table is every piece the chosen character wears, with its name, item level and affix.
 - **Search:** type the name of an item at the top to see who has it, in the bags and banks of all characters. A click on
   a result shows it there.
+- **Valuables:** the button at the top lists what in all these bags and banks would bring more at the auction house than
+  at a merchant, the most valuable first, with who has it where. The search narrows it down, a click shows the item
+  there.
+  - The prices are the lowest ones of your searches and scans, see "Auction house". A large amount rarely sells for that
+    much, and for things only one player sells the price can be far too high. Point at an item to see how old the price
+    is and what it was over the last days.
+  - Gear with an affix counts with the lowest price of anything with this affix. Rare items without a price stand at
+    the end. Bound items are left out; the Extended Bank does not tell which gear is bound.
+  - What is in the mail or up for auction is not in it.
 - **Bags, Bank, Extended Bank, Warband Bank:** every bag beside the others, how many slots are free, and all items in
   them, the best quality first. Point at a bag to see what is in that one: a list of it comes up, and the other items
   below are dimmed. The Warband Bank is the one all characters of the realm share: you see the newest look at it,

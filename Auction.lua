@@ -14,7 +14,7 @@ local M = {}
 BE.Market = M
 
 local ipairs, tonumber, select, pairs = ipairs, tonumber, select, pairs
-local lower, gsub, gmatch, format = string.lower, string.gsub, string.gmatch, string.format
+local lower, gsub, gmatch, match, format = string.lower, string.gsub, string.gmatch, string.match, string.format
 local ceil, floor, min, max = math.ceil, math.floor, math.min, math.max
 local concat = table.concat
 local GetTime, GetItemInfo = GetTime, GetItemInfo
@@ -24,6 +24,7 @@ local MAX_PAGES = 60                -- of one item
 local STEP = 0.1                    -- seconds between two looks for the answer, while there is a question
 local NAME_WAIT, NAME_TRIES = 0.25, 6      -- for names the client has to ask for
 local ANSWER_WAIT = 15              -- seconds
+local ASK_AGAIN = 2                 -- times a scan asks for the same page again before it gives up
 local TIME_FROM = 3                 -- pages or items it takes to tell how long the rest will need
 
 local job                   -- what runs right now: { kind, text, page, pages, seen, fn, ... }
@@ -92,8 +93,9 @@ local function notePrice(lowest, index, name, each)
   local link = GetAuctionItemLink("list", index)
   local affix, slot = BE.Affixes.Key(link), link and select(9, GetItemInfo(link))
   if affix then keepLowest(lowest, affix, each) end
-  -- of gear only what somebody has asked for: there are too many names, and each is for sale once
-  if not slot or slot == "" or slot == "INVTYPE_BAG" or S.IsWanted(lower(name)) then
+  -- of gear only what is wanted or what a character has: there are too many names, and each is for sale once
+  if not slot or slot == "" or slot == "INVTYPE_BAG" or S.IsWanted(lower(name))
+    or BE.Chars.Owns(tonumber(match(link, "item:(%d+)"))) then
     BE.Trade.Seen(lower(name), name, link)
     keepLowest(lowest, lower(name), each)
   end
@@ -124,21 +126,26 @@ end
 
 -- ----------------------------------------------------------------- ask --
 
+local WHY = {
+  closed = " The auction house was closed.", other = " Another search came in between.",
+  silent = " The auction house does not answer.",
+}
+
 local function sayScan(done, why)
   if done.kind == "all" then
     local prices = 0
     for _ in pairs(done.lowest) do prices = prices + 1 end
-    BE.Print(why and format("Scan stopped after %d of %d pages. The prices it has seen are kept.", done.page, done.pages)
-      or format("The whole auction house: %d auctions on %d pages, %d prices. That took %s.", done.seen, done.pages,
-        prices, BE.Stats.Time(GetTime() - done.since)))
+    BE.Print(why and format("Scan stopped after %d of %d pages.%s The prices it has seen are kept.", done.page,
+      done.pages, WHY[why] or "") or format("The whole auction house: %d auctions on %d pages, %d prices. That took %s.",
+      done.seen, done.pages, prices, BE.Stats.Time(GetTime() - done.since)))
   else
     local sold = 0
     for i = 1, why and done.i - 1 or #done.names do
       local price = S.PriceOf(done.names[i])
       if price and price[1] > 0 then sold = sold + 1 end
     end
-    BE.Print(format("%s %d of %d %s for sale.", why and "Scan stopped." or "Scan done:", sold, #done.names,
-      #done.names == 1 and "item is" or "items are"))
+    BE.Print(format("%s %d of %d %s for sale.", why and "Scan stopped." .. (WHY[why] or "") or "Scan done:", sold,
+      #done.names, #done.names == 1 and "item is" or "items are"))
   end
 end
 
@@ -196,9 +203,13 @@ function step()
   if not M.IsOpen() then return finish("closed") end
   if job.sent then
     if not job.got or not CanSendAuctionQuery("list") then
-      if GetTime() - job.at > ANSWER_WAIT then return finish("silent") end
+      if GetTime() - job.at <= ANSWER_WAIT then return wait() end
+      job.lost = (job.lost or 0) + 1
+      if job.fn or job.lost > ASK_AGAIN then return finish("silent") end
+      job.sent, job.at = false, GetTime()
       return wait()
     end
+    job.lost = nil
     if not job.again then
       local loaded, count, total = readPage()
       if not loaded and job.tries < NAME_TRIES then
@@ -222,7 +233,11 @@ function step()
   end
   -- the player types something of their own
   if job.shown and BrowseName:GetText() ~= job.shown then return finish("other") end
-  if CanSendAuctionQuery("list") then ask() end
+  if CanSendAuctionQuery("list") then
+    ask()
+  elseif job.lost and GetTime() - job.at > ANSWER_WAIT then
+    return finish("silent")
+  end
   wait()
 end
 
@@ -313,13 +328,16 @@ local function openMenu(button)
     end)
     add("What is in your bags", "Everything you could sell. The page \"Sell\" shows the prices.",
       function() BE.Sell.Names(M.ScanNames) end)
+    add("What your characters have", "Everything in the bags and banks of all of them that could be sold. "
+      .. "\"Valuables\" on the page \"Characters\" shows what it is worth.", function() M.ScanNames(BE.Chars.Names()) end)
     local whole = add("The whole auction house", "Page by page, which can take some minutes. You can go on with "
-      .. "something else, but a search of yours ends it. Gear is left out, apart from its affixes.", M.ScanAll)
+      .. "something else, but a search of yours ends it. Of gear, only affixes and what your characters have count.",
+      M.ScanAll)
     whole.tipMore = function()
       local took = BE.db.summary.scanTook
       if took then GameTooltip:AddDoubleLine("The last one took", minutes(took), 0.7, 0.7, 0.7, 1, 1, 1) end
     end
-    menu:SetHeight(33 + 3 * 25)
+    menu:SetHeight(33 + 4 * 25)
   end
   menu:ClearAllPoints()
   menu:SetPoint("BOTTOMRIGHT", button, "TOPRIGHT", 0, 4)

@@ -48,7 +48,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `StatsPage.lua` | the page with the statistics. Its views are listed at the end: overview, graph, share, week, comparison, portals, history, levels, records and auctions |
 | `MassAbandon.lua` | Mass Abandon page and the checkboxes in the quest log |
 | `Recipes.lua` | generated: what crafted items are made of |
-| `Bank.lua` | what lies in the personal bank, the Extended Bank and the Warband Bank, for `QuestSummary.lua`, `BankPull.lua` and `CraftList.lua`, and which bags the two of the server have, for `Characters.lua` |
+| `Bank.lua` | what lies in the personal bank, the Extended Bank and the Warband Bank, for `QuestSummary.lua`, `BankPull.lua` and `CraftList.lua`, and which bags and affixes the two of the server have, for `Characters.lua` |
 | `Vendor.lua` | which materials merchants sell and for how much, and the list beside a merchant of what is missing and sold there; one click buys one item |
 | `QuestSummary.lua` | materials for the quests and the wishlist, auction house search, the remembered prices and the list beside the auction house with its pages; what a click on a material does: bank, merchant or auction house |
 | `Auction.lua` | searches all auctions of an item, page after page through the game's own search, and scans prices. It only reads, runs only after a click, and looks for the answer every 0.1 s only as long as it runs |
@@ -66,8 +66,8 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `EchoMarks.lua` | marks in the server's Echoes window: which echoes of the run fit the build and which can go |
 | `Friends.lua` | friends list for all characters: who is in it, who is online, requests, finding somebody by "My name", and the hidden messages between linked friends |
 | `FriendsPage.lua` | the page of the friends list, its menu and its questions, and the list beside the friends window of the game |
-| `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua` |
-| `CharactersPage.lua` | the page that shows it, with a search for items, a note for each character and whether linked friends see it |
+| `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua`. Works out what of it could be sold, with the prices of `QuestSummary.lua` |
+| `CharactersPage.lua` | the page that shows it, with a search for items, the list of valuables, a note for each character and whether linked friends see it |
 | `InfoBar.lua` | the strip at the edge of the screen with FPS, latency, Soul Ashes, quests and more. `ITEMS` lists its values, each gets a card on the page "Info Bar" by itself. It moves the upper or lower edge of `UIParent`, so that everything makes room: a position read from the screen needs `UIParent:GetBottom()` taken off before it is set against `UIParent` |
 | `QuickButtons.lua` | the icons at the left end of that strip, one click for one action. `ACTIONS` lists them, each gets a card on the page "Quick Buttons" by itself. No secure buttons: they would lock the strip in combat |
 | `SkillTree.lua` | skill tree search, the rings around nodes (`RINGS`), and the lines in the tooltips of the tree |

@@ -3,6 +3,19 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.21.0 - 2026-12-28
+
+### Added
+- Characters: "Valuables" at the top lists what lies in the bags and banks of all your characters and would bring more at
+  the auction house than at a merchant: the most valuable first, what it is worth, and who has it where. Gear with an
+  affix counts with the price of the affix. A click shows the item where it is, and the search narrows the list down.
+- Auction house: "Scan prices" can also look up just what your characters have.
+
+### Changed
+- Auction house: the scan of the whole auction house also notes the prices of gear your characters have.
+- Auction house: if a page does not arrive, a scan asks for it again, twice at most, before it gives up. If it ends early,
+  the chat says why.
+
 ## 1.20.0 - 2026-12-28
 
 ### Added

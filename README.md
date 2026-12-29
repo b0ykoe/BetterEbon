@@ -4,8 +4,8 @@ An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's 
 mass quest abandon, shopping and craft lists for your quests, buying and selling at the auction house with a price
 history, missing affixes and the tomes of your echo build,
 a better skill tree with colors and the values of every rank, one friends list and one overview for all your characters,
-the way to the nearest Demonic Portal, statistics with graphs about what you earn, the dungeons you have left this hour,
-and an info bar with FPS, latency, Soul Ashes, quests and more.
+the way to the nearest Demonic Portal, statistics with graphs about what you earn, the dungeons you have left this hour
+and the raids you have left this week, and an info bar with FPS, latency, Soul Ashes, quests and more.
 
 It is event driven and does its longer work in small steps, so it does not cost you frames.
 
@@ -130,8 +130,14 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   - What you have bought is in your mail. Until you take it out, it is not asked for a second time.
 - **Sell** lists what is in your bags and can be sold, the most valuable first. A click on an item puts it into the
   game's own form, looks at what others ask, and fills in stacks and prices. You can still change everything there.
-  - Choose how far below the cheapest offer you want to be: the same, 1 copper, 1% or 5% less. It never goes below your
-    own auctions.
+  - Choose how far below the cheapest offer you want to be: the same, 1 copper, 1% or 5% less, or "custom" with your own
+    percent or coins in "Less", for example "10%" or "50s" for one piece. It never goes below your own auctions.
+  - "Stacks" and "Size" split the pieces, for example into 10 stacks of 20. Left empty, it is the biggest stacks and as
+    many as you have. Post an item in another size through the form, and it keeps that one. "Time" is how long the
+    auctions run.
+  - Pick several items with their boxes, with "Pick all", or with Ctrl + click in your bags. They come into the form one
+    after the other, the most valuable first, with stacks and price filled in. One click posts each of them, "Skip"
+    leaves one out. Without a known price an item is left out by itself.
   - "Lowest" is the least you want for one piece. It is remembered for every item, and nothing is posted below it.
   - It says what you would get and what the deposit is, and warns you if a merchant pays more.
   - The button says before what it posts, for example "Post 5 x 20 for 23s a stack". One click posts all stacks of this
@@ -227,9 +233,12 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   beside the auction house window.
 - Shows which of these tomes are already in your bags or bank, which learned ones you have disabled, and which
   echoes your class can not get.
-- Compares your current run with the build: what is still missing and what is too many. The quality makes no
-  difference, a common Swift Step does for a rare one; the list only notes how many are of a lower or higher
-  quality than in the build.
+- Compares your current run with the build and lists every echo as same, better or lower than in the build, missing,
+  overflow (the build wants it, but not so many) or wrong (not in the build), each group with its number. An echo of
+  another quality counts for the build, too: a common Swift Step does for a rare one.
+- "Upgradeable" names those that fit your build already, but can still be offered in a better quality, say an uncommon one
+  your build has as uncommon, while there is a rare one. "Match run" takes such a card when it comes up, but spends
+  nothing to look for one.
 - The server's Echoes window shows it, too: a green check on the echoes that fit your build, a red cross on those
   that can go, and "-2" where you have two stacks too many. Point at one for the details.
 - With a build in place, every card of an echo choice has a button above it. "Take it (2 / 5)" marks a card the
@@ -243,10 +252,22 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 - When you choose your echo specialization, the button above each card says how many of its echoes your build still
   needs, and marks the one with the most. If a souvenir hides these cards, "Show the specs" is marked as long as
   your build is missing echoes of a specialization.
-- "Match run" turns echoes that are too many into new choices: a small window names one, and a click lets an Orb of
-  Lost Memories forget it. Echoes that are not in your build go first, then those you have more of than it wants, each
-  time the lowest quality first. It steps aside for the cards and comes back after them, until you close it.
-- It is always one Orb and one step for each click, nothing happens without one. Permanent echoes are left alone.
+- "Match run" turns echoes that are too many into new choices: a small window shows the numbers of these groups and
+  names one echo, and a click lets an Orb of Lost Memories forget it. Echoes that are not in your build go first, then
+  those you have more of than it wants, each time the lowest quality first. It steps aside for the cards and comes back
+  after them, until you close it.
+- When nothing is missing any more, it goes on as long as an echo is of a lower quality than in the build and can still be
+  offered in a better one: it turns what is wrong or overflow into new choices, to look for an upgrade. Once neither is
+  left, it forgets the lowest echo your build wants better, and looks until it is back in at least that quality. "Auto"
+  does so only with 10 Orbs or more left to spend, and should they run out, that echo can be missing.
+- It is always one Orb and one step for each click. Permanent echoes are left alone.
+- "Auto", on the bar that comes up with "Match run", does these steps by itself: it takes what your build needs, then
+  upgrades, redraws other choices, and forgets what is wrong or overflow. "Orbs" and "Rerolls" beside it say how many it
+  may spend each time you start it. While it runs, the bar counts its hits: the cards it took because your build needs
+  them or as an upgrade. It leaves a souvenir and the choice of your specialization to you, and a choice where
+  nothing fits once it may not redraw any more. It stops when the build is complete, when the Orbs you allowed are spent
+  at level 80, or when you take a step yourself, and it is off after a reload.
+- The rules of the server forbid automation, and nobody has said yet that "Auto" is allowed. Use it at your own risk.
 - Each character has its own build. It stays saved, so there is no need to paste it again after a relog.
 
 ### Friends
@@ -294,8 +315,8 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 `/be chars` or "Characters" in the BetterEbon window shows all your characters in one table, so you need no notes.
 
 - **For each one:** item level, level, whether it wears its gear (equipped, how many slots are empty, or stripped),
-  gold, the bonus of its contracts, the Soul Ashes of its run, the offerings it has left this week, and a note of your
-  own. The line at the top adds up the gold and the offerings. A click on the head of a column sorts by it.
+  gold, the bonus of its contracts, the Soul Ashes of its run, the offerings and the raids it has left this week, and a
+  note of your own. The line at the top adds up the gold and the offerings. A click on the head of a column sorts by it.
 - **Item level:** point at a character in the table to see how it is made up: the item level of every piece, empty
   slots, which count as 0, and the sum.
 - **Gear:** below the table is every piece the chosen character wears, with its name, item level and affix.
@@ -314,6 +335,10 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   them, the best quality first. Point at a bag to see what is in that one: a list of it comes up, and the other items
   below are dimmed. The Warband Bank is the one all characters of the realm share: you see the newest look at it,
   whoever of them took it, and how old it is. Point at an item to read more.
+- **Raids:** all raids that are open on the realm, and how many bosses the chosen character can still loot in each: free,
+  "9 of 15 left" or done. Point at one to see which bosses are looted. Raids have no ID on Ebonhold: you can join any
+  group at any time and loot each boss once a week. All of them are back on Tuesday, 3:00 UTC. "Raids" in the table is
+  the number of raids with a boss left to loot, for characters of level 80.
 - The game only tells about the character you play. So each one has to be logged in once, and to open the bank once
   for its banks. After that you see what it had at its last logout.
 - "Linked friends see this character" is there, too. "Remove character" takes a deleted one off the list.
@@ -324,7 +349,10 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 A thin bar along the upper or lower edge of the screen. It is off at first: `/be bar` or Options turns it on.
 
 - At first it shows frames per second, latency, memory, Soul Ashes and Soul Shards of the run, free Soul Ashes, Artisan
-  Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour and the length of the session.
+  Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour, free raids and the length of
+  the session.
+- "Free Raids" is in how many raids this character can still loot a boss this week, for example 9/11. Point at it for the
+  list; a click opens the page "Characters", which has it for all of them. It comes up at level 80.
 - "Run Ashes" is what death or an offering would bring you; point at it to see both amounts, for the offering with your
   contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend, the same number as in its
   window. The same goes for Soul Shards.

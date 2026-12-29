@@ -15,6 +15,8 @@ local HEAD = 18             -- the heads of the columns
 local DETAIL = 276          -- the height of the part below the table
 local COLUMN, PIECE = 258, 27       -- the room of a worn piece: width and height
 local IN_COLUMN = 6         -- pieces below each other
+local RAID, RAIDS_IN_COLUMN = 20, 8 -- the height of a raid, and how many are below each other
+local MOST_RAIDS = 24       -- as many as there is room for
 local ICON, STEP = 28, 31   -- a bag or an item, and from one to the next
 local IN_LINE = 24          -- items beside each other
 local FIRST_LINE = 16       -- bags in the first line, beside the free slots; the next one has as many as items
@@ -32,7 +34,7 @@ local terms = {}            -- what is searched for
 local valuing = false       -- the list shows what could be sold, and for how much
 local lit                   -- the items of the bag the mouse is on; the others are dimmed
 local selected              -- key of the character shown below the table
-local view = 1              -- what of it: 1 = its gear, then the PLACES
+local view = 1              -- what of it: 1 = its gear, then the PLACES, then its raids
 
 -- key: what a click on its head sorts by, see valueOf
 local COLUMNS = {
@@ -49,7 +51,10 @@ local COLUMNS = {
   { "Ashes", key = "ashes", right = 534, width = 48, tip = "Soul Ashes of the run. An offering adds the bonus to them." },
   { "Offerings", key = "offerings", right = 602, width = 62,
     tip = "How many offerings it has left this week. They are all back on Tuesday, 3:00 UTC." },
-  { "Note", key = "note", x = 620, width = 160, tip = "What you have written about it, see below." },
+  { "Raids", key = "raids", right = 650, width = 40,
+    tip = "In how many raids it can still loot a boss, and of how many. Raids have no ID here: each boss can be looted "
+      .. "once a week. They are all back on Tuesday, 3:00 UTC." },
+  { "Note", key = "note", x = 668, width = 112, tip = "What you have written about it, see below." },
 }
 
 -- key, name, what to do to see it, and for the part of it that is no bag: name and icon
@@ -61,6 +66,8 @@ local PLACES = {
   { "extended", "Extended Bank", "Open the bank once with this character to see it here." },
   { "warband", "Warband Bank", "Open the bank once with any character of this realm to see it here." },
 }
+
+local RAIDS = #PLACES + 2   -- the last view
 
 -- The currencies of the skill tree, and how the line about the run calls them.
 local POOLS = { { "ash", "Ashes" }, { "shard", "Shards" }, { "essence", "Essence" }, { "artisan", "Artisan Souls" } }
@@ -133,11 +140,13 @@ end
 -- What a character has in a column, to sort by; nil if it is not known.
 local function valueOf(char, key)
   if key == "offerings" then return (C.Offerings(char)) end
+  if key == "raids" then return (BE.Raids.Count(char)) end
   return char[key]
 end
 
 local function cellsOf(char)
   local left, most = C.Offerings(char)
+  local free, raids = BE.Raids.Count(char)
   return {
     UI.ClassIcon(char.class, 12) .. " " .. UI.ClassName(char.name, char.class),
     char.itemLevel and "|cffffd100" .. char.itemLevel .. "|r" or "",
@@ -147,6 +156,7 @@ local function cellsOf(char)
     char.bonus and format("%.0f%%", char.bonus) or "",
     char.ashes and BE.Stats.Short(char.ashes) or "",
     left and (left > 0 and format("%d/%d", left, most) or gray(format("0/%d", most))) or "",
+    free and (free > 0 and format("%d/%d", free, raids) or gray(format("0/%d", raids))) or "",
     char.note or "",
   }
 end
@@ -177,7 +187,9 @@ local function showTip(char, tip)
   for _, place in ipairs(PLACES) do
     if place[1] ~= "warband" and char[place[1]] then line(place[2], freeText(char[place[1]])) end
   end
-  UI.Hint("Click: show its gear, bags and banks below", tip)
+  local free, raids = BE.Raids.Count(char)
+  if free then line("Raids", format("%d of %d with a boss to loot", free, raids)) end
+  UI.Hint("Click: show its gear, bags, banks and raids below", tip)
 end
 
 -- --------------------------------------------------------------- icons --
@@ -466,6 +478,56 @@ local function paintPlace(view, char, info)
   view.key = key
 end
 
+-- --------------------------------------------------------------- raids --
+
+local function fillRaid(cell, tip)
+  local raid = cell.one.raid
+  tip:SetText(raid.name, 1, 0.82, 0)
+  if raid.ilvl then tip:AddLine("Item level " .. raid.ilvl .. " on Normal", 1, 1, 1) end
+  for _, boss in ipairs(raid.bosses) do
+    local looted = BE.Raids.IsLooted(cell.char, boss)
+    tip:AddDoubleLine(boss.name, looted and gray("looted") or "|cff40ff40free|r", 1, 1, 1, 1, 1, 1)
+  end
+  tip:AddLine("They are all back on Tuesday, 3:00 UTC.", 0.7, 0.7, 0.7)
+end
+
+-- Every raid with how much of it is left.
+local function createRaids(box)
+  local view = CreateFrame("Frame", nil, box)
+  view.empty = UI.Text(view, "GameFontDisableSmall")
+  view.empty:SetPoint("TOPLEFT", 0, -4)
+  view.cells = {}
+  for i = 1, MOST_RAIDS do
+    local cell = CreateFrame("Frame", nil, view)
+    cell:SetSize(COLUMN - 24, RAID)
+    cell:SetPoint("TOPLEFT", floor((i - 1) / RAIDS_IN_COLUMN) * COLUMN, -((i - 1) % RAIDS_IN_COLUMN) * RAID)
+    cell:EnableMouse(true)
+    cell.state = UI.Text(cell, "GameFontHighlightSmall", "RIGHT")
+    cell.state:SetPoint("RIGHT")
+    cell.name = UI.Text(cell, "GameFontHighlightSmall")
+    cell.name:SetPoint("LEFT")
+    cell.fill = fillRaid
+    hover(cell)
+    view.cells[i] = cell
+  end
+  return view
+end
+
+local function paintRaids(view, char)
+  local raids = BE.Raids.Of(char)
+  view.empty:SetText(raids and "" or (char.level or 0) < BE.Raids.LEVEL and "It needs level 80 for the raids."
+    or "Log in once with this character to see its raids.")
+  for i, cell in ipairs(view.cells) do
+    local one = raids and raids[i]
+    cell.one, cell.char = one, char
+    UI.Show(cell, one)
+    if one then
+      cell.name:SetText(one.raid.name)
+      cell.state:SetText(BE.Raids.State(one))
+    end
+  end
+end
+
 -- ---------------------------------------------------- below the table --
 
 local function chosen() return C.All()[selected] end
@@ -487,6 +549,7 @@ local function createDetail(parent)
 
   local labels = { "Gear" }
   for i, info in ipairs(PLACES) do labels[i + 1] = info[2] end
+  labels[RAIDS] = "Raids"
   box.tabs = UI.Tabs(box, 44, parent.inner - 2 * UI.PAD, labels, function(number)
     view = number
     G.Refresh()
@@ -494,8 +557,8 @@ local function createDetail(parent)
 
   box.gear, box.pieces = CreateFrame("Frame", nil, box), {}
   for i, slot in ipairs(C.SLOTS) do box.pieces[i] = createPiece(box.gear, i, slot) end
-  box.place = createPlace(box)
-  for _, part in ipairs({ box.gear, box.place }) do
+  box.place, box.raids = createPlace(box), createRaids(box)
+  for _, part in ipairs({ box.gear, box.place, box.raids }) do
     part:SetPoint("TOPLEFT", UI.PAD, -72)
     part:SetPoint("BOTTOMRIGHT", -UI.PAD, 38)
   end
@@ -527,9 +590,12 @@ local function paintDetail()
   detail.run:SetText(runText(char))
   detail.tabs:Select(view)
   UI.Show(detail.gear, view == 1)
-  UI.Show(detail.place, view > 1)
+  UI.Show(detail.place, view > 1 and view < RAIDS)
+  UI.Show(detail.raids, view == RAIDS)
   if view == 1 then
     for _, piece in ipairs(detail.pieces) do paintPiece(piece, char) end
+  elseif view == RAIDS then
+    paintRaids(detail.raids, char)
   else
     paintPlace(detail.place, char, PLACES[view - 1])
   end
@@ -547,9 +613,10 @@ end
 
 -- -------------------------------------------------------------- search --
 
--- Shows what a character has in a place, "bags", "bank", "extended" or "warband".
+-- Shows what a character has in a place, "bags", "bank", "extended" or "warband", or its "raids".
 local function open(key, place)
   selected, valuing = key, false
+  if place == "raids" then view = RAIDS end
   for i, info in ipairs(PLACES) do
     if info[1] == place then view = i + 1 end
   end
@@ -581,6 +648,14 @@ end
 function G.Show(key, id)
   if not page or not page:IsVisible() then BE.OpenPage("characters") end
   if C.All()[key] then open(key, firstPlace(C.All()[key], id)) end
+end
+
+-- From the info bar: the raids of the character that is played.
+function G.ShowRaids()
+  if not page or not page:IsVisible() then BE.OpenPage("characters") end
+  for key, char in pairs(C.All()) do
+    if char == C.Mine() then return open(key, "raids") end
+  end
 end
 
 -- What an item of the valuables would bring.
@@ -714,7 +789,7 @@ local function sumOf(chars)
     gold, left = gold + (one.char.gold or 0), left + (C.Offerings(one.char) or 0)
   end
   local warband = C.Warband()
-  return format("%d %s with %s together%s, %d %s left this week. A click on one shows its gear, bags and banks.",
+  return format("%d %s with %s together%s, %d %s left this week. Click one to see what it has.",
     #chars, #chars == 1 and "character" or "characters", C.Gold(gold),
     warband and (warband.gold or 0) > 0 and format(", %s in the Warband Bank", C.Gold(warband.gold)) or "",
     left, left == 1 and "offering" or "offerings")

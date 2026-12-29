@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.21.2"
+BE.version = "1.22.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -65,6 +65,8 @@ local DEFAULTS = {
     order = "match",         -- of the results: "match" | "ready" | "cheap" | "dear" | "name"
     marks = {} },            -- [node id] = true: marked by the player
   marks = { fits = true, gone = true },        -- the marks of EchoMarks.lua
+  match = { x = 0, y = -2,   -- the bar of EchoMatch.lua: its place from the top, above the cards of an echo choice,
+    orbs = 5, rerolls = 5 }, -- and what its auto mode may spend each time it is started
   colors = {},               -- [key of BE.COLORS] = { r, g, b }: only what the player has chosen
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
@@ -104,6 +106,7 @@ local DEFAULTS = {
     list = {},               -- [character - realm] = what that character has
     warband = {},            -- [realm] = the bags and the gold of the Warband Bank
     pools = {},              -- [realm] = what the account can spend in the skill tree
+    release = {},            -- [realm] = which raids are open, see Raids.lua
     seeded = false,          -- the characters the statistics know were taken over
     sort = "level", down = true,
   },
@@ -114,7 +117,7 @@ local DEFAULTS = {
     values = { fps = true, ms = true, memory = true, clock = false,
       ashes = true, freeAshes = true, rate = false, shards = true, freeShards = false, artisan = true,
       essence = false, orbs = true, marks = false, watched = false, bonus = true, offerings = true, rerolls = false,
-      quests = true, dungeons = true, portals = false, session = true,
+      quests = true, dungeons = true, raids = true, portals = false, session = true,
       friends = false, gameFriends = false,
       gold = false, bags = false, durability = false, level = false, xp = false },
     buttons = {              -- the icons of QuickButtons.lua
@@ -137,9 +140,12 @@ local DEFAULTS = {
                              --   = { copper each, time seen, all seen }
   market = {},               -- [realm] = the course of the prices and the auctions we posted, see AuctionLog.lua
   sell = {                   -- AuctionSell.lua
-    below = 1,               -- how much below the cheapest offer: 0 | "copper" | percent
+    below = 1,               -- how much below the cheapest offer: percent, or -1 for one copper, -2 for what cut says
+    cut = "",                -- what the player has typed for that, for example "10%" or "50s"
     least = {},              -- [lower case item name] = the lowest price the player wants for one
-    stack = {} },            -- [lower case item name] = the size of the stacks, where it is not the biggest one
+    time = 2,                -- how long: 1 = 12 hours, 2 = 24, 3 = 48
+                             -- number = at most so many stacks, size = pieces in one; none = as many as there are
+    stack = {} },            -- [lower case item name] = the size of its stacks, where the player has posted another one
 }
 
 local function fill(target, defaults)

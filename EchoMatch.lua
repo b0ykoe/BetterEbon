@@ -10,9 +10,10 @@
 -- for a specialization, whose echoes come up every 10 levels from then on: the buttons say of which the build needs
 -- the most. For both the server's UI asks once more after the click.
 --
--- Nothing happens by itself: the rules of the server forbid automation, so every step is a click of the player,
--- and the button names it before. All requests go through the server's own UI (PerkService, OrbService), whose
--- functions also tell us when something changed; nothing here polls.
+-- Every step is a click of the player, and the button names it before. Only "Auto" on the bar does them by itself: it
+-- has to be started by hand, spends no more Orbs and rerolls than the player allows, does not survive a /reload, and
+-- stops when something is not as expected or the player takes a step. All requests go through the server's own UI
+-- (PerkService, OrbService), whose functions also tell us when something changed; nothing here polls.
 
 local _, BE = ...
 local UI, E = BE.UI, BE.Echoes
@@ -24,8 +25,12 @@ local format, max, GetTime = string.format, math.max, GetTime
 
 local MAX_LEVEL = 80        -- up to here every level brings a choice of its own
 local ANSWER = 6            -- seconds the server gets for its answer
-local SETTLE = 0.4          -- seconds after an answer: a choice and the list of echoes come one after the other
+local SETTLE = 0.4          -- seconds after an answer, at most: a choice and the list of echoes come one after the other
+local REVEAL = 0.1          -- seconds the server's UI gets to unfold new cards by itself
 local GRACE = 0.45          -- seconds a button ignores clicks after its card came up, as the server's cards do
+local AUTO_PAUSE = 0.4      -- seconds the auto mode leaves new cards on the table: time for the rerolls left to arrive, and
+                            -- to stop it. Without cards there is none, SETTLE has passed by then
+local RESERVE = 10          -- Orbs the auto mode must have left to give up an echo of the build: it has to find it again
 local CARDS = 6             -- so many card frames the server's UI creates at most: PerkChoice1, PerkChoice2, ...
 local ABOVE = 26            -- from the top of a card to the middle of its button
 local MIDDLE = 200 + ABOVE  -- from the middle of the screen to that of the middle card's button
@@ -39,10 +44,18 @@ local window                -- offers to forget an echo, while there is no choic
 local active = false        -- whether the player has opened it; it steps aside for the cards
 local folding = false       -- true while we hide it, not the player
 local forget                -- the step its button does, nil if there is nothing to do
-local waiting               -- the step the server has not answered yet: { done, reveal, recount, quiet, till, free }
+local waiting               -- the step the server has not answered yet: { done, reveal, recount, quiet, till, free,
+                            -- choice, list, hit }; choice and list are what was there before the answer
 local counted               -- the list of echoes from when the last choice was on the table
+local bar                   -- what the auto mode may spend, and the button that starts and stops it
+local auto                  -- while it runs: { orbs, rerolls, hits, waits, scene, unfolded }; the first two are what it may
+                            -- still spend, hits the cards it took for the build, waits says what it leaves to the
+                            -- player, the others are choices it has seen
+local acting = false        -- true while the auto mode does a step, not the player
+local given                 -- { key, quality } of an echo of the build that was forgotten to get it better, until it is back
 local refresh
 
+local function settings() return BE.db.match end
 local function service() return ProjectEbonhold.PerkService or {} end
 local function perks() return ProjectEbonhold.Perks or {} end
 local function orbs() return ProjectEbonhold.OrbService end
@@ -67,7 +80,8 @@ end
 -- --------------------------------------------------------------- steps --
 -- A step: { label, text, wanted, note, run(), done(), reveal, recount, asks }. Without run() its button only says why
 -- there is none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no
--- answer to wait for. recount: it takes an echo away, so the list is asked for again.
+-- answer to wait for. recount: it takes an echo away, so the list is asked for again. spends: "orbs" or "rerolls", one.
+-- gives: it forgets an echo of the build, see given. falls: takes that one back in a lower quality than it had.
 
 -- The server's frame for a card of the choice.
 local function frameOf(index)
@@ -105,10 +119,13 @@ local function neededStep(card, index, echo)
   return takeStep(card, index, format("Take it (%d / %d)", echo.have, echo.want), text)
 end
 
+-- Whether a new choice can bring the run closer to the build: something is missing, or is there in a lower quality.
+local function canGain(state) return state.missing + state.rising > 0 end
+
 -- For an echo the build has enough of, but one stack of it in a lower quality than the card: weaker.
 local function upgradeStep(card, index, weaker, state)
   local text = format("Takes %s: you have one that is only %s.", E.NameOf(card.spellId, card.quality), E.QualityName(weaker))
-  if state.missing > 0 then
+  if state.missing > 0 or state.rising > 1 then         -- else there may be nothing left to match after this one
     text = text .. " Then you have one too many, and \"Match run\" can turn the weaker one into a new choice, for an Orb."
   else
     text = text .. " You keep the weaker one as well."
@@ -117,10 +134,10 @@ local function upgradeStep(card, index, weaker, state)
 end
 
 -- A step that is answered with a new choice.
-local function drawStep(label, text, run)
+local function drawStep(label, text, spends, run)
   local before = choiceNow()
   return {
-    label = label, text = text, run = run, reveal = true,
+    label = label, text = text, run = run, reveal = true, spends = spends,
     done = function()
       local now = choiceNow()
       return now ~= nil and now ~= before
@@ -158,15 +175,16 @@ end
 -- For a choice without anything the build needs. upgrade: whether one of the cards is one.
 local function passStep(choice, state, upgrade)
   local take = upgrade and " Take the upgrade." or " Take any card."
-  if state.missing == 0 then return noStep("The build needs nothing more that can be offered." .. take) end
+  if not canGain(state) then return noStep("The build needs nothing more that can be offered." .. take) end
   local none = upgrade and "The build needs none of these, but one is an upgrade." or "The build needs none of these."
   if souvenirOf(choice) then return noStep(none .. " Give the souvenir up to see the hidden cards.") end
   if orbs() and orbs().IsOfferPending() then
     if chargesLeft() == 0 then return noStep(none .. " You have no Orb left." .. take) end
-    return drawStep("Redraw (1 Orb)", none .. " Redraws the choice for 1 Orb.", redrawWithOrb)
+    return drawStep("Redraw (1 Orb)", none .. " Redraws the choice for 1 Orb.", "orbs", redrawWithOrb)
   end
   if rerollsLeft() > 0 then
-    return drawStep("Reroll", none .. " Uses one of this run's rerolls.", function() return service().RequestReroll() end)
+    return drawStep("Reroll", none .. " Uses one of this run's rerolls.", "rerolls",
+      function() return service().RequestReroll() end)
   end
   return noStep(none .. " This run has no reroll left." .. take .. " \"Match run\" can turn what is too many into a new "
     .. "choice later, for an Orb.")
@@ -187,7 +205,7 @@ end
 local function hiddenStep(souvenir, state, needed, upgrade, choosing, special)
   if not choosing then
     if needed then return noStep("The build needs what is on the table already. Keep it.") end
-    if state.missing == 0 then
+    if not canGain(state) then
       return noStep("The build needs nothing more that can be offered. Take the souvenir, there is nothing to gain here.")
     end
   end
@@ -195,7 +213,9 @@ local function hiddenStep(souvenir, state, needed, upgrade, choosing, special)
     or "The build does not need the souvenir."
   local what = choosing and format("Shows three echoes, each of another specialization. The one you take decides whose "
     .. "echoes you are offered every 10 levels, and the build is still missing %d of them.", special)
-    or format("Shows three random echoes, and you take one of them. The build is still missing %d.", state.missing)
+    or "Shows three random echoes, and you take one of them. " .. (state.missing > 0
+      and format("The build is still missing %d.", state.missing)
+      or format("Nothing is missing, but %d can still get better.", state.rising))
   local name = GetSpellInfo(souvenir.spellId)
   return {
     label = choosing and "Show the specs" or "Draw 3 cards", asks = true,
@@ -256,7 +276,13 @@ local function cardSteps(choice, state)
   for i, card in ipairs(choice) do
     local echo = state.byKey[E.KeyOf(card.spellId)]
     if echo and echo.missing > 0 and not state.avoided[card.spellId] then
-      steps[i], needed = neededStep(card, i, echo), true
+      steps[i] = neededStep(card, i, echo)
+      if given and given.key == E.KeyOf(card.spellId) and card.quality < given.quality then
+        steps[i].falls = true
+        steps[i].text = format("%s You gave up one that was %s.", steps[i].text, E.QualityName(given.quality))
+      else
+        needed = true
+      end
     end
   end
   for i, card in ipairs(choice) do
@@ -265,10 +291,12 @@ local function cardSteps(choice, state)
     if weaker then
       steps[i], upgrade = upgradeStep(card, i, weaker, state), true
       steps[i].wanted = not needed           -- what is still missing goes first
+      steps[i].rises = E.Raises(echo, card.quality)
     end
   end
   local other = needed and noStep("The build needs another one of these cards.") or passStep(choice, state, upgrade)
   for i, card in ipairs(choice) do
+    if steps[i] and steps[i].falls then steps[i].wanted = not (needed or upgrade or other.run) end
     if not steps[i] then
       local echo = state.byKey[E.KeyOf(card.spellId)]
       local full = echo and echo.want > 0 and not state.avoided[card.spellId]
@@ -304,34 +332,80 @@ local function leastWanted(state)
   return best
 end
 
+-- When nothing else is left to forget: the lowest stack of those the build wants better. It is missing then until the
+-- draws bring it again.
+local function lowestRising(state)
+  local best, lowest
+  for _, echo in ipairs(state.echoes) do
+    if echo.rising then
+      for quality in pairs(echo.stacks.lower) do
+        if (echo.free[quality] or 0) > 0 and (not best or quality < lowest) then best, lowest = echo, quality end
+      end
+    end
+  end
+  return best and { id = best.ids[lowest], quality = lowest }
+end
+
 -- While there is no choice: which echo to forget for a new one, or nil and why there is none.
 local function forgetStep(state)
-  if state.missing == 0 then
-    if state.closed == 0 then return nil, "|cff40ff40Done: this run has everything the build wants.|r" end
+  if not canGain(state) then
+    local lower = state.lower > 0 and format(" %d are of a lower quality than in the build, but the draws bring none better.",
+      state.lower) or ""
+    if state.closed == 0 then return nil, "|cff40ff40Done: this run has everything the build wants.|r" .. lower end
     return nil, format("|cff40ff40Done: you have all that can be offered.|r The other %d need a tome or are not "
-      .. "in the draw.", state.closed)
+      .. "in the draw.%s", state.closed, lower)
   end
   local echo = leastWanted(state)
-  if not echo then return nil, "There is nothing left to forget. Your next levels bring new choices." end
+  local victim = echo and echo.weakest or state.missing == 0 and lowestRising(state) or nil
+  if not victim and state.missing == 0 then
+    return nil, format("Nothing is missing, but %d could still get better. There is nothing left to forget for a new choice.",
+      state.rising)
+  end
+  if not victim then return nil, "There is nothing left to forget. Your next levels bring new choices." end
   if chargesLeft() == 0 then return nil, "You have no Orb of Lost Memories left." end
-  local victim = echo.weakest
   local text = format("Forget one %s for 1 Orb and get a new choice. %s", E.NameOf(victim.id, victim.quality),
-    echo.want == 0 and "It is not in your build."
+    not echo and "Nothing else is left to forget: your build wants it better, but it is missing until the draws bring it again."
+      or echo.want == 0 and "It is not in your build."
       or format("Overflow: your build wants %d of it, you have %d.", echo.want, echo.have))
-  if UnitLevel("player") < MAX_LEVEL then text = text .. " Your next levels bring choices without an Orb." end
-  return with(drawStep("Forget it", text, function()
+  if UnitLevel("player") < MAX_LEVEL then
+    text = text .. " Your next levels bring choices without an Orb."
+  elseif echo and state.missing == 0 then
+    text = format("%s Nothing is missing, but %d can still get better.", text, state.rising)
+  end
+  return with(drawStep("Forget it", text, "orbs", function()
     orbs().ConfirmSpend(victim.id, 1)
     return true
-  end), { recount = true })
+  end), { recount = true, gives = not echo and { key = E.KeyOf(victim.id), quality = victim.quality } or nil })
+end
+
+local function areFolded()
+  local frame = _G.ProjectEbonholdPerkFrame
+  return frame and frame:IsShown() and frame.perksHidden
 end
 
 -- Unfolds the cards of a new choice the player has just asked for; the server's UI may keep them behind a button.
 local function reveal()
-  local frame = _G.ProjectEbonholdPerkFrame
-  if not (frame and frame:IsShown() and frame.perksHidden) then return end
+  if not areFolded() then return end
   local choose = _G.PerkChooseButton
   local button = choose and choose:IsShown() and choose or _G.PerkHideButton
   if button then button:Click() end
+end
+
+local function hitsOf(count) return format("%d %s", count, count == 1 and "hit" or "hits") end
+
+local function stopAuto(reason)
+  if not auto then return end
+  BE.Print(format("Auto stopped after %s. %s", hitsOf(auto.hits), reason))
+  auto = nil
+  BE.Cancel("match.auto")
+  M.Refresh()
+end
+
+-- Whether all that the next step builds on is here: a new choice, and a new list where one was asked for. A reroll
+-- does not change the list, so its cards need no wait.
+local function isSettled()
+  local choice = choiceNow()
+  return choice ~= nil and choice ~= waiting.choice and not (waiting.recount and listNow() == waiting.list)
 end
 
 -- Whether the last step is still on its way. Asks for the current state if no answer came.
@@ -339,14 +413,22 @@ local function isWaiting()
   if not waiting then return false end
   local now = GetTime()
   if not waiting.free and waiting.done() then
-    waiting.free = now + SETTLE
-    BE.After("match.wait", SETTLE, refresh)
-    if waiting.reveal then reveal() end
+    waiting.free, waiting.list = now + SETTLE, listNow()
+    if waiting.hit and auto then auto.hits = auto.hits + 1 end
+    BE.After("match.wait", SETTLE, refresh)          -- also when it is settled before: the rerolls left may come later
+    if waiting.reveal then BE.After("match.reveal", REVEAL, reveal) end
     if waiting.recount and service().RequestGrantedPerks then service().RequestGrantedPerks() end
+  end
+  if waiting.free and isSettled() then
+    waiting = nil
+    return false
   end
   if now < (waiting.free or waiting.till) then return true end
   if not waiting.free then
-    if not waiting.quiet then BE.Print("The server did not answer the last step.") end
+    if not waiting.quiet then
+      BE.Print("The server did not answer the last step.")
+      stopAuto("It does not go on without an answer.")
+    end
     if service().RequestGrantedPerks then service().RequestGrantedPerks() end
     if orbs() then orbs().RequestCharges() end
   end
@@ -355,18 +437,99 @@ local function isWaiting()
 end
 
 -- Does what the button says, and only that: the situation may have changed since it was written there.
-local function act(step, shown)
+-- byItself: a step of the auto mode, not a click.
+local function act(step, shown, byItself)
   if step and step.run and shown and step.text == shown.text then
-    if step.asks then
-      if not step.run() then BE.Print("The server's UI is busy, try again.") end
-    elseif step.run() then
-      waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER }
-      BE.After("match.wait", ANSWER, refresh)
-    else
+    acting = byItself or false
+    local sent = step.run()
+    acting = false
+    if not sent then
       BE.Print("The server's UI is busy, try again.")
+      if byItself then stopAuto("You can start it again.") end
+    elseif not step.asks then
+      if byItself and step.spends then auto[step.spends] = auto[step.spends] - 1 end
+      if step.gives then given = step.gives end
+      waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER,
+        choice = choiceNow(), hit = byItself and not step.spends }
+      BE.After("match.wait", ANSWER, refresh)
     end
   end
   refresh()
+end
+
+-- ---------------------------------------------------------------- auto --
+
+-- For a choice: the best card the build needs, else the best upgrade, first for what is lower than in the build, else a
+-- redraw. Or nil and what the player has to decide.
+local function autoCard(choice, state)
+  local special = perks().currentSpecDraw
+  if special and special.chosen == 0 then return nil, "Your turn: choose your specialization" end
+  if souvenirOf(choice) then return nil, "Your turn: the souvenir, or the hidden cards" end
+  local steps, best, most, redraw, worse = cardSteps(choice, state), nil, nil, nil, nil
+  for i, card in ipairs(choice) do
+    local step = steps[i]
+    local worth = card.quality + (step.rises and 10 or 0)
+    if step.wanted and step.run and (not best or worth > most) then best, most = step, worth end
+    if step.spends then redraw = step end
+    if step.falls then worse = step end
+  end
+  if best then return best end
+  if redraw and auto[redraw.spends] > 0 then return redraw end
+  if worse then return worse end               -- still closer to the build than without it
+  return nil, "Your turn: nothing here fits, take a card"
+end
+
+-- The next step of the auto mode. Or nil, what it waits for, and whether that is the end.
+local function autoPlan(choice, state)
+  if choice then return autoCard(choice, state) end
+  local step, why = forgetStep(state)
+  if step and step.gives and auto.orbs < RESERVE then
+    return nil, format("Only echoes of your build are left to forget. It does that with %d Orbs or more, to find them again.",
+      RESERVE), true
+  end
+  if step and auto.orbs > 0 then return step end
+  if not canGain(state) or UnitLevel("player") >= MAX_LEVEL then
+    return nil, step and "It has spent the Orbs you allowed." or why, true
+  end
+  return nil, "Waits for the choice of your next level"
+end
+
+local function autoStep()
+  if not auto or waiting then return end
+  local choice = choiceNow()
+  local step = autoPlan(choice, E.Compare())
+  if step and choice and areFolded() then
+    if auto.unfolded == choice then return stopAuto("You have folded the cards.") end
+    auto.unfolded = choice
+    reveal()                    -- the player sees what it takes, and can stop it
+    return BE.After("match.auto", AUTO_PAUSE, autoStep)
+  end
+  act(step, step, true)
+end
+
+-- What the auto mode makes of the situation. The pause before a step begins anew for new cards.
+local function drive(choice, state)
+  if not auto then return end
+  local step, why, over = autoPlan(choice, state)
+  if over then return stopAuto(why) end
+  local scene = choice or false
+  if not step or auto.scene ~= scene then BE.Cancel("match.auto") end
+  auto.waits, auto.scene = not step and why or nil, scene
+  if step then BE.Once("match.auto", choice and AUTO_PAUSE or 0, autoStep) end
+end
+
+local function toggleAuto()
+  if auto then return stopAuto("You turned it off.") end
+  local limits = settings()
+  auto = { orbs = limits.orbs, rerolls = limits.rerolls, hits = 0 }
+  BE.Print(format("Auto: brings your run closer to the build by itself, for up to %d %s and %d %s.", auto.orbs,
+    auto.orbs == 1 and "Orb" or "Orbs", auto.rerolls, auto.rerolls == 1 and "reroll" or "rerolls"))
+  refresh()
+end
+
+-- The player takes, redraws or forgets something: the auto mode steps back, unless it waits for just that.
+local function onPlayerStep()
+  if auto and not acting and not auto.waits then stopAuto("You took a step yourself.") end
 end
 
 -- --------------------------------------------------------------- cards --
@@ -456,18 +619,18 @@ end
 local function buildWindow()
   local ui = ProjectEbonhold.PerkUI
   local scale = ui and ui.GetScale and ui.GetScale() or 1
-  window = UI.Window(nil, "Match run to build", 400, 182)      -- no name: Escape is for the windows behind it
+  window = UI.Window(nil, "Match run to build", 400, 194)      -- no name: Escape is for the windows behind it
   window:ClearAllPoints()
   -- its button lies where the one of the middle card is
   window:SetPoint("BOTTOM", UIParent, "CENTER", 0, MIDDLE * scale - UI.FOOT - 11)
   window.numbers = UI.Text(window, "GameFontHighlightSmall")
   window.numbers:SetPoint("TOPLEFT", UI.PAD, -UI.TOP)
   window.numbers:SetPoint("TOPRIGHT", -UI.PAD, -UI.TOP)
-  window.numbers:SetHeight(38)
+  window.numbers:SetHeight(50)
   window.numbers:SetJustifyV("TOP")
   window.next = UI.Text(window, "GameFontHighlight")
-  window.next:SetPoint("TOPLEFT", UI.PAD, -78)
-  window.next:SetPoint("TOPRIGHT", -UI.PAD, -78)
+  window.next:SetPoint("TOPLEFT", UI.PAD, -90)
+  window.next:SetPoint("TOPRIGHT", -UI.PAD, -90)
   window.next:SetHeight(46)
   window.next:SetJustifyV("TOP")
   window.button = UI.Button(window, "", 150, function()
@@ -475,7 +638,9 @@ local function buildWindow()
   end)
   window.button:SetPoint("BOTTOM", 0, UI.FOOT)
   window:SetScript("OnHide", function(self)
-    if not folding and not self:IsShown() then active = false end        -- not when the whole UI is hidden
+    if folding or self:IsShown() then return end         -- it steps aside, or the whole UI is hidden
+    active = false
+    M.Refresh()
   end)
 end
 
@@ -489,34 +654,109 @@ end
 local function paintWindow(state, busy)
   local why
   forget, why = forgetStep(state)
-  local numbers = format("|cffffd100%s|r: %d of %d\n%d still missing", E.Title(), state.matched, state.want, state.missing)
+  local numbers = format("|cffffd100%s|r: %d of %d\n%s\n%s%d can be forgotten, %d %s", E.Title(), state.matched, state.want,
+    E.Numbers(state), E.UpgradeLine(state), state.extra, chargesLeft(), chargesLeft() == 1 and "Orb" or "Orbs")
   if state.closed > 0 then numbers = format("%s, %d can not be offered", numbers, state.closed) end
-  numbers = format("%s, %d too many, %d %s", numbers, state.extra, chargesLeft(), chargesLeft() == 1 and "Orb" or "Orbs")
-  local quality = E.QualityNote(state)
-  window.numbers:SetText(numbers .. (quality and "\n" .. quality or ""))
+  window.numbers:SetText(numbers)
   window.next:SetText(busy and "|cff909090Waiting for the server ...|r" or forget and forget.text or why)
   window.button:SetLabel(forget and forget.label or "Nothing to do")
   window.button:SetActive(forget ~= nil and not busy)
   window:Show()
 end
 
+-- ----------------------------------------------------------------- bar --
+
+local function closeBar()
+  stopAuto("You closed the bar.")
+  active = false
+  refresh()
+end
+
+local function showHelp()
+  GameTooltip:SetText("Match run", 1, 0.82, 0)
+  GameTooltip:AddLine("\"Auto\" does the steps of \"Match run\" by itself, until it has spent what you allow here. A hit "
+    .. "is a card it took because your build needs it, or as an upgrade.", 1, 1, 1, true)
+end
+
+-- A box for how many of something the auto mode may spend; empty is none.
+local function limitBox(key, label, width, tip)
+  local box = UI.EditBox(bar, width, "0", function(text) settings()[key] = tonumber(text) or 0 end, label)
+  box:SetNumeric(true)
+  box:SetMaxLetters(3)
+  box:SetText(tostring(settings()[key]))
+  UI.Tip(box, label .. " at most", tip)
+  return box
+end
+
+local function buildBar()
+  bar = UI.Bar(52, settings(), showHelp, closeBar, "Closes \"Match run\" and stops the auto mode.")
+  bar:SetFrameStrata("FULLSCREEN")         -- above the cards: it can be stopped while they are there
+  bar.text = UI.Text(bar, "GameFontHighlightSmall")
+  bar.text:SetPoint("TOPLEFT", 8, -7)
+  bar.text:SetPoint("TOPRIGHT", -44, -7)
+  bar.text:SetHeight(12)
+  bar.auto = UI.Button(bar, "", 62, toggleAuto)
+  bar.auto:SetPoint("BOTTOMLEFT", 8, 6)
+  UI.Tip(bar.auto, "Auto", "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
+    .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. A souvenir and the choice of your "
+    .. "specialization are left to you.\n\nIt stops when the build is complete, when it has spent what you allow, when you "
+    .. "take a step yourself, or with another click.\n\n|cffff9040The rules of the server forbid automation, and nobody has "
+    .. "said yet that this is allowed. Use it at your own risk.|r")
+  bar.orbs = limitBox("orbs", "Orbs", 80, "So many Orbs of Lost Memories \"Auto\" may spend each time you start it, to forget "
+    .. "echoes and to redraw what comes for them.")
+  bar.orbs:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
+  bar.rerolls = limitBox("rerolls", "Rerolls", 92, "So many rerolls of this run \"Auto\" may use each time you start it.")
+  bar.rerolls:SetPoint("LEFT", bar.orbs, "RIGHT", UI.GAP, 0)
+  bar.state = UI.Text(bar, "GameFontHighlightSmall")
+  bar.state:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
+  bar.state:SetSize(244, 12)
+end
+
+local function paintBar()
+  if active and not bar then buildBar() end
+  if not bar then return end
+  bar.auto:SetLabel(auto and "Stop" or "Auto")
+  bar.auto:SetSelected(auto)
+  UI.Show(bar.orbs, not auto)
+  UI.Show(bar.rerolls, not auto)
+  UI.Show(bar.state, auto)
+  if auto then
+    bar.text:SetText(format("|cff40ff40%s|r, left to spend: %d %s, %d %s", hitsOf(auto.hits), auto.orbs,
+      auto.orbs == 1 and "Orb" or "Orbs", auto.rerolls, auto.rerolls == 1 and "reroll" or "rerolls"))
+    bar.state:SetText(auto.waits and "|cffffd100" .. auto.waits .. "|r" or "Matching your run ...")
+  else
+    bar.text:SetText("|cffffd100Match run|r by itself, for at most:")
+  end
+  UI.Show(bar, active)
+end
+
 function refresh()
   if not E.KnowsRun() then return end        -- just logged in: E.Refresh() calls again once the list is there
   local choice = choiceNow()
-  if not E.FitsClass() then active, waiting = false, nil end
+  if not E.FitsClass() then
+    active, waiting = false, nil
+    stopAuto("There is no build for your class.")
+  end
   awaitList(choice)
   if not (active or waiting or choice and E.FitsClass()) then
     paintCards({}, false)
     paintHidden()
+    paintBar()
     return foldWindow()
   end
   local busy = isWaiting()
   local state = E.Compare()
   local leaving = busy and not waiting.reveal and not waiting.free       -- a card is taken: they all fly off
+  if given and not choice and not busy then
+    local echo = state.byKey[given.key]
+    if not echo or echo.missing == 0 then given = nil end          -- it is back
+  end
   local steps = choice and not leaving and cardSteps(choice, state) or {}
   paintCards(steps, busy)
   paintHidden(steps.hidden, choice, busy)
-  if choice or not active then return foldWindow() end
+  if not busy then drive(choice, state) end
+  paintBar()
+  if choice or auto or not active then return foldWindow() end
   -- after a card was taken the next choice may be on its way: no window for the blink of an eye
   if busy and not window:IsShown() then return end
   paintWindow(state, busy)
@@ -533,16 +773,32 @@ function M.Open()
   window:Raise()
 end
 
--- For every change of the build, the run, the choice on screen or the Orbs.
-function M.Refresh() BE.Once("match.refresh", 0.1, refresh) end
+-- For every change of the build, the run, the choice on screen or the Orbs. At once if a step waits for just that.
+function M.Refresh() BE.Once("match.refresh", waiting and 0 or 0.1, refresh) end
+
+-- For new cards: with the next frame, so that they come up with their buttons.
+local function refreshCards() BE.Once("match.refresh", 0, refresh) end
 
 BE.OnReady(function()
   -- the server's UI calls these for a new choice or card, once a choice is made, and when the Orbs change;
-  -- a new list of echoes arrives through EchoBuild.lua
+  -- a new list of echoes arrives through EchoBuild.lua, and a little sooner through the journal if a step waits for it
   local ui = ProjectEbonhold.PerkUI
   if type(ui) ~= "table" then return end
-  for _, name in ipairs({ "Show", "Hide", "UpdateSinglePerk", "RefreshBanishText" }) do
-    if type(ui[name]) == "function" then hooksecurefunc(ui, name, M.Refresh) end
+  for name, update in pairs({ Show = refreshCards, UpdateSinglePerk = refreshCards, Hide = M.Refresh,
+    RefreshBanishText = M.Refresh }) do
+    if type(ui[name]) == "function" then hooksecurefunc(ui, name, update) end
+  end
+  local journal = ProjectEbonhold.EchoJournal
+  if type(journal) == "table" and type(journal.OnDataChanged) == "function" then
+    hooksecurefunc(journal, "OnDataChanged", function()
+      if waiting then refreshCards() end
+    end)
+  end
+  for part, names in pairs({ [service()] = { "SelectPerk", "RequestReroll", "BanishPerk", "FreezePerk" },
+    [orbs() or {}] = { "RerollOffer", "ConfirmSpend", "ConfirmSpendMarked", "ConfirmUpgrade" } }) do
+    for _, name in ipairs(names) do
+      if type(part[name]) == "function" then hooksecurefunc(part, name, onPlayerStep) end
+    end
   end
   M.Refresh()
 end)

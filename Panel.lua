@@ -142,19 +142,18 @@ end
 local function buildInfoPage()
   local page = UI.Page(area, HEAD, 3)
   local function group(name) return groupOf(BE.Info, BE.Info.ITEMS, name) end
-  local bottom = cards(page, 1, {
+  cards(page, 1, {
     { "Info bar",
       { "Show the info bar", "A thin strip at the edge of the screen.", BE.Info.IsEnabled, BE.Info.SetEnabled,
         "Everything else makes room for it, in combat right after it. /be bar turns it on or off, too. Point at a value to read more about it." },
       { "At the lower edge", "Off: at the upper edge.", BE.Info.IsBottom, BE.Info.SetBottom,
         "Everything else makes room for it there, too. While the server's Edit Mode is open the bar is gone from the lower edge, so that the Edit Mode saves the right positions." },
     },
-    group("Current run"),
-    group("Echoes"),
+    group("Skill tree"),
+    group("Computer"),
   })
-  cards(page, 2, { group("Skill tree"), group("Friends"), group("Computer") })
-  cards(page, 3, { group("Account and world"), group("Character") })
-  remark(page, bottom, "Drag a value along the bar to change the order. A right click on the bar opens this page.")
+  cards(page, 2, { group("Current run"), group("Account and world") })
+  cards(page, 3, { group("Echoes"), group("Friends"), group("Character") })
   page.Refresh = page.Sync
   return page
 end
@@ -231,7 +230,7 @@ local PAGES = {
     "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
     buildColorsPage },
   { "info", "Info Bar", nil,
-    "A thin bar with frames, latency, Soul Ashes, quests and more. Click a card to choose what it shows.",
+    "Click a card to choose what the bar shows. Drag a value along the bar to move it, right click the bar to come here.",
     buildInfoPage },
   { "quick", "Quick Buttons", nil,
     "Icons at the left end of the info bar, one click for each. Click a card to choose what is there.",
@@ -264,7 +263,7 @@ local PAGES = {
     "What a node of the skill tree brings at any rank, and what it costs to get there.",
     function() return BE.Ranks.BuildPage(area, HEAD) end },
   { "characters", "Characters", "Account",
-    "All your characters: gear, gold, offerings, bags and banks, and your own notes.",
+    "All your characters: gear, gold, offerings, raids, bags and banks, and your own notes.",
     function() return BE.CharactersPage.BuildPage(area, HEAD) end },
   { "stats", "Statistics", nil,
     "What you earn, how long it takes, and what is worth your time.",

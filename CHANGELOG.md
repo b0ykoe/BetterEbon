@@ -3,6 +3,43 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.22.0 - 2026-12-29
+
+### Added
+- Auction house, page "Sell": pick several items to sell, with their boxes, "Pick all" or Ctrl + click in your bags. They
+  come into the form one after the other, with stacks and price filled in. You post each with one click, or skip it.
+  Without a known price an item is left out.
+- Auction house, page "Sell": the price can be "custom". Type into "Less" how far below the cheapest offer you want to
+  be, in percent or in coins for one piece, for example "10%" or "50s".
+- Auction house, page "Sell": "Stacks" and "Size" say how the pieces are split, for example 10 stacks of 20. With fewer
+  pieces it is as many stacks as they make. Both hold for every item and are remembered.
+- Auction house, page "Sell": "Time" sets how long the auctions run, and is remembered as well.
+- Info bar: "Free Raids" says in how many raids your character can still loot a boss this week. Point at it for the
+  list, with how many bosses are left in each.
+- Characters: a column with the free raids of every character, and "Raids" below the table with all raids of the chosen
+  one. Point at a raid to see which bosses are looted. Each character has to be logged in once for it.
+- Echo Build: the list sorts the echoes of your run into "Same as in the build", "Better than in the build", "Lower than
+  in the build", "Missing", "Overflow" and "Wrong", each with its number. "Match run" shows the same numbers.
+- Echo Build: "Upgradeable" shows which echoes fit your build already, but can still be offered in a better quality, for
+  example uncommon in your build while there is a rare one. The number is in "Match run", too, and the tooltips of the
+  server's Echoes window name the best quality.
+- "Match run" has a bar with "Auto": it takes, redraws and forgets echoes by itself, for as many Orbs and rerolls as you
+  allow, and counts its hits. It is off until you start it, and stops when you take a step yourself. The rules of the
+  server forbid automation, and nobody has said yet that this is allowed, so use it at your own risk.
+
+### Changed
+- Auction house, page "Sell": the line about the price says how much it is below the cheapest offer.
+- The page "Info Bar" is arranged anew, and the Marks of Torment are now in the group "Character".
+- "Match run" no longer stops when nothing is missing, as long as an echo is of a lower quality than in your build and can
+  still be offered in a better one. It then turns what is wrong or overflow into new choices, to look for upgrades, and
+  once neither is left, the low echo itself.
+- Echo choice: after a reroll the buttons above the cards come up together with the new cards, no longer half a second
+  later. After an Orb they wait only for your new list of echoes.
+
+### Fixed
+- Auction house, page "Sell": the price "1 copper less" went back to "1% less" after every login or reload. Please choose
+  it once more.
+
 ## 1.21.2 - 2026-12-28
 
 ### Changed

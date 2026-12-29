@@ -24,7 +24,10 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
   Dungeon Finder and leaving a wrong dungeon by itself. That covers nothing else. Whatever spends or destroys
   something of the player needs a click for each step and says before what it will do. At the auction house that is one
   click for each auction bought and for each item posted; only the price scan goes on by itself, because it spends
-  nothing (2026-12-27).
+  nothing (2026-12-27). The only other exception is the auto mode of "Match run" (`EchoMatch.lua`): the maintainer
+  has decided on it (2026-12-29) because other addons have one, too. Nobody has said that Ebonhold allows it, so its
+  tooltip and the readme say that as well. It is started by hand, spends no more Orbs and rerolls than the player has
+  set, leaves souvenirs and the specialization to the player, and stops when the player takes a step.
 - The server tells the client about every open Demonic Portal, but its own map hides those the character has not come
   across. The maintainer has decided (2026-12-27) that `Portals.lua` shows all of them. It never travels by itself.
 - `ReferenceAddons/` holds other people's addons. Read them, never change, commit or ship them.
@@ -53,7 +56,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `QuestSummary.lua` | materials for the quests and the wishlist, auction house search, the remembered prices and the list beside the auction house with its pages; what a click on a material does: bank, merchant or auction house |
 | `Auction.lua` | searches all auctions of an item, page after page through the game's own search, and scans prices. It only reads, runs only after a click, and looks for the answer every 0.1 s only as long as it runs |
 | `AuctionBuy.lua` | the page "Buy" beside the auction house: buys up to an amount or a gold limit, one click for each auction |
-| `AuctionSell.lua` | the page "Sell" beside it: fills the game's own form with stacks and prices, one click posts one item |
+| `AuctionSell.lua` | the page "Sell" beside it: fills the game's own form with stacks and prices, one click posts one item. Picked items come into the form one after the other, but none is posted without its own click |
 | `AuctionLog.lua` | what every item was bought, posted and sold for (counted in the buckets of `Stats.lua`), and the course of its price from day to day; the view "Auctions" of `StatsPage.lua` shows both. It looks nothing up by itself |
 | `BankPull.lua` | the list beside the bank and the button below it that takes out what the list of `QuestSummary.lua` names; one click moves the stacks one after the other |
 | `CraftList.lua` | the list beside the profession window: what the quests still want crafted, a wishlist, and a search for any recipe with its materials; one click crafts one recipe, or opens its profession. Also the button "Craft for quests" in the window |
@@ -62,11 +65,12 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
 | `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua` |
-| `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs |
+| `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs. Its bar has an auto mode that does these steps by itself, up to a limit |
 | `EchoMarks.lua` | marks in the server's Echoes window: which echoes of the run fit the build and which can go |
 | `Friends.lua` | friends list for all characters: who is in it, who is online, requests, finding somebody by "My name", and the hidden messages between linked friends |
 | `FriendsPage.lua` | the page of the friends list, its menu and its questions, and the list beside the friends window of the game |
 | `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua`. Works out what of it could be sold, with the prices of `QuestSummary.lua` |
+| `Raids.lua` | which raid bosses each character can still loot this week, from the messages of the server, and which raids are open on the realm. `InfoBar.lua` and `CharactersPage.lua` show it |
 | `CharactersPage.lua` | the page that shows it, with a search for items, the list of valuables, a note for each character and whether linked friends see it |
 | `InfoBar.lua` | the strip at the edge of the screen with FPS, latency, Soul Ashes, quests and more. `ITEMS` lists its values, each gets a card on the page "Info Bar" by itself. It moves the upper or lower edge of `UIParent`, so that everything makes room: a position read from the screen needs `UIParent:GetBottom()` taken off before it is set against `UIParent` |
 | `QuickButtons.lua` | the icons at the left end of that strip, one click for one action. `ACTIONS` lists them, each gets a card on the page "Quick Buttons" by itself. No secure buttons: they would lock the strip in combat |

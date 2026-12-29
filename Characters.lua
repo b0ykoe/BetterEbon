@@ -56,6 +56,7 @@ local function tell()
 end
 
 local function changed() BE.Once("chars.changed", 0.2, tell) end
+C.Changed = changed         -- for Raids.lua, which keeps its part of a character itself
 
 function C.Mine() return mine end
 function C.All() return saved.list end

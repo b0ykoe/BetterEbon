@@ -116,38 +116,89 @@ local function obstacleOf(id, learned, banished)
   return svc.IsTomeEchoDisabled and svc.IsTomeEchoDisabled(id) and "off" or nil
 end
 
--- How many stacks are of a lower and of a higher quality than the build has them. Both by quality -> stacks.
-local function compareQuality(asked, held)
-  local a, b, lower, higher = {}, {}, 0, 0
+-- Which stacks of an echo fill the places the build has for it, and which are over; both by quality -> stacks. The
+-- permanent ones keep their place, the best of the others get the rest: an Orb takes the lowest first.
+local function splitStacks(echo)
+  local kept, over, places = {}, {}, echo.want
   for quality = #QUALITIES, 0, -1 do
-    local x, y = asked[quality] or 0, held[quality] or 0
-    for _ = 1, x - min(x, y) do a[#a + 1] = quality end
-    for _ = 1, y - min(x, y) do b[#b + 1] = quality end
+    kept[quality] = min(places, (echo.held[quality] or 0) - (echo.free[quality] or 0))
+    places = places - kept[quality]
   end
-  for i = 1, min(#a, #b) do
-    if b[i] < a[i] then lower = lower + 1 else higher = higher + 1 end
+  for quality = #QUALITIES, 0, -1 do
+    local stays = min(places, echo.free[quality] or 0)
+    places = places - stays
+    kept[quality] = kept[quality] + stays
+    over[quality] = (echo.held[quality] or 0) - kept[quality]
   end
-  return lower, higher
+  return kept, over
+end
+
+-- Sorts the stacks that are kept by the quality the build names: the same, a higher or a lower one.
+local function compareQuality(echo, kept)
+  local open, other = {}, {}
+  local function add(side, quality, count)
+    local stacks = echo.stacks[side]
+    stacks[quality] = (stacks[quality] or 0) + count
+    echo[side] = echo[side] + count
+  end
+  for quality = #QUALITIES, 0, -1 do
+    local x, y = echo.asked[quality] or 0, kept[quality]
+    local both = min(x, y)
+    if both > 0 then add("same", quality, both) end
+    for _ = 1, x - both do open[#open + 1] = quality end
+    for _ = 1, y - both do other[#other + 1] = quality end
+  end
+  for i = 1, min(#open, #other) do add(other[i] < open[i] and "lower" or "higher", other[i], 1) end
+end
+
+-- The best quality in which the draws can bring an echo, or nil if they can not bring it at all.
+local function bestOffer(echo, avoided, learned, banished)
+  local best
+  for _, id in ipairs(membersOf(echo.id)) do
+    if not avoided[id] and not obstacleOf(id, learned, banished) then best = max(best or 0, qualityOf(id)) end
+  end
+  return best
+end
+
+-- Finds the stacks that fit the build, but could be better still. A permanent one can not be replaced.
+local function findUpgradeable(echo, kept)
+  for quality = 0, (echo.best or 0) - 1 do
+    local free = kept[quality] - ((echo.held[quality] or 0) - (echo.free[quality] or 0))
+    local count = min(free, (echo.stacks.same[quality] or 0) + (echo.stacks.higher[quality] or 0))
+    if count > 0 then
+      echo.stacks.upgradeable[quality], echo.upgradeable = count, echo.upgradeable + count
+    end
+  end
 end
 
 -- Build and run side by side. echoes: one entry for each echo of either, whatever its quality:
 --   id, want, have, missing, extra   stacks
---   open                             the draws can still bring it
+--   open                             it is missing, and the draws can still bring it
+--   best                             the best quality in which they can, nil if they can not
 --   loose, weakest                   stacks an Orb can forget, and the one of the lowest quality: { id, quality }
 --   free                             the same stacks by quality
---   asked, held, lower, higher       the qualities, and how many stacks differ from the build
+--   asked, held, ids                 the qualities of both, and the spellId of each that is held
+--   same, higher, lower              how many stacks have the quality of the build, a better or a worse one
+--   stacks                           those three and "over", what is too many, by quality
+--   rising                           the draws can bring something better for one of the lower ones
+--   upgradeable                      how many of the same and higher ones the draws can bring better, also in stacks
+-- The sums of all echoes are in state; what is too many is overflow there if the build wants the echo, else wrong.
+-- extra: as many of both as an Orb can forget. rising: as many of the lower ones as the draws can bring better.
 local function compare()
   local svc = service()
   local learned = svc.GetDiscoveredEchoes and svc.GetDiscoveredEchoes() or {}
   local banished, avoided = {}, {}
   for _, id in ipairs(svc.GetBanishedPerks and svc.GetBanishedPerks() or {}) do banished[id] = true end
   local state = { echoes = {}, byKey = {}, avoided = avoided, want = 0, matched = 0, missing = 0, closed = 0,
-    extra = 0, lower = 0, higher = 0 }
+    extra = 0, same = 0, higher = 0, lower = 0, rising = 0, upgradeable = 0, overflow = 0,
+    wrong = 0 }
   local function echoOf(id)
     local key = keyOf(id)
     local echo = state.byKey[key]
     if not echo then
-      echo = { id = id, want = 0, have = 0, loose = 0, asked = {}, held = {}, free = {} }
+      echo = { id = id, want = 0, have = 0, loose = 0, asked = {}, held = {}, free = {}, ids = {},
+        same = 0, higher = 0, lower = 0, upgradeable = 0,
+        stacks = { same = {}, higher = {}, lower = {}, upgradeable = {} } }
       state.byKey[key], state.echoes[#state.echoes + 1] = echo, echo
     end
     return echo
@@ -163,6 +214,7 @@ local function compare()
   eachInRun(function(id, quality, stacks, permanent)
     local echo = echoOf(id)
     echo.have, echo.held[quality] = echo.have + stacks, (echo.held[quality] or 0) + stacks
+    echo.ids[quality] = id
     if permanent then return end
     echo.loose, echo.free[quality] = echo.loose + stacks, (echo.free[quality] or 0) + stacks
     if not echo.weakest or quality < echo.weakest.quality then echo.weakest = { id = id, quality = quality } end
@@ -170,17 +222,22 @@ local function compare()
 
   for _, echo in ipairs(state.echoes) do
     echo.missing, echo.extra = max(0, echo.want - echo.have), max(0, echo.have - echo.want)
-    echo.lower, echo.higher = compareQuality(echo.asked, echo.held)
-    if echo.missing > 0 then
-      for _, id in ipairs(membersOf(echo.id)) do
-        if not avoided[id] and not obstacleOf(id, learned, banished) then echo.open = true end
-      end
-    end
+    local kept, over = splitStacks(echo)
+    echo.stacks.over = over
+    compareQuality(echo, kept)
+    echo.best = echo.want > 0 and bestOffer(echo, avoided, learned, banished) or nil
+    echo.open = echo.missing > 0 and echo.best ~= nil
+    findUpgradeable(echo, kept)
+    state.upgradeable = state.upgradeable + echo.upgradeable
     state.want, state.matched = state.want + echo.want, state.matched + min(echo.want, echo.have)
     state.missing = state.missing + (echo.open and echo.missing or 0)
     state.closed = state.closed + (echo.open and 0 or echo.missing)
     state.extra = state.extra + min(echo.extra, echo.loose)
-    state.lower, state.higher = state.lower + echo.lower, state.higher + echo.higher
+    state.same, state.higher, state.lower = state.same + echo.same, state.higher + echo.higher, state.lower + echo.lower
+    echo.rising = echo.best ~= nil and E.Raises(echo, echo.best)
+    if echo.rising then state.rising = state.rising + echo.lower end
+    local surplus = echo.want > 0 and "overflow" or "wrong"
+    state[surplus] = state[surplus] + echo.extra
   end
   return state, learned, banished
 end
@@ -200,6 +257,14 @@ function E.UpgradeOf(echo, quality)
   end
 end
 
+-- Whether such an upgrade helps with what is of a lower quality than in the build, and is not only better than the build.
+function E.Raises(echo, quality)
+  for held in pairs(echo.stacks.lower) do
+    if held < quality then return E.UpgradeOf(echo, quality) ~= nil end
+  end
+  return false
+end
+
 -- The specialization an echo belongs to, the way the server's UI reads it: "Fire", "Mage - Fire"; nil without one.
 function E.SpecOf(id)
   for _, family in ipairs(database[id] and database[id].families or {}) do
@@ -217,6 +282,27 @@ function E.MissingOf(state, family)
     if echo.open and own and own == (family or own) then count = count + echo.missing end
   end
   return count
+end
+
+-- "8 same, 3 better, 5 missing, 2 overflow, 1 wrong": the run beside the build, in stacks. Missing is what the draws
+-- can still bring.
+function E.Numbers(state)
+  local text = format("|cff40ff40%d same|r, |cff60c0ff%d better|r", state.same, state.higher)
+  if state.lower > 0 then text = format("%s, |cffc0c0c0%d lower|r", text, state.lower) end
+  return format("%s, |cffffd100%d missing|r, |cffff9040%d overflow|r, |cffff6060%d wrong|r", text, state.missing,
+    state.overflow, state.wrong)
+end
+
+-- The line below those numbers: how many of the same and better ones could be better still, or "" without any.
+function E.UpgradeLine(state)
+  if state.upgradeable == 0 then return "" end
+  return format("|cffc080ff%d upgradeable|r: they fit, but can be offered in a better quality\n", state.upgradeable)
+end
+
+-- "2x upgradeable: can be offered as rare", or nil.
+function E.UpgradeNote(item)
+  if item.upgradeable == 0 then return nil end
+  return format("|cffc080ff%dx upgradeable|r: can be offered as %s", item.upgradeable, E.QualityName(item.best))
 end
 
 -- "1x lower, 2x higher quality than in the build", or nil without a difference.
@@ -257,10 +343,31 @@ local OBSTACLES = {
   banished = "you have banished it in this run",
 }
 
--- Rows for the list, two lines that sum them up, and whether names are still loading.
+-- "2 rare, 1 common"
+local function listQualities(stacks)
+  local parts = {}
+  for quality = #QUALITIES, 0, -1 do
+    if stacks[quality] then parts[#parts + 1] = stacks[quality] .. " " .. colored(QUALITIES[quality], quality) end
+  end
+  return #parts > 0 and concat(parts, ", ") or "none"
+end
+
+-- Adds a row for each quality of these stacks.
+local function addStacks(items, echo, side, note)
+  for quality, count in pairs(echo.stacks[side]) do
+    if count > 0 then
+      local permanent = side == "over" and count > (echo.free[quality] or 0)
+      items[#items + 1] = newItem(echo.ids[quality], echo,
+        permanent and "permanent: only you can take it out, in the Echo Journal" or note, count .. "x")
+    end
+  end
+end
+
+-- Rows for the list, up to four lines that sum them up, and whether names are still loading.
 local function collect()
   local state, learned, banished = compare()
-  local locked, off, out, missing, extra, done = {}, {}, {}, {}, {}, {}
+  local locked, off, out = {}, {}, {}
+  local same, better, weaker, upgradeable, missing, overflow, wrong = {}, {}, {}, {}, {}, {}, {}
   local owned, priced, cost, loading = 0, 0, 0, false
   wanted = {}
   -- what can not be offered, by the quality the build names: each has its own tome
@@ -291,48 +398,53 @@ local function collect()
     end
   end
   for _, echo in ipairs(state.echoes) do
-    local note = E.QualityNote(echo)
-    if echo.extra > 0 then
-      local id = echo.weakest and echo.weakest.id or echo.id
-      if echo.extra > echo.loose then
-        note = "permanent: only you can take it out, in the Echo Journal"
-      elseif not note then
-        note = echo.want > 0 and format("the build wants %d", echo.want) or "not in the build"
+    if echo.want == 0 then
+      addStacks(wrong, echo, "over", "not in the build")
+    else
+      local amount = format("the build wants %d, you have %d", echo.want, echo.have)
+      local asked = "in the build: " .. listQualities(echo.asked)
+      addStacks(same, echo, "same", amount)
+      addStacks(better, echo, "higher", asked)
+      addStacks(weaker, echo, "lower", asked)
+      if echo.upgradeable > 0 then
+        addStacks(upgradeable, echo, "upgradeable", format("can be offered as %s, %s", E.QualityName(echo.best), asked))
       end
-      extra[#extra + 1] = newItem(id, echo, note, format("|cffffd100%d too many|r", echo.extra))
-    elseif echo.missing > 0 and echo.open then
-      local count = format("%d / %d", echo.have, echo.want)
-      missing[#missing + 1] = newItem(echo.id, echo, note or "the draws can bring it", count)
-    elseif echo.missing == 0 then
-      local count = format("|cff40ff40%d|r / %d", echo.have, echo.want)
-      done[#done + 1] = newItem(echo.id, echo, note or "as in the build", count)
+      addStacks(overflow, echo, "over", amount)
+      if echo.missing > 0 and echo.open then
+        missing[#missing + 1] = newItem(echo.id, echo, amount, echo.missing .. "x")
+      end
     end
   end
 
   local rows = {}
-  local function section(title, note, items)
+  local function section(title, note, items, stacks)
     if #items == 0 then return end
     sort(items, byQuality)
-    rows[#rows + 1] = { header = title, note = note }
+    rows[#rows + 1] = { header = stacks and format("%s (%d)", title, stacks) or title, note = note }
     for _, item in ipairs(items) do rows[#rows + 1] = item end
   end
   section("Still locked", "never offered before you use the tome", locked)
   section("Switched off", "enable them in the Echo Journal, at level 1", off)
   section("Not offered", "and no tome changes that", out)
-  section("Still missing", "in the draw, but not in this run yet", missing)
-  section("Too many", "\"Match run\" turns them into new draws, one Orb each", extra)
-  section("In this run", "whatever the quality", done)
+  section("Same as in the build", "the quality fits, too", same, state.same)
+  section("Better than in the build", "of a higher quality", better, state.higher)
+  section("Lower than in the build", "they count, but a better one is an upgrade", weaker, state.lower)
+  section("Upgradeable", "counted above, but can be offered better", upgradeable, state.upgradeable)
+  section("Missing", "in the draw, but not in this run yet", missing, state.missing)
+  section("Overflow", "in the build, but more than it wants", overflow, state.overflow)
+  section("Wrong", "not in the build, \"Match run\" forgets them first", wrong, state.wrong)
 
   local summary = format("|cffffd100%s|r: %d of %d in this run", build.name, state.matched, state.want)
   if not E.FitsClass() then
     summary = format("%s, |cffff6060made for: %s|r", summary, LOCALIZED_CLASS_NAMES_MALE[build.class] or build.class)
-  elseif state.lower + state.higher > 0 then
-    summary = format("%s, %d of another quality", summary, state.lower + state.higher)
+  elseif state.closed > 0 then
+    summary = format("%s, %d can not be offered", summary, state.closed)
   end
+  summary = summary .. "\n" .. E.Numbers(state) .. "\n" .. E.UpgradeLine(state)
   if #locked == 0 then
-    summary = summary .. "\n|cff40ff40You have learned every tome it needs.|r"
+    summary = summary .. "|cff40ff40You have learned every tome it needs.|r"
   else
-    summary = format("%s\n|cffff6060%d %s to learn|r", summary, #locked, #locked == 1 and "tome" or "tomes")
+    summary = format("%s|cffff6060%d %s to learn|r", summary, #locked, #locked == 1 and "tome" or "tomes")
     if owned > 0 then summary = format("%s, |cff40ff40you own %d|r", summary, owned) end
     if priced > 0 then
       summary = format("%s, %d for sale: about %s", summary, priced, S.Coins(cost))
@@ -344,15 +456,6 @@ local function collect()
 end
 
 -- ---------------------------------------------------------------- page --
-
--- "2 rare, 1 common"
-local function listQualities(stacks)
-  local parts = {}
-  for quality = #QUALITIES, 0, -1 do
-    if stacks[quality] then parts[#parts + 1] = stacks[quality] .. " " .. colored(QUALITIES[quality], quality) end
-  end
-  return #parts > 0 and concat(parts, ", ") or "none"
-end
 
 -- What the echo does, as the server's UI tells it; nil while the client does not know.
 local function effectOf(id)
@@ -457,9 +560,9 @@ function E.BuildPage(parent, top)
   local clear = page:Put(UI.Button(page, "Clear", 0, function() setBuild(nil) end))
   UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
     .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
-    .. "Every step is shown before you click.")
+    .. "Every step is shown before you click. \"Auto\" on its bar does them by itself, as far as you allow.")
   UI.Tip(clear, "Clear", "Forgets the build. Each character has its own.")
-  local status = page:Status(2)
+  local status = page:Status(4)
   local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   function page:Refresh(reset)

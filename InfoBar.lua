@@ -368,6 +368,14 @@ local ITEMS = {
     end,
     fill = function() BE.Limit.ShowSlots() end,
     click = function() BE.Limit.Toggle() end, hint = "Click: turn the bar with \"Reset\" on or off" },
+  { key = "raids", group = "Account and world", name = "Free raids", label = "Free Raids",
+    about = "Where you can still loot a boss this week.",
+    text = function()
+      local free, all = BE.Raids.Count(C.Mine())
+      return free and format("%d/%d", free, all)
+    end,
+    fill = function(tip) BE.Raids.Fill(tip, C.Mine()) end,
+    click = function() BE.CharactersPage.ShowRaids() end, hint = "Click: see it for all your characters" },
   { key = "portals", group = "Account and world", name = "Demonic Portals", label = "Portals",
     about = "How many are open on your continent.",
     text = function() return (BE.Portals.Open()) end,
@@ -395,14 +403,6 @@ local ITEMS = {
       gain(tip, "Demonic Portals", c.p or 0, seconds, S.Short)
     end,
     click = openStats, hint = "Click: open the statistics" },
-  { key = "marks", group = "Account and world", name = "Marks of Torment", label = "Marks",
-    about = "They upgrade gear at the Affix-Anvil.",
-    text = function() return marks()[1] end,
-    fill = function(tip)
-      local held = marks()
-      for kind, name in ipairs(MARKS) do line(tip, name, held[kind + 1]) end
-      remark(tip, "In your bags and your bank. The bank counts once you have opened it.")
-    end },
   { key = "watched", group = "Account and world", name = "Shown on the backpack", label = "",
     about = "Emblems and others you have picked.",
     text = function()
@@ -466,6 +466,14 @@ local ITEMS = {
       tip:AddDoubleLine("Together", C.Gold(all), 1, 0.82, 0, 1, 0.82, 0)
     end,
     click = openCharacters, hint = "Click: open the page \"Characters\"" },
+  { key = "marks", group = "Character", name = "Marks of Torment", label = "Marks",
+    about = "They upgrade gear at the Affix-Anvil.",
+    text = function() return marks()[1] end,
+    fill = function(tip)
+      local held = marks()
+      for kind, name in ipairs(MARKS) do line(tip, name, held[kind + 1]) end
+      remark(tip, "In your bags and your bank. The bank counts once you have opened it.")
+    end },
   { key = "bags", group = "Character", name = "Free bag slots", label = "Bags",
     about = "How much room is left, also in the banks.",
     text = function()

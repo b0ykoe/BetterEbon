@@ -32,6 +32,8 @@ local function showTip(button)
   end
   local quality = E.QualityNote(echo)
   if quality then GameTooltip:AddLine(quality, 1, 1, 1, true) end
+  local upgrade = E.UpgradeNote(echo)
+  if upgrade then GameTooltip:AddLine(upgrade, 1, 1, 1, true) end
   if echo.extra > 0 and echo.loose > 0 then
     GameTooltip:AddLine("An Orb of Lost Memories turns it into a new choice: with \"Match run\" under /be echoes, or with "
       .. "the Orb at the top of this window.", 0.7, 0.7, 0.7, true)

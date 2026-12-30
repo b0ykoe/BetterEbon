@@ -400,6 +400,7 @@ local function stopAuto(reason)
   BE.Cancel("match.auto")
   M.Refresh()
 end
+M.Stop = stopAuto           -- for a changed build: what was wanted a moment ago may be the next to be forgotten
 
 -- Whether all that the next step builds on is here: a new choice, and a new list where one was asked for. A reroll
 -- does not change the list, so its cards need no wait.
@@ -700,8 +701,8 @@ local function buildBar()
   UI.Tip(bar.auto, "Auto", "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
     .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. A souvenir and the choice of your "
     .. "specialization are left to you.\n\nIt stops when the build is complete, when it has spent what you allow, when you "
-    .. "take a step yourself, or with another click.\n\n|cffff9040The rules of the server forbid automation, and nobody has "
-    .. "said yet that this is allowed. Use it at your own risk.|r")
+    .. "take a step yourself or change the build, or with another click.\n\n|cffff9040The rules of the server forbid "
+    .. "automation, and nobody has said yet that this is allowed. Use it at your own risk.|r")
   bar.orbs = limitBox("orbs", "Orbs", 80, "So many Orbs of Lost Memories \"Auto\" may spend each time you start it, to forget "
     .. "echoes and to redraw what comes for them.")
   bar.orbs:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)

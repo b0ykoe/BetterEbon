@@ -9,6 +9,9 @@
 -- One click crafts one recipe, as often as it is needed or the materials last: that is the game's own repeat, the
 -- same as its "Create" with a number. Nothing starts by itself.
 --
+-- Materials that are crafted themselves are jobs of their own, before what they are for; isMade() in QuestSummary.lua
+-- says which.
+--
 -- What the quests need comes from QuestSummary.lua, and materials are counted in the bags, so it does not matter
 -- what the window lists. Only a click looks for the recipe there, and crafts what it has found in that moment.
 -- The search knows Recipes.lua and every recipe that was in a profession window in this session.
@@ -25,7 +28,7 @@ local ipairs, pairs, tonumber, tostring, type = ipairs, pairs, tonumber, tostrin
 local match, gsub, sub, lower, upper = string.match, string.gsub, string.sub, string.lower, string.upper
 local format = string.format
 local ceil, floor, max, min = math.ceil, math.floor, math.max, math.min
-local sort, tremove = table.sort, table.remove
+local sort, tremove, concat = table.sort, table.remove, table.concat
 local GetItemCount, GetItemIcon, GetItemInfo, GetTime = GetItemCount, GetItemIcon, GetItemInfo, GetTime
 local InCombatLockdown = InCombatLockdown
 
@@ -63,6 +66,12 @@ local function readProfessions()
   for _, entry in ipairs(entries) do professions[entry.skill] = entry end
 end
 
+-- Whether the character has learned a profession.
+function C.Has(skill)
+  if not professions then readProfessions() end
+  return professions[skill] ~= nil
+end
+
 -- The profession in the window, nil if it is somebody else's. Afterwards, professions is filled.
 local function openSkill()
   if not professions then readProfessions() end
@@ -76,18 +85,24 @@ end
 
 local function idIn(link, kind) return tonumber(match(link or "", kind .. ":(%d+)")) end
 
--- Where the window lists the recipe of a job right now: by the recipe if that is known, else by what it makes.
+local function madeAt(place) return max(1, GetTradeSkillNumMade(place) or 1) end
+
+-- Where the window lists the recipe of a job right now: by the recipe if that is known, else by what it makes, and how
+-- many. Some have others beside them that make ten or a hundred at once; without the right one, that for the fewest.
 local function placeOf(job)
+  local other
   for i = 1, GetNumTradeSkills() do
     local _, kind = GetTradeSkillInfo(i)
     if kind and kind ~= "header" then
       if job.recipe then
         if idIn(GetTradeSkillRecipeLink(i), "enchant") == job.recipe then return i end
       elseif idIn(GetTradeSkillItemLink(i), "item") == job.id then
-        return i
+        if madeAt(i) == job.makes then return i end
+        if not other or madeAt(i) < madeAt(other) then other = i end
       end
     end
   end
+  return other
 end
 
 -- What the window says about a recipe: { recipe, id, name, skill, icon, makes, reagents }, see complete(). The second
@@ -100,7 +115,7 @@ local function describe(place, skill)
   local link = GetTradeSkillItemLink(place)
   local base, loaded = {
     recipe = recipe, id = idIn(link, "item"), name = name, skill = skill, icon = GetTradeSkillIcon(place),
-    makes = max(1, GetTradeSkillNumMade(place) or 1), reagents = {},
+    makes = madeAt(place), reagents = {},
   }, link ~= nil
   for i = 1, GetTradeSkillNumReagents(place) do
     local _, _, count = GetTradeSkillReagentInfo(place, i)
@@ -147,7 +162,7 @@ end
 -- A job: { id, recipe, name, icon, skill, makes, crafts, reagents, uses, wish, viewed, result }. id = the item it makes,
 -- recipe = the spell; what comes from Recipes.lua has only the first, an enchantment only the second. crafts = how often
 -- it is to be done, wish = its entry on the wishlist, viewed = its materials are on display, result = found by the
--- search. This adds what depends on the moment:
+-- search, step = it is a material for another job, parts = see hasParts(). This adds what depends on the moment:
 --   here       its profession is the one in the window
 --   possible   how many of the crafts the materials in the bags are enough for
 --   stored     none so far, but with what lies in the banks they would be
@@ -178,6 +193,7 @@ end
 local function byRank(a, b)
   if a.rank ~= b.rank then return a.rank < b.rank end
   if a.skill ~= b.skill then return a.skill < b.skill end
+  if a.step ~= b.step then return a.step end
   return a.name < b.name
 end
 
@@ -193,15 +209,32 @@ local function recipeFor(id, name)
   return recipe and recipe.id == id and baseOf(name, recipe) or nil
 end
 
-local function questJobs(skill)
-  local jobs = {}
-  for i, item in ipairs(BE.Summary.ToCraft()) do
+-- Whether what a job lacks can all be crafted first. ready: [item id] = true for what can be crafted right now, or once
+-- its own materials are.
+local function hasParts(job, ready)
+  if job.possible > 0 then return false end
+  for _, reagent in ipairs(job.reagents) do
+    if (GetItemCount(reagent[1]) or 0) < reagent[2] and not ready[reagent[1]] then return false end
+  end
+  return true
+end
+
+-- What is to be crafted for the quests, or for the wishlist if wishes is "only". Then ready, see hasParts(), and whether
+-- names of materials are still loading.
+local function jobsFor(skill, wishes)
+  local items, loading = BE.Summary.ToCraft(wishes)
+  local jobs, ready = {}, {}
+  for i = #items, 1, -1 do                  -- from the materials to what is made of them
+    local item = items[i]
     local recipe = item.recipe
-    jobs[i] = jobOf(baseOf(item.name, recipe), ceil((item.need - item.have) / recipe.makes), skill)
-    jobs[i].uses = item.uses
+    local job = jobOf(baseOf(item.name, recipe), ceil((item.need - item.have) / recipe.makes), skill)
+    job.uses, job.step, job.wishes = item.uses, item.mat or false, wishes
+    job.parts = hasParts(job, ready)
+    if job.id and not job.missing and (job.possible > 0 or job.parts) then ready[job.id] = true end
+    jobs[#jobs + 1] = job
   end
   sort(jobs, byRank)
-  return jobs
+  return jobs, ready, loading
 end
 
 local function wishJob(wish, skill)
@@ -221,7 +254,7 @@ local function renew(job)
   local skill = openSkill()
   if job.viewed then return viewJob(job, job.crafts, skill) end
   if job.wish then return wishJob(job.wish, skill) end
-  for _, other in ipairs(questJobs(skill)) do
+  for _, other in ipairs((jobsFor(skill, job.wishes))) do
     if other.id == job.id then return other end
   end
 end
@@ -335,7 +368,7 @@ local function work(job)
     if not place then return end
   end
   local _, _, possible = GetTradeSkillInfo(place)
-  local crafts = min(job.crafts, max(0, possible or 0))
+  local crafts = min(ceil(job.crafts * job.makes / madeAt(place)), max(0, possible or 0))
   selectPlace(place, crafts)
   if crafts > 0 then DoTradeSkill(place, crafts) end
 end
@@ -534,6 +567,7 @@ end
 local function showTip(row)
   local job = row.item
   if not job or job.header then return end
+  row.priced = job.mat and job.buy > 0
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if job.mat then return showMaterial(job) end
   if job.id then
@@ -621,6 +655,7 @@ local function createRow(row)
 end
 
 local function updateMaterial(row, mat)
+  local summary = BE.Summary
   local price, note = "|cff40ff40ready|r", ""
   if mat.take > 0 then
     price = format("|cff80d6a0take %d|r", mat.take)
@@ -629,9 +664,9 @@ local function updateMaterial(row, mat)
     note = "buy " .. mat.buy
     if BE.Vendor.Sells(mat.id) then
       local each = BE.Vendor.Price(mat.id)
-      price = (each and BE.Summary.Coins(each * mat.buy) .. "  " or "") .. "|cff60a0ffvendor|r"
+      price = (each and summary.Coins(each * mat.buy) .. "  " or "") .. "|cff60a0ffvendor|r"
     else
-      price = BE.Summary.PriceText(BE.Summary.PriceOf(mat.name))
+      price = summary.OfferText(mat.name, summary.TooFew(mat.name, mat.buy))
       if recipeFor(mat.id, mat.name) then note = note .. ", or craft it" end
     end
   end
@@ -651,7 +686,7 @@ local function updateRow(row, job)
   if job.mat then return updateMaterial(row, job) end
   row.icon:SetTexture(job.icon or job.id and GetItemIcon(job.id) or UNKNOWN)
   row.name:SetText(job.missing and "|cff909090" .. job.name .. "|r" or job.name)
-  row.note:SetText(job.skill)
+  row.note:SetText(job.step and job.skill .. ", for " .. concat(job.uses, ", ") or job.skill)
   row.count:SetText(job.crafts * job.makes .. "x")
   if job.missing then
     row.price:SetText("|cff909090not learned|r")
@@ -660,7 +695,8 @@ local function updateRow(row, job)
   elseif job.possible > 0 then
     row.price:SetText(format("|cffffd100only %d|r", job.possible * job.makes))
   else
-    row.price:SetText(job.stored and "|cff80d6a0in your bank|r" or "|cffff6060no materials|r")
+    row.price:SetText(job.stored and "|cff80d6a0in your bank|r" or job.parts and "|cffffd100parts first|r"
+      or "|cffff6060no materials|r")
   end
 end
 
@@ -673,7 +709,8 @@ local function paintButton()
   if job.possible > 0 then
     questButton:SetLabel(format("Craft for quests: %dx %s", job.possible * job.makes, job.name))
   else
-    questButton:SetLabel((job.stored and "Materials in your bank: " or "No materials: ") .. job.name)
+    questButton:SetLabel((job.stored and "Materials in your bank: " or job.parts and "Craft its parts first: "
+      or "No materials: ") .. job.name)
   end
   questButton:SetSelected(job.possible > 0)
 end
@@ -697,7 +734,16 @@ local function listRows(skill)
   for _, job in ipairs(quests) do rows[#rows + 1] = job end
   rows[#rows + 1] = { header = "Wishlist",
     note = #wishlist > 0 and help or "Search a recipe, or add the selected one" }
-  for _, wish in ipairs(wishlist) do rows[#rows + 1] = wishJob(wish, skill) end
+  if #wishlist == 0 then return rows end
+  local jobs, ready = jobsFor(skill, "only")
+  for _, job in ipairs(jobs) do
+    if job.step then rows[#rows + 1] = job end
+  end
+  for _, wish in ipairs(wishlist) do
+    local job = wishJob(wish, skill)
+    job.parts = hasParts(job, ready)
+    rows[#rows + 1] = job
+  end
   return rows
 end
 
@@ -706,7 +752,12 @@ function paint()
   local rows = {}
   if cfg.list then
     local skill = openSkill()
-    quests = questJobs(skill)
+    local jobs, _, loading = jobsFor(skill)
+    quests = jobs
+    if loading and not view and nameTries < NAME_TRIES then
+      nameTries = nameTries + 1
+      BE.After("craft.names", 1, paint)
+    end
     rows = view and viewRows(skill) or #terms > 0 and resultRows(skill) or listRows(skill)
   end
   paintButton()
@@ -760,7 +811,8 @@ local function readRecipes()
     if base and loaded then
       base.text = lower(format("%s %s %s", base.name, base.id and GetItemInfo(base.id) or "", skill))
       seen[base.recipe] = base
-      if base.id then made[base.id] = base end
+      -- of those that make one, ten or a hundred the one for the fewest
+      if base.id and not (made[base.id] and made[base.id].makes < base.makes) then made[base.id] = base end
     elseif base then
       gaps = true
     end

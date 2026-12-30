@@ -13,7 +13,10 @@
 -- Prices are taken from the auction list on screen, whoever searched for it: the lowest buyout for
 -- one piece. Nothing is searched here for the sake of a price, that is what the scan of Auction.lua is for.
 -- Affixes.lua, EchoBuild.lua, AuctionBuy.lua and AuctionSell.lua share the prices, the search and the place beside
--- the auction house. There, a click on something that is missing opens the page "Buy" with it.
+-- the auction house. There, a click on something that is missing searches it, and the page "Buy" goes on with it once the
+-- player opens that.
+--
+-- A material that is crafted itself is broken down as well, step by step, see isMade(). A right click says otherwise.
 
 local _, BE = ...
 local UI, Q = BE.UI, BE.Quests
@@ -24,7 +27,7 @@ local ipairs, pairs, tonumber, type = ipairs, pairs, tonumber, type
 local time, GetTime = time, GetTime
 local lower, match, gmatch, find, format = string.lower, string.match, string.gmatch, string.find, string.format
 local max, min, ceil, floor = math.max, math.min, math.ceil, math.floor
-local concat, sort, tremove = table.concat, table.sort, table.remove
+local concat, sort, tremove, tinsert = table.concat, table.sort, table.remove, table.insert
 local GetItemCount, GetItemIcon = GetItemCount, GetItemIcon
 
 local NAME_TRIES = 5        -- refreshes while item names are still on their way from the server
@@ -33,13 +36,14 @@ local PAGE_SIZE = 50        -- auctions in one answer; more is a full scan by an
 local SCAN_KEPT = 300       -- seconds in which further pages count as the same search
 local PRICE_DAYS = 30       -- older prices are thrown away at login
 local PRICE_KEPT = 3600     -- seconds a lower price outlives a search that did not see every auction
+local AMOUNT_KEPT = 86400   -- seconds after which nobody knows any more how many are for sale
 
 local cfg                   -- our settings, set at login
 
 -- -------------------------------------------------------------- prices --
 
 local prices                -- this realm's: lower case name -> { copper each (0 = none), time, all seen, last price
-                            --   if there is none }
+                            --   if there is none, amount = how many others sell, once all of them were seen }
 local wanted = {}           -- lower case names on our list
 local query, scan           -- what the auction list was asked for; the pages of it seen so far
 
@@ -75,6 +79,35 @@ end
 
 S.Coins, S.PriceOf, S.PriceText = coins, priceOf, priceText
 
+-- How many of it are for sale, as of the last look at every auction; nil while that is not known.
+local function forSale(name)
+  local price = priceOf(name)
+  if not price or time() - price[2] > AMOUNT_KEPT then return nil end
+  return price[1] == 0 and 0 or price.amount
+end
+
+-- In the color for what there is too little of.
+local function marked(text)
+  local color = BE.Color("short")
+  return format("|cff%02x%02x%02x%s|r", color[1] * 255, color[2] * 255, color[3] * 255, text)
+end
+
+-- How many are for sale if that is less than the missing ones, else nil. Those we have bought and not taken out of the
+-- mail yet are not missing any more.
+local function tooFew(name, missing)
+  local sold = forSale(name)
+  return sold and sold < missing - BE.Buy.Mailed(name) and sold or nil
+end
+
+-- The price for a row. few: what tooFew() says about it.
+local function offerText(name, few)
+  local price = priceOf(name)
+  if not few then return priceText(price) end
+  if few == 0 then return format("%s  |cff909090%s|r", marked("none"), age(price[2])) end
+  return marked("only " .. few) .. "  " .. priceText(price)
+end
+S.TooFew, S.OfferText = tooFew, offerText
+
 -- Copper for one piece, nil while unknown or when nobody sells it.
 local function unitPrice(name)
   local price = priceOf(name)
@@ -99,22 +132,24 @@ end
 local function isWanted(name) return wanted[name] or BE.Echoes.Wants(name) end
 S.IsWanted = isWanted
 
--- each = nil: nobody sells it. all: every auction of it was seen; else it may be cheaper on another page.
-local function store(key, each, now, all)
+-- each = nil: nobody sells it. all: every auction of it was seen; else it may be cheaper on another page. amount: how
+-- many are for sale, if that is known.
+local function store(key, each, now, all, amount)
   local old = prices[key]
   if each then BE.Trade.Price(key, each, all) end
   if not each then
     prices[key] = { 0, now, true, old and (old[1] > 0 and old[1] or old[4]) or nil }
   elseif all or not old or old[1] == 0 or each <= old[1] or now - old[2] > PRICE_KEPT then
-    prices[key] = { ceil(each), now, all and true or false }
+    if not all and old and now - old[2] <= PRICE_KEPT then amount = old.amount end
+    prices[key] = { ceil(each), now, all and true or false, amount = amount }
   end
 end
 
--- What a scan of the whole auction house has seen, by key. all: it has come to its end.
-function S.StoreScan(lowest, all)
+-- What a scan of the whole auction house has seen, by key: the prices, and how many. all: it has come to its end.
+function S.StoreScan(lowest, amounts, all)
   local now = time()
   for key, each in pairs(lowest) do
-    if not find(key, "^affix:") then store(key, each, now, all) end
+    if not find(key, "^affix:") then store(key, each, now, all, all and (amounts[key] or 0) or nil) end
   end
   for key in pairs(all and wanted or {}) do
     if not lowest[key] then store(key, nil, now, true) end
@@ -124,7 +159,7 @@ function S.StoreScan(lowest, all)
 end
 
 -- A page of auctions arrived: remember the lowest buyout for one piece of what our list needs, of
--- the item that was searched by its full name, and of every affix.
+-- the item that was searched by its full name, and of every affix. Of the items also how many there are.
 local function readAuctions()
   if not prices or not query or BE.Market.ReadsAll() then return end
   local count, total = GetNumAuctionItems("list")
@@ -132,37 +167,41 @@ local function readAuctions()
   if not scan or scan.text ~= query.text or scan.total ~= total or GetTime() - scan.at > SCAN_KEPT then
     scan = { text = query.text, total = total, at = GetTime(), pages = {} }
   end
-  local page, loaded = { count = count, lowest = {} }, true
+  local page, me = { count = count, lowest = {}, amounts = {}, loaded = true }, UnitName("player")
   for i = 1, count do
-    local name, _, amount, _, _, _, _, _, buyout = GetAuctionItemInfo("list", i)
+    local name, _, amount, _, _, _, _, _, buyout, _, _, owner = GetAuctionItemInfo("list", i)
     if not name or name == "" then
-      loaded = false
+      page.loaded = false
     elseif (buyout or 0) > 0 and (amount or 0) > 0 then
       local link = GetAuctionItemLink("list", i)
       local affix = BE.Affixes.Key(link)
       BE.Trade.Seen(lower(name), name, link)
       keepLowest(page.lowest, lower(name), buyout / amount)
+      if owner ~= me then page.amounts[lower(name)] = (page.amounts[lower(name)] or 0) + amount end
       if affix then keepLowest(page.lowest, affix, buyout / amount) end
     end
   end
   scan.pages[query.page] = page
 
-  local seen, lowest = 0, {}
+  local seen, loaded, lowest, amounts = 0, true, {}, {}
   for _, part in pairs(scan.pages) do
-    seen = seen + part.count
+    seen, loaded = seen + part.count, loaded and part.loaded
     for key, each in pairs(part.lowest) do keepLowest(lowest, key, each) end
+    for key, amount in pairs(part.amounts) do amounts[key] = (amounts[key] or 0) + amount end
   end
   local all, now = seen >= total, time()
+  local whole = all and loaded and not query.filtered
   for key, each in pairs(lowest) do
-    if key == scan.text or isWanted(key) then store(key, each, now, all) end
+    if key == scan.text or isWanted(key) then store(key, each, now, all, whole and (amounts[key] or 0) or nil) end
   end
-  if all and loaded and not query.filtered and not lowest[scan.text]
+  if whole and not lowest[scan.text]
     and (isWanted(scan.text) or prices[scan.text] or BE.Market.Asks(scan.text)) then
     store(scan.text, nil, now, true)
   end
-  BE.Affixes.StorePrices(prices, lowest, scan.text, all and loaded and not query.filtered)
+  BE.Affixes.StorePrices(prices, lowest, scan.text, whole)
   BE.Once("summary.prices", 0.1, showPrices)
 end
+S.ReadPage = readAuctions
 
 local function above(value, limit) return (tonumber(value) or limit) > limit end
 
@@ -203,6 +242,37 @@ local function recipeOf(name)
 end
 S.Recipe = recipeOf
 
+local SMALL_SHARD = 22448   -- becomes a large one, and that small ones again: the only circle there is, it ends here
+local keys                  -- [item id] = the key of its recipe in Recipes.lua, made at the first use
+
+-- How a material is made, nil if nobody crafts it.
+local function recipeFor(id)
+  if not keys then
+    keys = {}
+    for key, data in pairs(BE.Recipes) do
+      local item = type(data) == "table" and data.id or tonumber(match(data, "^%d+"))
+      if not keys[item] or #key < #keys[item] then keys[item] = key end     -- "bolt ...", not "bolt ... x10"
+    end
+  end
+  return id ~= SMALL_SHARD and keys[id] and recipeOf(keys[id]) or nil
+end
+
+-- They can be made from a lower kind, but hardly anybody does: leather, Arcane Dust, Large Prismatic Shards.
+local GATHERED = {}
+for id in gmatch("2318 2319 4234 4304 8170 21887 33568 22445 22449", "%d+") do GATHERED[tonumber(id)] = true end
+
+-- Whether an item is crafted and not bought. What the player has said with a right click counts. Else what a quest wants
+-- is crafted, and a material for it as well if that takes the same profession, or another one the character has.
+-- skill: the profession a material is for; nil for what a quest wants.
+local function isMade(id, recipe, skill)
+  if not recipe then return false end
+  local choice = cfg.make[id]
+  if not skill then return choice ~= false end
+  if not cfg.chains then return false end
+  if choice ~= nil then return choice end
+  return not GATHERED[id] and not BE.Vendor.Sells(id) and (recipe.skill == skill or BE.Craft.Has(recipe.skill))
+end
+
 local function lacks(item) return item.need > item.have end
 
 local function byNeed(a, b)
@@ -221,10 +291,10 @@ end
 -- Whether the list depends on the Call Board, not just on the quest log.
 function S.UsesBoard() return cfg ~= nil and (cfg.limit or cfg.source ~= "log") end
 
--- Every item asked for, added up over the quests, and over the wishlist if wishes is set:
--- { name, id, recipe, need, have, uses }.
+-- Every item asked for, added up over the quests, and over the wishlist if wishes is set, or only over that if it is
+-- "only": { name, id, recipe, need, have, uses }.
 local function wantedItems(wishes)
-  local items, byName, source = {}, {}, cfg.source
+  local items, byName, source = {}, {}, wishes == "only" and "none" or cfg.source
   local function want(name, need, have, title, times, wish)
     local key = lower(name)
     local item = byName[key]
@@ -242,7 +312,7 @@ local function wantedItems(wishes)
       or format("%s (%d)", title, need)
   end
 
-  for _, quest in ipairs(Q.Read()) do
+  for _, quest in ipairs(source ~= "none" and Q.Read() or {}) do
     if not quest.header and not quest.failed then
       for _, line in ipairs(quest.lines or {}) do
         local name, have, need = match(line[1], "^(.+):%s*(%d+)%s*/%s*(%d+)%s*$")
@@ -256,7 +326,7 @@ local function wantedItems(wishes)
   end
 
   -- contracts not accepted yet, to shop ahead; accepted ones are in the quest log
-  if source ~= "log" then
+  if source == "custom" or source == "all" then
     local custom = BE.db.board.custom
     for _, quest in ipairs(BE.Board.Quests() or {}) do
       if quest.state == 0 and (source == "all" or custom[quest.questId]) then
@@ -325,59 +395,115 @@ local function toFetch(items)
   return fetch, ask
 end
 
--- What the materials for the missing ones cost; nil while one of them has no price. Vendor goods
--- without one are left out: they cost next to nothing.
-local function craftCost(item)
-  local crafts, total = ceil((item.need - item.have) / item.recipe.makes), 0
-  for _, reagent in ipairs(item.recipe.reagents) do
-    local each = eachOf(reagent[1], BE.ItemName(reagent[1]))
+local makeCost
+
+-- Copper for one piece of a material: what it is made of if it is crafted, else its price. nil while unknown.
+local function materialCost(id, skill)
+  local recipe = recipeFor(id)
+  local cost = isMade(id, recipe, skill) and makeCost(recipe)
+  return cost and cost / recipe.makes or eachOf(id, BE.ItemName(id))
+end
+
+-- What the materials for one craft cost; nil while one of them has no price. Vendor goods without one are left out: they
+-- cost next to nothing.
+function makeCost(recipe)
+  local total = 0
+  for _, reagent in ipairs(recipe.reagents) do
+    local each = materialCost(reagent[1], recipe.skill)
     if each then
-      total = total + crafts * reagent[2] * each
+      total = total + reagent[2] * each
     elseif not BE.Vendor.Sells(reagent[1]) then
       return nil
     end
   end
-  return total > 0 and total or nil
+  return total
 end
 
--- Everything the quests need, as lists: what is to be crafted, the materials for it, other items, and what of all
--- that has to be taken out of a bank. Then whether names are still loading, and what another character has to send.
--- wishes: with the wishlist, others: what other characters have counts as well.
+-- Sets what the missing ones cost bought and crafted, and returns what is cheaper, "buy" or "craft"; nil while unknown.
+local function compare(item, missing)
+  local each, cost = unitPrice(item.name), makeCost(item.recipe)
+  item.buyCost = each and each * missing
+  item.craftCost = cost and cost > 0 and ceil(missing / item.recipe.makes) * cost or nil
+  if not item.buyCost or not item.craftCost then return nil end
+  return item.craftCost < item.buyCost and "craft" or "buy"
+end
+
+-- The line below its name: what it is for, and before that what the player should know about it.
+local function noteOf(item, missing)
+  local note = concat(item.uses, ", ")
+  if item.mat then note = "for " .. note end
+  if item.made then note = item.recipe.skill .. ":  " .. note end
+  local better = item.canSwitch and missing > 0 and compare(item, missing)
+  if better and (item.made or better == "craft") then note = format("|cff40ff40cheaper to %s|r  %s", better, note) end
+  if item.made and item.short then note = marked("too few " .. item.short) .. "  " .. note end
+  return note
+end
+
+-- Everything the quests need, as lists: craft = what they want crafted, steps = the materials that are crafted, too,
+-- mats = those to buy or gather, other = other items, fetch = what of all that has to be taken out of a bank, ask = what
+-- another character has to send. order = all but the last two, each before what it is made of. loading = names are still
+-- on their way.
+-- An item has: made = it is crafted; mat = it is a material; both = a quest wants it, and it is a material as well;
+-- canSwitch = the player can say whether it is crafted; few = how many are for sale, if that is not enough; short = the
+-- name of what there is too little of, itself or something it is made of.
+-- wishes: with the wishlist, "only" = nothing else; others: what other characters have counts as well.
 local function breakDown(wishes, others)
-  local craft, other, mats, byId = {}, {}, {}, {}
+  local craft, steps, mats, other, order, byId = {}, {}, {}, {}, {}, {}
   local quests, stored = wantedItems(wishes), {}
   local loading = false
 
+  -- finds what an item is made of, and that in turn, and puts it before all of them
+  local function visit(item)
+    item.seen = true
+    for _, reagent in ipairs(item.made and item.recipe.reagents or {}) do
+      local id = reagent[1]
+      local mat = byId[id]
+      if not mat then
+        mat = { id = id, name = BE.ItemName(id), mat = true, need = 0, have = 0, uses = {} }
+        mat.recipe = recipeFor(id)
+        mat.made = mat.name ~= nil and isMade(id, mat.recipe, item.recipe.skill)      -- without a name it is loading
+        mat.canSwitch = mat.recipe and cfg.chains
+        byId[id] = mat
+      end
+      if not mat.seen then visit(mat) end
+    end
+    tinsert(order, 1, item)
+  end
+
   for _, item in ipairs(quests) do
     item.id = item.id or BE.Bank.IdOf(item.name) or others and BE.Chars.IdOf(item.name) or nil
-    locate(item, others)
-    local missing = item.need - item.have
-    if missing > 0 and item.recipe then
-      craft[#craft + 1] = item
-      item.note = item.recipe.skill .. ":  " .. concat(item.uses, ", ")
-      local each = unitPrice(item.name)
-      item.buyCost, item.craftCost = each and each * missing, craftCost(item)
-      if item.buyCost and item.craftCost then
-        item.note = format("|cff40ff40cheaper to %s|r  %s",
-          item.craftCost < item.buyCost and "craft" or "buy", item.note)
+    item.made = isMade(item.id, item.recipe)
+    item.canSwitch = item.recipe and item.id
+    if item.made and item.id and cfg.chains then byId[item.id] = item end
+  end
+  for i = #quests, 1, -1 do
+    if not quests[i].seen then visit(quests[i]) end
+  end
+
+  -- by now everything that needs an item comes before it, so its number is complete when it is its turn
+  for _, item in ipairs(order) do
+    item.done = true
+    if item.need > 0 then
+      locate(item, others)
+      local missing = item.need - item.have
+      if not item.name then loading = true end
+      local part
+      if item.mat or item.both and not cfg.finished then
+        part = item.made and steps or mats
+      elseif missing > 0 then
+        part = item.made and craft or other
       end
-      local crafts = ceil(missing / item.recipe.makes)
-      for _, reagent in ipairs(item.recipe.reagents) do
-        local id = reagent[1]
-        local mat = byId[id]
-        if not mat then
-          mat = { id = id, name = BE.ItemName(id), need = 0, have = 0, uses = {} }
-          locate(mat, others)
-          byId[id] = mat
-          mats[#mats + 1] = mat
-          if not mat.name then loading = true end
+      if part then part[#part + 1] = item end
+      if missing > 0 and item.made then
+        local crafts = ceil(missing / item.recipe.makes)
+        for _, reagent in ipairs(item.recipe.reagents) do
+          local mat = byId[reagent[1]]
+          if not mat.done then                -- else two wishes are made of each other, and the circle ends here
+            mat.need, mat.both = mat.need + crafts * reagent[2], not mat.mat
+            mat.uses[#mat.uses + 1] = format("%s x%d", item.name, missing)
+          end
         end
-        mat.need = mat.need + crafts * reagent[2]
-        mat.uses[#mat.uses + 1] = format("%s x%d", item.name, missing)
       end
-    elseif missing > 0 then
-      other[#other + 1] = item
-      item.note = concat(item.uses, ", ")
     end
   end
 
@@ -394,31 +520,54 @@ local function breakDown(wishes, others)
     end
   end
 
-  for _, mat in ipairs(mats) do
-    mat.note = "for " .. concat(mat.uses, ", ")
+  -- the other way round, from the materials to what is made of them
+  for i = #order, 1, -1 do
+    local item = order[i]
+    local missing = item.need - item.have
+    if missing > 0 and item.made then
+      for _, reagent in ipairs(item.recipe.reagents) do item.short = item.short or byId[reagent[1]].short end
+    elseif missing > 0 and not BE.Vendor.Sells(item.id) then
+      item.few = tooFew(item.name, missing)
+      if item.few == 0 and not item.mat then item.few = nil end      -- most of these nobody can sell
+      item.short = item.few and item.name
+    end
+    if item.need > 0 then item.note = noteOf(item, missing) end
   end
 
-  for _, item in ipairs(cfg.finished and quests or {}) do
-    if not item.merged then stored[#stored + 1] = item end
+  for _, item in ipairs(quests) do
+    if (cfg.finished or cfg.mats and item.both) and not item.merged then stored[#stored + 1] = item end
   end
-  for _, mat in ipairs(cfg.mats and mats or {}) do stored[#stored + 1] = mat end
+  for _, part in ipairs(cfg.mats and { steps, mats } or {}) do
+    for _, mat in ipairs(part) do
+      if mat.mat then stored[#stored + 1] = mat end
+    end
+  end
   local fetch, ask = toFetch(stored)
-  return craft, mats, other, fetch, loading, ask
+  return { craft = craft, steps = steps, mats = mats, other = other, fetch = fetch, ask = ask, order = order,
+    loading = loading }
 end
 
--- What the quests want crafted, without what lies in the bags and banks: item.recipe, item.need - item.have, item.uses.
+-- What has to be crafted for the quests, or for the wishlist if wishes is "only", without what lies in the bags and
+-- banks: item.recipe, item.need - item.have, item.uses, item.mat = it is a material. Each comes before those it is made
+-- of. Then whether names are still loading.
 -- For this and the next two, the quest log has to be open, see QuestLog.lua.
-function S.ToCraft() return (breakDown(false)) end
+function S.ToCraft(wishes)
+  local list, items = breakDown(wishes), {}
+  for _, item in ipairs(list.order) do
+    if item.made and lacks(item) then items[#items + 1] = item end
+  end
+  return items, list.loading
+end
 
 -- The rows below "Take out of the bank"; row.fetch = how many.
-function S.ToFetch() return (select(4, breakDown(cfg.wishes))) end
+function S.ToFetch() return breakDown(cfg.wishes).fetch end
 
 -- Materials and other items that neither the bags nor the banks have: item.need - item.have, item.uses.
 -- others: what the other characters have counts as well.
 function S.ToBuy(others)
-  local _, mats, other = breakDown(cfg.wishes, others)
+  local list = breakDown(cfg.wishes, others)
   local items, byKey = {}, {}
-  for _, part in ipairs({ mats, other }) do
+  for _, part in ipairs({ list.mats, list.other }) do
     for _, item in ipairs(part) do
       local key = item.id or item.name and lower(item.name)
       local known = key and byKey[key]
@@ -437,12 +586,14 @@ function S.ToBuy(others)
   return items
 end
 
--- What of all that has to come from the auction house: { name, buy = how many }. crafted: also what the quests want
--- crafted, to buy it finished. The quest log does not have to be open for this one.
+-- What of all that has to come from the auction house: { name, buy = how many }. crafted: also what is to be crafted, to
+-- buy it finished. The quest log does not have to be open for this one.
 function S.Missing(crafted)
   Q.Open()
   local items, list = S.ToBuy(cfg.others), {}
-  for _, item in ipairs(crafted and (breakDown(cfg.wishes, cfg.others)) or {}) do items[#items + 1] = item end
+  for _, item in ipairs(crafted and breakDown(cfg.wishes, cfg.others).order or {}) do
+    if item.made and lacks(item) then items[#items + 1] = item end
+  end
   Q.Close()
   for _, item in ipairs(items) do
     if item.name and not BE.Vendor.Sells(item.id) then
@@ -455,9 +606,9 @@ end
 
 -- Rows for the list, a line that sums them up, and whether names are still loading.
 local function collect()
-  local craft, mats, other, fetch, loading, ask = breakDown(cfg.wishes, cfg.others)
+  local list = breakDown(cfg.wishes, cfg.others)
   local vendor, auction = {}, {}
-  for _, mat in ipairs(mats) do
+  for _, mat in ipairs(list.mats) do
     local part = BE.Vendor.Sells(mat.id) and vendor or auction
     part[#part + 1] = mat
   end
@@ -470,9 +621,11 @@ local function collect()
     end
     if not shown or #items == 0 then return end
     sort(items, byNeed)
-    rows[#rows + 1] = { header = title, note = note }
+    local header, few = { header = title }, 0
+    rows[#rows + 1] = header
     for _, item in ipairs(items) do
       rows[#rows + 1] = item
+      if item.few then few = few + 1 end
       item.take, item.buy = item.fetch or 0, (item.fetch or item.ask) and 0 or max(0, item.need - item.have)
       if counted and lacks(item) then
         local each = eachOf(item.id, item.name)
@@ -480,14 +633,16 @@ local function collect()
         if each then priced, cost = priced + 1, cost + each * (item.need - item.have) end
       end
     end
+    header.note = few > 0 and marked(format("%d of them: too few for sale", few)) or note
   end
-  section(true, "Take out of the bank", "you have these, but not in your bags", fetch)
-  section(true, "On your other characters", "send them, or put them in the Warband Bank there", ask)
+  section(true, "Take out of the bank", "you have these, but not in your bags", list.fetch)
+  section(true, "On your other characters", "send them, or put them in the Warband Bank there", list.ask)
   section(cfg.mats, "From a vendor", "a list of these comes up at the merchant who sells them", vendor, true)
   section(cfg.mats, "Materials", "to buy or gather, for everything you still have to craft", auction, true)
   -- the materials and what is made of them are not added together
-  section(cfg.finished, "To craft", "what the quests want finished - or buy it ready made", craft, not cfg.mats)
-  section(cfg.finished, "Other quest items", "wanted as they are; many of them only drop", other, not cfg.mats)
+  section(cfg.mats, "Craft on the way", "materials you make yourself, right click to buy them", list.steps)
+  section(cfg.finished, "To craft", "what the quests want finished - or buy it ready made", list.craft, not cfg.mats)
+  section(cfg.finished, "Other quest items", "wanted as they are; many of them only drop", list.other, not cfg.mats)
 
   local summary = #rows > 0 and "Click an item to get it, point at it to see how." or ""
   if missing > 0 then
@@ -500,13 +655,14 @@ local function collect()
       summary = summary .. ". Click one to search it."
     end
   end
-  return rows, summary, loading
+  return rows, summary, list.loading
 end
 
 -- ------------------------------------------------------- auction house --
 
 local pane, dock                -- our list beside the auction house, and our icon in its window
-local waiting                   -- a search clicked before the auction house was open: { name, count, since }
+local waiting                   -- what was clicked before the auction house was open: { name, count, since }, or
+                                --   { scan = true, since }
 
 -- The client limits how often it may ask: wait for the next free moment.
 local function send(name)
@@ -525,10 +681,22 @@ local function toolbelt(owned, opener)
   return state and state.owned and state.owned[owned] and service[opener] or nil
 end
 
--- tab: the page of our list beside the auction house that belongs to the search. count: so many are missing, then it is
--- the page "Buy", if the list is there.
+-- For a click while the auction house is closed: opens it, or waits until the player does. what: see waiting; text: what
+-- happens then.
+local function later(what, text)
+  what.since = GetTime()
+  waiting = what
+  local open = toolbelt("auction", "OpenAuctionHouse")
+  if open then open() else BE.Print(text .. " as soon as you open the auction house.") end
+end
+
+-- Whether the page "Buy" is on the screen.
+local function isBuying() return pane ~= nil and pane:IsVisible() and cfg.tab == "buy" end
+
+-- tab: the page of our list beside the auction house that belongs to the search. count: so many are missing. The page
+-- "Buy" is told about that, but never comes up by itself.
 local function search(name, tab, count)
-  if count and cfg.auction then tab = "buy" end
+  if count and isBuying() then tab = "buy" end
   cfg.tab = tab
   if AuctionFrame and AuctionFrame:IsVisible() then
     -- the same list is beside the auction house: do not cover the results with the big window
@@ -536,6 +704,7 @@ local function search(name, tab, count)
       pane:Select(tab)
       if pane:IsVisible() and BetterEbonWindow then BetterEbonWindow:Hide() end
       if tab == "buy" then return BE.Buy.Start(name, count) end
+      if count then BE.Buy.Suggest(name, count) end
     end
     if not AuctionFrameBrowse:IsVisible() then AuctionFrameTab_OnClick(AuctionFrameTab1) end
     AuctionFrameBrowse_Reset(BrowseResetButton)
@@ -544,15 +713,45 @@ local function search(name, tab, count)
     FauxScrollFrame_SetOffset(BrowseScrollFrame, 0)
     return send(name)
   end
-  waiting = { name = name, count = count, since = GetTime() }
-  local open = toolbelt("auction", "OpenAuctionHouse")
-  if open then
-    open()
-  else
-    BE.Print(format("\"%s\" is searched as soon as you open the auction house.", name))
-  end
+  later({ name = name, count = count }, format("\"%s\" is searched", name))
 end
 S.Search = search
+
+local SAID = 6                  -- items the chat names, at most
+
+-- What a scan has shown to be too little for the quests.
+local function sayTooFew()
+  local names, more = {}, 0
+  Q.Open()
+  local list = breakDown(cfg.wishes, cfg.others)
+  Q.Close()
+  for _, item in ipairs(list.order) do
+    if item.few and not item.merged then
+      if #names < SAID then
+        names[#names + 1] = format("%s (%d of %d)", item.name, item.few, item.need - item.have)
+      else
+        more = more + 1
+      end
+    end
+  end
+  if #names == 0 then return BE.Print("There is enough for sale of all materials you still have to buy.") end
+  BE.Print(format("%s %s%s.", marked("Too few for sale:"), concat(names, ", "),
+    more > 0 and ", and " .. more .. " more" or ""))
+end
+
+-- Looks up everything the quests still need, finished or as materials. Then the lists mark what there is too little of.
+function S.ScanQuests()
+  if not BE.Market.IsOpen() then
+    cfg.tab = "quests"
+    return later({ scan = true }, "Your quests are scanned")
+  end
+  local names, known = {}, {}
+  for _, item in ipairs(S.Missing(true)) do
+    if not known[item.name] then names[#names + 1] = item.name end
+    known[item.name] = true
+  end
+  BE.Market.ScanNames(names, sayTooFew)
+end
 
 -- What a click on an item does, wherever it is listed. item: id, name, take = how many of the missing ones lie in the
 -- banks, buy = how many have to be bought; ask = how many another character has to send, then only that counts.
@@ -583,7 +782,7 @@ end
 -- The same in words, for the tooltip.
 function S.ActText(item)
   local what = plan(item)
-  if what == "search" and cfg.auction and lacking(item) then
+  if what == "search" and isBuying() and lacking(item) then
     return format("Click: look for %d of them in the auction house", lacking(item))
   end
   if what == "take" then return format("Click: take %d out of the bank", item.take) end
@@ -614,7 +813,7 @@ end
 -- ---------------------------------------------------------------- page --
 
 local function addPriceLines(item)
-  local price, missing = priceOf(item.name), item.need - item.have
+  local price, missing, sold = priceOf(item.name), item.need - item.have, forSale(item.name)
   GameTooltip:AddLine("Auction house:", 1, 0.82, 0)
   if not price then
     GameTooltip:AddLine("No price yet, search it once.", 0.7, 0.7, 0.7)
@@ -625,23 +824,45 @@ local function addPriceLines(item)
     if missing > 1 then
       GameTooltip:AddLine(format("%s for the %d you miss", coins(price[1] * missing), missing), 1, 1, 1)
     end
+    if sold then
+      local text = format("%d for sale", sold)
+      GameTooltip:AddLine(item.few and marked(text .. ", that is not enough") or text, 1, 1, 1)
+    end
     if not price[3] then
       GameTooltip:AddLine("Not every page was looked at: there may be a cheaper one.", 0.7, 0.7, 0.7, true)
     end
   end
   if item.name then BE.Trade.AddLines(GameTooltip, item.name) end
-  if item.recipe and item.craftCost then
+  if item.made and item.short then
+    GameTooltip:AddLine(marked(format("Too few %s for sale to craft it.", item.short)), 1, 1, 1, true)
+  end
+  if item.craftCost then
     GameTooltip:AddLine(format("%s for the materials of those %d", coins(item.craftCost), missing), 1, 1, 1)
-  elseif item.recipe then
+  elseif item.made and missing > 0 then
     GameTooltip:AddLine("Search each of its materials once to compare the cost.", 0.7, 0.7, 0.7, true)
   end
 end
 
+-- For a right click: from now on what was bought is crafted, or the other way round. Every list goes by it.
+local function switch(item)
+  if not item.canSwitch then return end
+  PlaySound("igMainMenuOptionCheckBoxOn")
+  GameTooltip:Hide()          -- another item may be in this row now
+  cfg.make[item.id] = not item.made
+  S.Refresh()
+end
+
 local function createRow(row)
   UI.ItemRow(row)
-  row:SetScript("OnClick", function(self)
+  row.mark = row:CreateTexture(nil, "ARTWORK")        -- too little of it is for sale
+  row.mark:SetPoint("TOPLEFT", 0, -2)
+  row.mark:SetPoint("BOTTOMLEFT", 0, 2)
+  row.mark:SetWidth(3)
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", function(self, mouse)
     local item = self.item
     if not item or item.header or not item.name then return end
+    if mouse == "RightButton" then return switch(item) end
     if item.id and IsModifiedClick("CHATLINK") then
       local _, link = GetItemInfo(item.id)
       if link and ChatEdit_InsertLink(link) then return end
@@ -652,6 +873,7 @@ local function createRow(row)
   row:SetScript("OnEnter", function(self)
     local item = self.item
     if not item or item.header then return end
+    self.priced = not item.fetch and not item.ask
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if item.id then
       GameTooltip:SetHyperlink("item:" .. item.id)
@@ -684,12 +906,18 @@ local function createRow(row)
     end
     if not item.fetch and not item.ask then addPriceLines(item) end
     UI.Hint(S.ActText(item))
+    if item.canSwitch then
+      UI.Hint(item.made and "Right click: buy it instead of crafting it"
+        or "Right click: craft it, and list what it is made of")
+    end
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function updateRow(row, item)
+  UI.Show(row.mark, item.short)
+  if item.short then row.mark:SetTexture(unpack(BE.Color("short"))) end
   if UI.FillItemRow(row, item) then return end
   local each = BE.Vendor.Price(item.id)
   if item.fetch then
@@ -699,7 +927,7 @@ local function updateRow(row, item)
   elseif BE.Vendor.Sells(item.id) then
     row.price:SetText((each and item.buy > 0 and coins(each * item.buy) .. "  " or "") .. "|cff60a0ffvendor|r")
   else
-    row.price:SetText(priceText(priceOf(item.name)))
+    row.price:SetText(offerText(item.name, item.few))
   end
   row.icon:SetTexture(item.id and GetItemIcon(item.id) or item.recipe and item.recipe.icon
     or "Interface\\Icons\\INV_Misc_QuestionMark")
@@ -709,8 +937,8 @@ end
 
 local SOURCES = {
   { "log", "my quest log" },
-  { "custom", "quest log + Custom List" },
-  { "all", "quest log + all craft contracts" },
+  { "custom", "quest log + Custom List", short = "log + custom" },
+  { "all", "quest log + all craft contracts", short = "log + contracts" },
 }
 
 local views = {}
@@ -737,7 +965,8 @@ function S.BuildPage(parent, top)
   page:Put(UI.Choice(page, "Quests: ", 0, SOURCES,
     function() return cfg.source end,
     function(value) change("source", value) end,
-    "Which quests are added up. The contracts of the Hero's Call Board can be included before you accept them, to shop ahead."), 2)
+    "Which quests are added up. The contracts of the Hero's Call Board can be included before you accept them, to shop ahead."))
+  page:Put(BE.Market.QuestScan(page))
   page:Break()
   local function check(key, label, tip)
     page:Put(UI.Check(page, label,
@@ -751,6 +980,9 @@ function S.BuildPage(parent, top)
   check("wishes", "Wishlist", "Also what the wishlist beside the profession window needs, until you have the finished items.")
   check("others", "Other characters", "Also what your other characters on this realm had in their bags and banks when "
     .. "you last played them, if it can be sent. It counts as if you had it, and a list of its own says who has it.")
+  check("chains", "Craft chains", "Materials that are crafted themselves, for example bolts of cloth, are broken down "
+    .. "into what they are made of, and listed below \"Craft on the way\". A right click on an item says whether you craft "
+    .. "or buy it. Off: only what the recipe itself asks for.")
   local status = page:Status()
   local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
@@ -856,6 +1088,9 @@ BE.On("AUCTION_HOUSE_SHOW", function()
     S.SetEnabled(cfg.auction)
     local wish = waiting
     waiting = nil
-    if wish and GetTime() - wish.since < SEARCH_KEPT then search(wish.name, cfg.tab, wish.count) end
+    if not wish or GetTime() - wish.since >= SEARCH_KEPT then return end
+    if wish.scan then S.ScanQuests() else search(wish.name, cfg.tab, wish.count) end
   end)
 end)
+
+BE.OnColor(function() S.Refresh() end)

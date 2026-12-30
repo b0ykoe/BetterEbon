@@ -539,6 +539,7 @@ local function paintSoon() BE.Once("sell.form", 0.05, paint) end
 
 local function createRow(row)
   UI.ItemRow(row)
+  row.priced = true
   row.icon:SetPoint("LEFT", 26, 0)
   row.check = UI.CheckMark(row, 22)
   row.check:SetPoint("LEFT", 2, 0)

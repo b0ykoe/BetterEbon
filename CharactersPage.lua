@@ -679,6 +679,7 @@ local function createFound(row)
   UI.ItemRow(row)
   row:SetScript("OnEnter", function(self)
     if not self.item then return end
+    self.priced = valuing
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(self.item.link or "item:" .. self.item.id)
     if valuing then addWorth(GameTooltip, self.item) else GameTooltip:AddLine(" ") end

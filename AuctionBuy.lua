@@ -34,6 +34,7 @@ local deal                  -- what is being bought: { name, text, offers, find,
 local pending               -- the purchase that is on its way: { deal, offer, money, count }
 local mail = {}             -- [lower case name] = { count, have }: bought and not taken out of the mail yet
 local visited = {}          -- [lower case name] = true: what was looked for since the auction house was opened
+local suggested             -- what was clicked in another list last: { name, count }; this page begins with it
 
 -- -------------------------------------------------------------- limits --
 
@@ -50,6 +51,7 @@ local function inMail(name)
   one.have = have
   return one.count
 end
+B.Mailed = inMail
 
 -- Whether an auction is within the limits: nil, or which one it breaks.
 local function breaks(offer, left)
@@ -169,9 +171,13 @@ local function begin(name)
   search()
 end
 
+-- From a list, while this page is not on screen: it looks for the item once the player opens it.
+function B.Suggest(name, count) suggested = { name = name, count = count } end
+
 -- From a list: name, and how many of it are missing. Those in the mail are taken off.
 function B.Start(name, count)
   if pending then return end
+  suggested = nil
   local mailed = inMail(name)
   deal = nil
   nameBox:SetText(name)
@@ -283,7 +289,7 @@ local WHY = {
 }
 
 local function describe()
-  if not deal then return "Type an item, or click one on the page \"Quests\"." end
+  if not deal then return "Type an item, or click one on the page \"Quests\" and come back." end
   local want, most = amount(), gold()
   local text = format("Bought |cffffffff%d%s|r for |cffffffff%s%s|r.", deal.bought, want and " of " .. want or "",
     M.Exact(deal.spent), most and " of " .. M.Exact(most) or "")
@@ -405,8 +411,8 @@ end
 
 function B.BuildPage(parent, top)
   page = UI.Page(parent, top)
-  nameBox = page:Put(box("Item:", "its full name", "The full name of the item. A click on the page \"Quests\" fills it "
-    .. "in, with the amount you miss.", function() end), 2)
+  nameBox = page:Put(box("Item:", "its full name", "The full name of the item. Click one on the page \"Quests\" "
+    .. "before you come here, and it is filled in with the amount you miss.", function() end), 2)
   amountBox = page:Put(box("Amount:", "no limit", "It ends once you have bought that many. The last stack may have more, "
     .. "if that is the cheapest way.", renewSoon))
   goldBox = page:Put(box("Gold:", "no limit", "It never spends more than that on this item. 50 or 50g is gold, 20s is "
@@ -434,6 +440,7 @@ function B.BuildPage(parent, top)
     self:Sync()
     BE.On("PLAYER_MONEY", paint)
     paint()
+    if suggested and M.IsOpen() then B.Start(suggested.name, suggested.count) end
   end)
   page:SetScript("OnHide", function() BE.Off("PLAYER_MONEY", paint) end)
   return page
@@ -442,6 +449,7 @@ end
 -- -------------------------------------------------------------- events --
 
 BE.On("AUCTION_HOUSE_CLOSED", function()
+  suggested = nil
   if deal then deal.ready, deal.lost = false, true end
 end)
 

@@ -66,6 +66,11 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
   inside a dungeon, when somebody else leads your group, in a group of the Dungeon Finder, and after a reset until you
   have been in a dungeon again; in a group only for half a minute, since the others can go in without you. It does not
   give back a dungeon of the hour.
+- In a group, the first click on "Reset" names who is still in a dungeon and where, and "OK?" turns red. A second click
+  resets all the same, but the game leaves out a dungeon somebody is in. Point at "Reset" to see it without a click. For
+  whoever is offline nobody can tell. "Reset: is everybody out?" under Options turns this off.
+- "Reset: tell the group" under Options writes into the group chat what was reset, once for each reset and only after the
+  game has confirmed it. It is off until you turn it on. Both also hold for "Reset dungeons" on the info bar.
 - It is there only while there is something to show. Drag it where you like, its cross or `/be dungeons` turns it off.
 
 ### Demonic Portals
@@ -112,6 +117,16 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
   quests.
 - One click on an item gets it: out of the bank if that is open, from the merchant if he sells it, else it looks for it
   in the auction house. Point at the item to see which.
+- **Craft chains:** a material that is crafted itself, for example a bolt of cloth, is broken down into what it is made of,
+  step by step, and listed below "Craft on the way".
+  - That goes for materials of the same profession as the item, and for those of any other profession you have.
+  - A right click on an item says whether you craft or buy it, and is remembered. It works for what the quests want
+    finished, too.
+  - Leather and the like, which is mostly gathered, is not broken down until you say so. Bars are not broken down into ore.
+  - Uncheck "Craft chains" to see only what the recipes themselves ask for.
+- **Scan quests** looks up everything on the page at the auction house, one item after the other. What there is too little
+  of gets a mark, for example "only 5" or "none", and so does what you wanted to craft of it. The chat names it as well.
+  It only reads. What you have bought and not taken out of your mail yet is counted, and a mark goes away after a day.
 - Remembers the lowest buyout of every item you searched, and tells whether crafting or buying is cheaper.
 
 ### Auction house
@@ -120,8 +135,8 @@ A list beside the auction house with five pages: "Quests" is the Quest Summary, 
 below, and two more buy and sell. Its cross, our icon beside the cross of the auction house, or Options turns it off.
 
 - **Buy** shops up to a limit: an amount, an amount of gold, or both. You can also set the most you want to pay for each.
-  A click on an item of the page "Quests" fills in its name and how many you miss, "Next of my quests" brings up one
-  after the other.
+  Click an item on the page "Quests" and then open "Buy": it goes on with that item and how many you miss. "Next of my
+  quests" brings up one after the other.
   - It looks at every auction of the item and picks the cheapest for what you still want. The button says before what it
     buys, for example "Buy 20 for 3g 40s". One click buys one auction, then the next one comes up.
   - At a limit the button turns gray. The gold limit is never exceeded. The last stack can have more than you still
@@ -146,6 +161,9 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   the whole auction house, page by page. The last one can take some minutes. The button shows the page, how many there are
   and the time that is left, for example "12 / 340 ~4 min"; a click stops it. It only reads. Of gear, the big scan notes
   only affixes and what your characters have.
+- **Prices in tooltips:** point at an item, in your bags, in the chat or anywhere else, and its tooltip says what one costs
+  and how old that price is, for a stack also what all of it comes to, and for gear what anything with its affix costs. An
+  item you have never searched or scanned has no price. "Prices in tooltips" under Options turns it off.
 - "Valuables" on the page "Characters" shows what of all that is worth selling, and where it lies.
 - What you bought and sold, your profit and how the price of an item went are on the page "Statistics", under
   "Auctions".
@@ -164,10 +182,11 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   bags or banks already is not crafted again. The sources are those of the Quest Summary.
 - A click crafts as many as are missing, or as your materials are enough for. For another profession, the first click
   opens it and selects the recipe, the second one crafts.
-- Every row says whether you have the materials: "ready", "only 4", "in your bank" or "no materials". Point at it for
-  the details.
-- "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession. It
-  says before what and how many.
+- Materials you craft yourself have rows of their own, see "Craft chains" of the Quest Summary.
+- Every row says whether you have the materials: "ready", "only 4", "in your bank", "parts first" if all it lacks can be
+  crafted, or "no materials". Point at it for the details.
+- "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession, the
+  materials for it first. It says before what and how many.
 - Your wishlist below it is for whatever you craft often: select a recipe, set the number beside "Create" and click "Add
   selected recipe". A click crafts that many. Every character has its own.
 - The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and
@@ -176,8 +195,7 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   needs: how many you have, what is in your bank, which of your other characters have some, what a vendor sells, and
   what the rest costs in the auction house. Set how many you want there, and put it on your wishlist or take it off.
 - A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
-  shows how to craft it, if somebody can. What such a material is made of is not added to the shopping lists by itself:
-  put it on the wishlist for that.
+  shows how to craft it, if somebody can.
 - One click crafts one recipe, nothing starts by itself. In combat the list does not change until the fight is over.
 - `/be craft` or Options turns the list and the button off.
 
@@ -228,6 +246,12 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 ### Echo Build
 
 - Paste an echo build: the in-game code (`EBH1:...`) or the link of the website's Echo Builder.
+- "Change build" lets you vary it: the list then shows every echo of your class with a search. A click wants one more
+  stack of an echo, a right click one less, with Shift 5 at once. Every quality has a row of its own. A right click on an
+  echo in the normal list takes you straight to it.
+- The changed build is what counts from then on, for the list, the marks, "Match run" and "Echo Draws": what you take out
+  is wrong for your run and goes first, what you add is missing. "Undo changes" brings the pasted build back. Your changes
+  stay saved with its code, so they are there again when you paste the same one later.
 - "Still locked" lists the echoes that can not be offered to you before you learn their Tome of Echo, with who
   drops the tome. One click searches the auction house, and the lowest buyout is remembered. The list also sits
   beside the auction house window.
@@ -266,9 +290,26 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   may spend each time you start it. While it runs, the bar counts its hits: the cards it took because your build needs
   them or as an upgrade. It leaves a souvenir and the choice of your specialization to you, and a choice where
   nothing fits once it may not redraw any more. It stops when the build is complete, when the Orbs you allowed are spent
-  at level 80, or when you take a step yourself, and it is off after a reload.
+  at level 80, or when you take a step yourself or change the build, and it is off after a reload.
 - The rules of the server forbid automation, and nobody has said yet that "Auto" is allowed. Use it at your own risk.
 - Each character has its own build. It stays saved, so there is no need to paste it again after a relog.
+
+### Echo Draws
+
+Which echoes keep coming up? `/be draws` or "Echo Draws" in the BetterEbon window counts every card you are offered, so
+you know what is worth a banish.
+
+- The table says for each echo how often you were offered it, once in how many choices, in which qualities, what your
+  build makes of it, and whether you have banished it. A click on the head of a column sorts by it.
+- "Best to banish" names the three that came up most and are not in your build. It needs a build on the page "Echo
+  Build". "Show" lists only what is in the build, not in it, or banished.
+- "Count" switches between this run and all runs of the character. It begins with the first choice after you have
+  installed this version; earlier ones are not known.
+- Point at the server's "Banish" button on a card to see the numbers of that echo right there.
+- Cards from levels, rerolls and Orbs count, and the one that comes for a banished one. A frozen card that comes back and
+  a souvenir do not.
+- The server does not say whether a banish takes every quality of an echo, so the qualities are listed one by one.
+- It only counts. Nothing is banished without you.
 
 ### Friends
 
@@ -452,7 +493,7 @@ from a list, or any color there is.
 - The rings in the skill tree. A node has only one; if several fit, the upper one in the list counts.
 - The search in the skill tree: the glow of what was found, the node you picked, the dark background and the pulsing.
 - The marks in the server's Echoes window.
-- The main color of our windows, and the picked Demonic Portal on the world map.
+- The main color of our windows, the picked Demonic Portal on the world map, and what the auction house has too little of.
 
 ### Update notice
 
@@ -513,6 +554,7 @@ Tooltips say in green what a click does.
 | `/be plan` | Affix Plan |
 | `/be copy` | Copy Affixes |
 | `/be echoes` | Echo Build |
+| `/be draws` | Echo Draws |
 | `/be ranks` | Node Ranks |
 | `/be friends` | Friends |
 | `/be chars` | Characters |
@@ -521,7 +563,7 @@ Tooltips say in green what a click does.
 | `/be info` | Info Bar: what it shows |
 | `/be quick` | Quick Buttons: which icons are on the info bar |
 | `/be setup` | the setup of the first start |
-| `/be options` | Options: bars, lists, map, chat and skill tree |
+| `/be options` | Options: bars, lists, map, chat, tooltips and skill tree |
 | `/be colors` | Colors: what is marked, and in which color |
 | `/be board` | the Hero's Call Board |
 | `/be tree` | the skill tree |

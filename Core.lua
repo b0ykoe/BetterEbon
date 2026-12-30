@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.22.0"
+BE.version = "1.23.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -44,7 +44,9 @@ local DEFAULTS = {
     custom = {},             -- [questId] = title
   },
   contract = { bar = true, x = 0, y = -80 },   -- the bar of ContractRun.lua: shown, and its place from the top
-  limit = { bar = true, x = 0, y = -54 },      -- the same for DungeonLimit.lua
+  limit = { bar = true, x = 0, y = -54,        -- the same for DungeonLimit.lua
+    check = true,            -- before a reset: name those of the group who are still in a dungeon
+    tell = false },          -- after it: tell the group what was reset
   portals = { bar = false, x = 0, y = -136,    -- and for Portals.lua
     map = true },            -- its marks on the world map
   bank = {                   -- what was in the server's own banks when they were last open, see Bank.lua
@@ -77,6 +79,9 @@ local DEFAULTS = {
     limit = true,            -- count a contract as often as it can still be turned in
     wishes = true,           -- also what the wishlist of CraftList.lua needs
     others = true,           -- also what the other characters have
+    chains = true,           -- what a material is made of, if it is crafted as well
+    tooltips = true,         -- the price in the tooltip of every item, see PriceTip.lua
+    make = {},               -- [item id] = true: the player crafts it, false: buys it; none = see QuestSummary.lua
     vendor = true,           -- the list of Vendor.lua beside a merchant
     bank = true,             -- the list of BankPull.lua beside the bank
                              -- scanTook = seconds the last scan of the whole auction house took
@@ -96,6 +101,11 @@ local DEFAULTS = {
   },
   copyOut = {},              -- [character - realm][affix family or "item:" .. id] = true: left out of the copies
   echoBuild = {},            -- [character - realm] = the pasted build code or link
+  echoChanges = {},          -- [character - realm][that code][spellId] = stacks the player wants instead, 0 = none
+  draws = {                  -- EchoDraws.lua
+    span = "now",            -- "now" = this run | "all" = all runs
+    show = "all",            -- "all" | "out" = not in the build | "build" | "banished"
+    chars = {} },            -- [character - realm] = how often it was offered each echo
   friends = {
     notify = true,           -- say in the chat who is online; name = what the player wants to be called, if set
     findable = true,         -- others can add the player by that name
@@ -137,7 +147,7 @@ local DEFAULTS = {
       weekRate = "total", log = "all", auctions = "traded" },
   },
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
-                             --   = { copper each, time seen, all seen }
+                             --   = { copper each, time seen, all seen, amount = how many are for sale, if known }
   market = {},               -- [realm] = the course of the prices and the auctions we posted, see AuctionLog.lua
   sell = {                   -- AuctionSell.lua
     below = 1,               -- how much below the cheapest offer: percent, or -1 for one copper, -2 for what cut says
@@ -186,6 +196,7 @@ BE.COLORS = {
   found = { 1, 0.80, 0.15 }, foundKept = { 0.25, 0.80, 1 }, flash = { 0.75, 0.35, 1 },     -- its search
   fits = { 0.25, 1, 0.25 }, gone = { 1, 0.25, 0.25 },                -- the Echoes window
   portal = { 0.30, 1, 0.30 },                                        -- the picked portal on the world map
+  short = { 1, 0.55, 0.10 },                                         -- too few of it in the auction house
 }
 
 local colorWatchers = {}

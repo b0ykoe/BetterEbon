@@ -8,7 +8,7 @@ local UI = BE.UI
 local ipairs, pairs = ipairs, pairs
 local lower = string.lower
 
-local WIDTH, HEIGHT = 976, 600
+local WIDTH, HEIGHT = 976, 644     -- as high as the page "Options" needs
 local NAV = 150                   -- the pages at the left side
 local HEAD = 52                   -- of a page: its name and what it is for
 local window, area, nav           -- area: what is right of the pages
@@ -49,6 +49,12 @@ local function listOptions()
       "One button that searches, enters and leaves a wrong dungeon again, or does it by itself with Auto. /be contract turns it on or off." },
     limit = { "Dungeon limit", "How many dungeons you had this hour, and when the next is free.", BE.Limit.IsEnabled,
       BE.Limit.SetEnabled, "From level 80 on, your account can do ten dungeons in an hour. /be dungeons turns the bar on or off." },
+    check = { "Reset: is everybody out?", "The first click on \"Reset\" names who is still in a dungeon.", BE.Limit.Checks,
+      BE.Limit.SetChecks, "For the leader of a group. A second click resets all the same, but the game leaves out a "
+        .. "dungeon somebody is in. Also for \"Reset dungeons\" on the info bar." },
+    tell = { "Reset: tell the group", "Writes into the group chat which dungeons were reset.", BE.Limit.Tells,
+      BE.Limit.SetTells, "One message in your name after each reset, once the game has confirmed it, for example "
+        .. "\"Reset: Scarlet Monastery. You can go in again.\" Also for \"Reset dungeons\" on the info bar." },
     portals = { "Portal bar", "An arrow to the nearest open Demonic Portal, and the trip there.", BE.Portals.IsEnabled,
       BE.Portals.SetEnabled, "Also says how far it is. \"Travel\" takes you to a waystone next to one. /be portals turns the bar on or off." },
     info = { "Info bar", "FPS, latency, Soul Ashes, quests and more at the edge of the screen.", BE.Info.IsEnabled, BE.Info.SetEnabled,
@@ -60,6 +66,9 @@ local function listOptions()
       BE.Portals.SetOnMap, "Click a mark, and the arrow of the portal bar points there. The map's own filter \"Show Demonic Portals\" hides them, too." },
     chat = { "Dungeon and portal summary", "Says in the chat how long it took and what it brought.", BE.Stats.IsChatty,
       BE.Stats.SetChatty, "One line after each dungeon, raid and portal. The page \"Statistics\" has all of it." },
+    prices = { "Prices in tooltips", "What an item costs at the auction house, when you point at it.", BE.PriceTip.IsEnabled,
+      BE.PriceTip.SetEnabled, "In your bags, in the chat and everywhere else, with how old the price is. It is the lowest "
+        .. "buyout of your last search or scan, so an item you have never searched has none." },
     friends = { "Friends online", "Says in the chat when a linked friend comes online.", BE.Friends.Notify, BE.Friends.SetNotify,
       "And once after your login who is online." },
     updates = { "New versions", "Says in the chat when there is a newer BetterEbon.",
@@ -92,13 +101,11 @@ BE.Options = listOptions()
 
 local function buildOptionsPage()
   local page, o = UI.Page(area, HEAD, 2), BE.Options
-  local bottom = cards(page, 1, {
-    { "Bars on the screen", o.contract, o.limit, o.portals, o.info },
-    { "Map and chat", o.minimap, o.map, o.chat, o.friends, o.updates },
+  cards(page, 1, {
+    { "Bars on the screen", o.contract, o.limit, o.check, o.tell, o.portals, o.info },
+    { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.friends, o.updates },
   })
-  remark(page, bottom, "What is marked in the skill tree and elsewhere, and in which color, is on the page |cffffffffColors|r. "
-    .. "The rules for taking contracts are on |cffffffffAutoHeroBoard|r. Point at a card to read more about it.")
-  bottom = cards(page, 2, {
+  local bottom = cards(page, 2, {
     { "Lists beside other windows", o.craft, o.vendor, o.auction, o.bank, o.social },
     { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early },
   })
@@ -205,6 +212,7 @@ local function buildColorsPage()
     { "BetterEbon",
       { "Our windows", "Buttons, lines and graphs. Complete after a /reload.", nil, nil, nil, "accent" },
       { "Picked portal", "The Demonic Portal on the world map the arrow points to.", nil, nil, nil, "portal" },
+      { "Too few for sale", "Items the auction house has fewer of than you miss.", nil, nil, nil, "short" },
     },
   })
 
@@ -224,7 +232,7 @@ end
 -- { key, name, group, what it is for, build }; a group only with its first page
 local PAGES = {
   { "options", "Options", "BetterEbon",
-    "Everything BetterEbon can show or do. Click a card to turn it on or off.",
+    "Click a card to turn it on or off, point at it to read more. Marks are on the page \"Colors\", the rules for contracts on \"AutoHeroBoard\".",
     buildOptionsPage },
   { "colors", "Colors", nil,
     "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
@@ -259,6 +267,9 @@ local PAGES = {
   { "echoes", "Echo Build", nil,
     "Paste an echo build, and see what your run and your tomes still miss.",
     function() return BE.Echoes.BuildPage(area, HEAD) end },
+  { "draws", "Echo Draws", nil,
+    "How often you were offered each echo, to know what is worth a banish.",
+    function() return BE.Draws.BuildPage(area, HEAD) end },
   { "ranks", "Node Ranks", nil,
     "What a node of the skill tree brings at any rank, and what it costs to get there.",
     function() return BE.Ranks.BuildPage(area, HEAD) end },
@@ -520,6 +531,7 @@ local COMMANDS = {
   plan = opener("plan"),
   copy = opener("copy"),
   echoes = opener("echoes"),
+  draws = opener("draws"),
   friends = opener("friends"),
   stats = opener("stats"),
   chars = opener("characters"),

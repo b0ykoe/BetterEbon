@@ -421,7 +421,8 @@ local function openPicker(button, choices, chosen, pick)
   picker.list:SetData(choices)
 end
 
--- A button that opens a list of choices, { { value, label }, ... }, and shows the one that is set.
+-- A button that opens a list of choices, { { value, label, short = label on the button, if another one }, ... }, and shows
+-- the one that is set.
 function UI.Choice(parent, prefix, width, choices, get, set, tip)
   local button
   local function current()
@@ -448,7 +449,7 @@ function UI.Choice(parent, prefix, width, choices, get, set, tip)
   arrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)   -- it points to the right: turned downwards
   arrow:SetSize(14, 14)
   arrow:SetPoint("RIGHT", -4, 0)
-  function button:Sync() self:SetLabel(prefix .. "|cffffd100" .. current()[2] .. "|r") end
+  function button:Sync() self:SetLabel(prefix .. "|cffffd100" .. (current().short or current()[2]) .. "|r") end
   UI.Tip(button, BE.Trim(prefix:gsub(":%s*$", "")), tip, "Click: choose")
   return button
 end

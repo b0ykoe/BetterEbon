@@ -3,6 +3,41 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.23.0 - 2026-12-30
+
+### Added
+- "Echo Draws", a new page (`/be draws`): how often you were offered each echo, in this run and in all runs, once in how
+  many choices, and in which qualities. With a build in place it also names what is best to banish: the echoes that
+  come up most and are not in your build. Counting begins with this version.
+- Echo choice: the tooltip of the "Banish" button on a card says how often you were offered that echo.
+- Echo Build: "Change build" varies the build you have pasted. Click an echo to want one more of it, right click for one
+  less; the search finds any echo of your class. A right click on an echo in the normal list leads there, too. The list,
+  the marks and "Match run" go by the changed build. "Undo changes" brings the pasted one back.
+- Dungeon limit: before you reset the dungeons of a group, the first click on "Reset" names who is still in a dungeon.
+  "Reset: is everybody out?" under Options turns that off. Works for "Reset dungeons" on the info bar, too.
+- Dungeon limit: "Reset: tell the group" under Options writes into the group chat which dungeons were reset. It is off
+  until you turn it on.
+- Quest Summary: "Scan quests" looks up everything your quests need at the auction house. What there is too little of gets
+  a mark, for example "only 5", and so does what you wanted to craft of it. The chat names it as well. Its color is on the
+  page "Colors".
+- Quest Summary: craft chains. A material that is crafted itself, for example a bolt of cloth, is broken down into what it
+  is made of, step by step, and listed below "Craft on the way". Right click an item to say whether you craft or buy it.
+  Leather and the like, which is mostly gathered, is not broken down until you say so. Uncheck "Craft chains" to turn it off.
+- Prices in tooltips: point at an item, in your bags, in the chat or anywhere else, and its tooltip says what it costs at
+  the auction house, how old that price is, and what the whole stack comes to. It goes by your searches and scans.
+  "Prices in tooltips" under Options turns it off.
+- Craft list: the materials you craft yourself are in the list, too, and "Craft for quests" makes them first. "parts first"
+  says that everything an item lacks can be crafted.
+
+### Changed
+- "Auto" of "Match run" stops when you change the build or paste another one.
+- Auction house: a click on an item of the page "Quests" searches it and stays on that page, "Buy" no longer comes up by
+  itself. Open "Buy" afterwards, and it goes on with this item and the amount you miss.
+
+### Fixed
+- Craft list: where a recipe also comes in a version for ten or a hundred at once, a click could pick that one and craft far
+  too many.
+
 ## 1.22.0 - 2026-12-29
 
 ### Added

@@ -44,7 +44,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `QuestLog.lua` | reading and abandoning quests |
 | `HeroBoard.lua` | AutoHeroBoard: what to accept and turn in next |
 | `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that searches, enters and leaves again, by click or with its auto mode |
-| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, and the answer for the auto mode of `ContractRun.lua` |
+| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, says who of the group is still in one (`ZONES`) and can tell the group, and the answer for the auto mode of `ContractRun.lua` |
 | `Portals.lua` | open Demonic Portals: the bar with the arrow, travel to the waystone next to one, and the marks on the world map |
 | `Stats.lua` | counts what every character earns, how long it takes and where: totals, days, hours, sessions, runs, and a log of dungeons, portals and contracts. The counters are listed at its top |
 | `Charts.lua` | the charts of that page: lines or bars with a legend, small lines, and a map of squares |
@@ -53,20 +53,23 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `Recipes.lua` | generated: what crafted items are made of |
 | `Bank.lua` | what lies in the personal bank, the Extended Bank and the Warband Bank, for `QuestSummary.lua`, `BankPull.lua` and `CraftList.lua`, and which bags and affixes the two of the server have, for `Characters.lua` |
 | `Vendor.lua` | which materials merchants sell and for how much, and the list beside a merchant of what is missing and sold there; one click buys one item |
-| `QuestSummary.lua` | materials for the quests and the wishlist, auction house search, the remembered prices and the list beside the auction house with its pages; what a click on a material does: bank, merchant or auction house |
+| `QuestSummary.lua` | materials for the quests and the wishlist, auction house search, the remembered prices with how many are for sale, and the list beside the auction house with its pages; what a click on a material does: bank, merchant or auction house. `breakDown` follows the craft chains, `isMade` says what is crafted and what is bought |
 | `Auction.lua` | searches all auctions of an item, page after page through the game's own search, and scans prices. It only reads, runs only after a click, and looks for the answer every 0.1 s only as long as it runs |
 | `AuctionBuy.lua` | the page "Buy" beside the auction house: buys up to an amount or a gold limit, one click for each auction |
 | `AuctionSell.lua` | the page "Sell" beside it: fills the game's own form with stacks and prices, one click posts one item. Picked items come into the form one after the other, but none is posted without its own click |
 | `AuctionLog.lua` | what every item was bought, posted and sold for (counted in the buckets of `Stats.lua`), and the course of its price from day to day; the view "Auctions" of `StatsPage.lua` shows both. It looks nothing up by itself |
+| `PriceTip.lua` | the remembered price in the tooltip of every item. A row of ours whose tooltip says the price itself sets `row.priced` |
 | `BankPull.lua` | the list beside the bank and the button below it that takes out what the list of `QuestSummary.lua` names; one click moves the stacks one after the other |
 | `CraftList.lua` | the list beside the profession window: what the quests still want crafted, a wishlist, and a search for any recipe with its materials; one click crafts one recipe, or opens its profession. Also the button "Craft for quests" in the window |
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |
 | `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate |
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
-| `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua` |
+| `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua`. Keeps what the player has changed in that build, and counts it in for all the others |
+| `EchoChange.lua` | the list to change the build with, on the same page: one echo more or less for each click |
 | `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs. Its bar has an auto mode that does these steps by itself, up to a limit |
 | `EchoMarks.lua` | marks in the server's Echoes window: which echoes of the run fit the build and which can go |
+| `EchoDraws.lua` | counts how often each echo was offered, in this run and in all, for the page "Echo Draws" and the tooltip of the server's "Banish" button. It never banishes anything itself |
 | `Friends.lua` | friends list for all characters: who is in it, who is online, requests, finding somebody by "My name", and the hidden messages between linked friends |
 | `FriendsPage.lua` | the page of the friends list, its menu and its questions, and the list beside the friends window of the game |
 | `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua`. Works out what of it could be sold, with the prices of `QuestSummary.lua` |

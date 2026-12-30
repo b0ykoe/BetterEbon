@@ -9,6 +9,9 @@
 -- Every quality of an echo is an echo of its own to the server, tied to the others by its group. Here they
 -- count as the same one: a common Swift Step does for a rare one, the difference is only noted.
 --
+-- The player can change single echoes of the build. The pasted code stays as it is, the changes are kept beside it, and
+-- everything here and in the other files gets the build with the changes in it. EchoChange.lua is the list for that.
+--
 -- The same page (E.BuildPage) sits in the /be window and beside the auction house. Search, prices and
 -- that place belong to QuestSummary.lua.
 
@@ -25,12 +28,17 @@ local GetItemCount, GetItemInfo, GetSpellInfo = GetItemCount, GetItemInfo, GetSp
 local TOME_OFFSET = 100000  -- a tome's item number is that of its echo plus this
 local NAME_TRIES = 5        -- refreshes while the names of tomes are still on their way from the server
 local QUALITIES = { [0] = "common", "uncommon", "rare", "epic", "legendary" }
+E.QUALITIES = QUALITIES
 local NO_BUILD = "|cffff6060This is neither a build code (EBH1:...) nor a link of the Echo Builder.|r"
 local EMPTY = "Paste an echo build above: the in-game code or the link from the website's Echo Builder, "
   .. "or the code \"Export\" gives you in the Echo Journal."
 
 local character             -- "name - realm": whose build it is
-local build                 -- { name, class, echoes = { { spellId, quality, stacks, avoid } } }, nil without one
+local base                  -- the build as it was pasted, nil without one: { name, class, echoes = { { spellId, quality,
+                            -- stacks, avoid } } }
+local pasted = {}           -- spellId -> how many stacks of exactly this echo it wants
+local changes = {}          -- spellId -> how many the player wants instead, 0 = none of it
+local build                 -- the same as base with these changes in it
 local wanted = {}           -- lower case names of the tomes still to be learned
 local database = {}         -- the server's list of every echo, by spellId
 local unread                -- the empty list of this run's echoes the server's UI starts with
@@ -51,9 +59,93 @@ local function colored(name, quality)
 end
 
 local function qualityOf(id, quality) return database[id] and database[id].quality or quality or 0 end
+E.QualityOf = qualityOf
 
 -- The name in the color of its quality.
 function E.NameOf(id, quality) return colored(GetSpellInfo(id) or "Echo " .. id, qualityOf(id, quality)) end
+
+-- -------------------------------------------------------------- change --
+
+local function applyChanges()
+  pasted, build = {}, nil
+  if not base then return end
+  build = { name = base.name, class = base.class, echoes = {} }
+  for _, part in ipairs(base.echoes) do
+    local id = part.spellId
+    if not part.avoid then pasted[id] = (pasted[id] or 0) + part.stacks end
+    if not changes[id] then build.echoes[#build.echoes + 1] = part end
+  end
+  for id, stacks in pairs(changes) do
+    if stacks > 0 then
+      build.echoes[#build.echoes + 1] = { spellId = id, quality = qualityOf(id), stacks = stacks }
+    end
+  end
+end
+
+-- Reads the code that is saved for this character, and what the player has changed in that build.
+local function loadBuild()
+  local code, saved = BE.db.echoBuild[character], BE.db.echoChanges[character]
+  base = type(code) == "string" and parse(code) or nil
+  changes = base and saved and saved[code] or {}
+  applyChanges()
+end
+
+-- The changes are kept by the code of the build: they are back when it is pasted again.
+local function saveChanges(reset)
+  local code, saved = BE.db.echoBuild[character], BE.db.echoChanges
+  saved[character] = saved[character] or {}
+  saved[character][code] = next(changes) and changes or nil
+  applyChanges()
+  BE.Match.Stop("You changed the build.")
+  E.Refresh(reset)
+end
+
+-- How many stacks of exactly this echo the build wants, and how many it did when it was pasted.
+function E.StacksWanted(id)
+  local before = pasted[id] or 0
+  return changes[id] or before, before
+end
+
+-- Every echo of the pasted build, and those the player has changed.
+function E.ListWanted()
+  local ids = {}
+  for id in pairs(pasted) do ids[#ids + 1] = id end
+  for id in pairs(changes) do
+    if not pasted[id] then ids[#ids + 1] = id end
+  end
+  return ids
+end
+
+-- As many stacks of it as a run can have.
+function E.MostOf(id) return max(database[id] and database[id].maxStack or 1, pasted[id] or 0) end
+
+-- The build should want so many stacks more of exactly this echo, or less.
+function E.ChangeStacks(id, more)
+  if not base then return end
+  local now, before = E.StacksWanted(id)
+  local stacks = max(0, min(E.MostOf(id), now + more))
+  if stacks == now then return end
+  changes[id] = stacks ~= before and stacks or nil
+  saveChanges()
+end
+
+-- Back to the build as it was pasted.
+function E.UndoChanges()
+  if not next(changes) then return end
+  changes = {}
+  saveChanges(true)
+end
+
+-- All stacks the build wants, all it did when it was pasted, and how many echoes the player has changed.
+function E.CountWanted()
+  local now, before, changed = 0, 0, 0
+  for _, part in ipairs(build and build.echoes or {}) do
+    if not part.avoid then now = now + part.stacks end
+  end
+  for _, stacks in pairs(pasted) do before = before + stacks end
+  for _ in pairs(changes) do changed = changed + 1 end
+  return now, before, changed
+end
 
 -- ------------------------------------------------------------- compare --
 
@@ -102,6 +194,15 @@ function E.StacksOf(id)
   return stacks
 end
 
+-- What this run has of an echo in any quality: quality -> stacks.
+function E.HeldOf(id)
+  local held, key = {}, keyOf(id)
+  eachInRun(function(other, quality, count)
+    if keyOf(other) == key then held[quality] = (held[quality] or 0) + count end
+  end)
+  return held
+end
+
 -- One tome can stand for the echoes of several classes; the server's UI then marks the one it is numbered after.
 local function isLearned(id, entry, learned) return learned[id] or learned[entry.requiredSpell - TOME_OFFSET] end
 
@@ -114,6 +215,19 @@ local function obstacleOf(id, learned, banished)
   if not entry.isTome then return nil end
   if not isLearned(id, entry, learned) then return "tome" end
   return svc.IsTomeEchoDisabled and svc.IsTomeEchoDisabled(id) and "off" or nil
+end
+
+-- What that depends on beside the echo: the tomes that are learned, and what is banished in this run.
+local function readLimits()
+  local svc, banished = service(), {}
+  for _, id in ipairs(svc.GetBanishedPerks and svc.GetBanishedPerks() or {}) do banished[id] = true end
+  return svc.GetDiscoveredEchoes and svc.GetDiscoveredEchoes() or {}, banished
+end
+
+-- Whether the server has this echo for our class, no matter if its tome is learned.
+function E.IsForClass(id)
+  local obstacle = obstacleOf(id, {}, {})
+  return obstacle ~= "gone" and obstacle ~= "class"
 end
 
 -- Which stacks of an echo fill the places the build has for it, and which are over; both by quality -> stacks. The
@@ -185,10 +299,8 @@ end
 -- The sums of all echoes are in state; what is too many is overflow there if the build wants the echo, else wrong.
 -- extra: as many of both as an Orb can forget. rising: as many of the lower ones as the draws can bring better.
 local function compare()
-  local svc = service()
-  local learned = svc.GetDiscoveredEchoes and svc.GetDiscoveredEchoes() or {}
-  local banished, avoided = {}, {}
-  for _, id in ipairs(svc.GetBanishedPerks and svc.GetBanishedPerks() or {}) do banished[id] = true end
+  local learned, banished = readLimits()
+  local avoided = {}
   local state = { echoes = {}, byKey = {}, avoided = avoided, want = 0, matched = 0, missing = 0, closed = 0,
     extra = 0, same = 0, higher = 0, lower = 0, rising = 0, upgradeable = 0, overflow = 0,
     wrong = 0 }
@@ -336,12 +448,18 @@ local function newItem(id, echo, note, count)
   return { id = id, name = name or "Echo " .. id, icon = icon, quality = qualityOf(id), echo = echo,
     note = note, count = count }
 end
+E.NewItem = newItem
 
 local OBSTACLES = {
   gone = "the server has taken it out",
   class = "only for other classes",
   banished = "you have banished it in this run",
+  tome = "needs its Tome of Echo",
+  off = "its tome is disabled in the Echo Journal",
 }
+
+-- Why an echo can not be offered now, or nil if it can.
+function E.ObstacleOf(id) return OBSTACLES[obstacleOf(id, readLimits()) or ""] end
 
 -- "2 rare, 1 common"
 local function listQualities(stacks)
@@ -351,6 +469,7 @@ local function listQualities(stacks)
   end
   return #parts > 0 and concat(parts, ", ") or "none"
 end
+E.ListQualities = listQualities
 
 -- Adds a row for each quality of these stacks.
 local function addStacks(items, echo, side, note)
@@ -465,6 +584,7 @@ local function effectOf(id)
   if text == "" or text == none or text == ProjectEbonhold.L[none] then return nil end
   return text
 end
+E.EffectOf = effectOf
 
 local function showTip(self)
   local item = self.item
@@ -476,6 +596,12 @@ local function showTip(self)
   GameTooltip:AddLine(" ")
   GameTooltip:AddDoubleLine("In the build", listQualities(item.echo.asked), 1, 0.82, 0, 1, 1, 1)
   GameTooltip:AddDoubleLine("In this run", listQualities(item.echo.held), 1, 0.82, 0, 1, 1, 1)
+  for _, id in ipairs(membersOf(item.id)) do
+    if changes[id] then
+      GameTooltip:AddDoubleLine("Changed by you", format("%d %s, pasted: %d", changes[id], E.QualityName(qualityOf(id)),
+        pasted[id] or 0), 1, 0.82, 0, 1, 1, 1)
+    end
+  end
   if item.tome then
     local price = S.PriceText(S.PriceOf(item.tomeName))
     GameTooltip:AddLine(item.tomeName or "Tome of Echo", 1, 0.82, 0)
@@ -490,14 +616,19 @@ local function showTip(self)
   else
     GameTooltip:AddLine(item.note, 0.7, 0.7, 0.7, true)
   end
+  if E.FitsClass() then UI.Hint("Right click: change it in the build") end
   GameTooltip:Show()
 end
 
-local function createRow(row)
+-- change(item): a right click.
+local function createRow(row, change)
   UI.ItemRow(row)
-  row:SetScript("OnClick", function(self)
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", function(self, button)
     local item = self.item
-    if not item or not item.tome then return end
+    if not item or item.header then return end
+    if button == "RightButton" then return change(item) end
+    if not item.tome then return end
     if IsModifiedClick("CHATLINK") then
       local _, link = GetItemInfo(item.tome)
       if link and ChatEdit_InsertLink(link) then return end
@@ -524,18 +655,22 @@ function E.Refresh(reset)
   for i = 1, #views do views[i](reset) end
   BE.Match.Refresh()
   BE.Marks.Refresh()
+  BE.Draws.Refresh()
 end
 
-local function setBuild(text)
-  build = text and parse(text)
-  BE.db.echoBuild[character] = build and text or nil
+-- code: one that parse() can read, or nil for no build.
+local function setBuild(code)
+  BE.db.echoBuild[character] = code
+  loadBuild()
+  BE.Match.Stop("You changed the build.")
   E.Refresh(true)
 end
 
 function E.BuildPage(parent, top)
-  local page = UI.Page(parent, top)
+  local page = UI.Page(parent, top, parent.inner < 400 and 3 or nil)      -- beside the auction house there is less room
   local timer = "echoes." .. parent:GetName()
   local tries, failed = 0, false
+  local changing, searched = false, ""       -- whether the list to change the build is open, and what is searched in it
 
   local function refreshShown(reset)
     if page:IsVisible() then page:Refresh(reset) end
@@ -545,32 +680,85 @@ function E.BuildPage(parent, top)
   local box
   local function readBox()
     local text = BE.Trim(box:GetText())
-    failed = text ~= "" and not parse(text)
-    if text == "" or failed then return refreshShown() end
-    tries = 0
-    box:SetText("")
+    if text ~= "" and parse(text) then       -- also while the box is there to search
+      tries, failed, changing = 0, false, false
+      box:SetText("")
+      box:ClearFocus()
+      return setBuild(text)
+    end
+    if changing then
+      if text == searched then return end
+      searched = text
+      return refreshShown(true)
+    end
+    failed = text ~= ""
+    refreshShown()
+  end
+  -- name: the echo to begin with.
+  local function setChanging(value, name)
+    changing, searched, failed = value, name or "", false
+    box:SetText(searched)
     box:ClearFocus()
-    setBuild(text)
+    refreshShown(true)
+  end
+  local function changeOne(item)
+    if not E.FitsClass() then return end
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    GameTooltip:Hide()
+    setChanging(true, item.name)
   end
   -- a moment later: the game may put a long text in piece by piece
   box = UI.EditBox(page, 0, "Paste a build code or link", function() BE.After(timer .. ".code", 0.2, readBox) end)
   box:SetMaxLetters(0)
-  page:Put(box, max(2, page.columns - 2))
+  page:Put(box, page.columns > 3 and page.columns - 3 or 3)
+  local change = page:Put(UI.Button(page, "", 0, function() setChanging(not changing) end))
   local match = page:Put(UI.Button(page, "Match run", 0, function() BE.Match.Open() end))
-  local clear = page:Put(UI.Button(page, "Clear", 0, function() setBuild(nil) end))
+  local clear = page:Put(UI.Button(page, "", 0, function()
+    if changing then BE.EchoChange.AskToUndo() else setBuild(nil) end
+  end))
+  UI.Tip(change, "Change build", "Adds single echoes to the build, or takes some out. The build you pasted is kept, so you "
+    .. "can undo it. \"Match run\", the marks and all numbers go by the changed build.")
   UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
     .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
     .. "Every step is shown before you click. \"Auto\" on its bar does them by itself, as far as you allow.")
-  UI.Tip(clear, "Clear", "Forgets the build. Each character has its own.")
   local status = page:Status(4)
-  local list = page:Fill(UI.List(page, 34, createRow, updateRow))
+  local list = page:Fill(UI.List(page, 34, function(row) createRow(row, changeOne) end, updateRow))
+  local choices = page:Fill(BE.EchoChange.NewList(page))         -- in the same place, while the build is being changed
+
+  local function paintButtons()
+    local _, _, changed = E.CountWanted()
+    change:SetLabel(changing and "Done" or changed > 0 and format("Change build (%d)", changed) or "Change build")
+    change:SetSelected(changing)
+    change:SetActive(E.FitsClass())
+    match:SetActive(E.FitsClass())
+    clear:SetLabel(changing and "Undo changes" or "Clear")
+    if changing then
+      clear:SetActive(changed > 0)
+      UI.Tip(clear, "Undo changes", "Goes back to the build as you pasted it. It asks once more before.")
+      box.hint:SetText("Search an echo")
+    else
+      clear:SetActive(build ~= nil)
+      UI.Tip(clear, "Clear", "Forgets the build. Each character has its own. What you have changed in it is back when you "
+        .. "paste the same code again.")
+      box.hint:SetText(build and "Build saved, paste another one" or "Paste a build code or link")
+    end
+  end
 
   function page:Refresh(reset)
+    if changing and not E.FitsClass() then       -- cleared on the other page
+      changing = false
+      box:SetText("")
+    end
+    paintButtons()
+    UI.Show(choices, changing)
+    UI.Show(list, not changing)
+    if changing then
+      -- the rows stay where they are while the player clicks on them
+      if reset then choices:Search(searched) else choices:Refresh() end
+      return status:SetText(BE.EchoChange.Status())
+    end
     local rows, summary, loading = {}, "", false
     if build then rows, summary, loading = collect() end
-    clear:SetActive(build ~= nil)
-    match:SetActive(E.FitsClass())
-    box.hint:SetText(build and "Build saved, paste to change" or "Paste a build code or link")
     list:SetData(rows, not reset, EMPTY)
     status:SetText(failed and NO_BUILD or summary)
     if loading and tries < NAME_TRIES then
@@ -585,7 +773,7 @@ function E.BuildPage(parent, top)
     if open then return end
     open, tries = true, 0
     BE.On("BAG_UPDATE", onBags)
-    self:Refresh()
+    self:Refresh(changing)          -- the build may be another one by now
   end)
   page:SetScript("OnHide", function()
     if not open then return end
@@ -601,9 +789,10 @@ end
 BE.OnReady(function()
   database = ProjectEbonhold.PerkDatabase or {}
   character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
-  local text = BE.db.echoBuild[character]
-  build = type(text) == "string" and parse(text) or nil
-  if text and not build then BE.Print("The echo build saved for this character can not be read. Paste it again: /be echoes") end
+  loadBuild()
+  if BE.db.echoBuild[character] and not base then
+    BE.Print("The echo build saved for this character can not be read. Paste it again: /be echoes")
+  end
   local svc = service()
   unread = svc.GetGrantedPerks and svc.GetGrantedPerks()
   if unread and next(unread) then unread = nil end

@@ -119,8 +119,8 @@ local function line(tip, label, value) tip:AddDoubleLine(label, value, 0.7, 0.7,
 local function page(key) return function() BE.OpenPage(key) end end
 
 -- key: in the settings; about: for its card and its tooltip; owned: the part of the Toolbelt it needs; click(button);
--- fill(tooltip); why() -> why it would do nothing right now; ask: it wants a second click; isOn() -> whether it is
--- turned on, for something that can be.
+-- fill(tooltip); why() -> why it would do nothing right now; ask: it wants a second click; warn(): runs with the first of
+-- them; isOn() -> whether it is turned on, for something that can be.
 local ACTIONS = {
   { key = "waystones", group = "Toolbelt", name = "Waystones", icon = ICONS .. "Spell_Arcane_PortalDalaran",
     about = "Your shortcuts, to travel there.", hint = "Click: the list of them", click = toggleWays },
@@ -185,8 +185,10 @@ local ACTIONS = {
 
   { key = "reset", group = "Actions", name = "Reset dungeons", icon = ICONS .. "Spell_Nature_TimeStop",
     about = "All bosses are back the next time.", ask = true, hint = "Two clicks: reset them",
-    why = function() return BE.Limit.WhyNot() end, click = function() BE.Limit.Reset() end,
+    why = function() return BE.Limit.WhyNot() end, warn = function() BE.Limit.Warn() end,
+    click = function() BE.Limit.Reset() end,
     fill = function(tip)
+      BE.Limit.ShowGroup(tip)
       tip:AddLine("Also in a dungeon you have not finished. The same as \"Reset all instances\" in the menu of your "
         .. "portrait. It does not give back a dungeon of the hour.", 0.7, 0.7, 0.7, true)
     end },
@@ -270,6 +272,7 @@ local function onClick(self, mouse)
     stopAsking()
     asking, askedAt = self, GetTime()
     BE.After("quick.ok", OK_TIME, stopAsking)
+    if action.warn then action.warn() end
     dress(self)
     return retell(self)
   end

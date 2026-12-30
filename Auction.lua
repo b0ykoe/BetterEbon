@@ -32,6 +32,8 @@ local job                   -- what runs right now: { kind, text, page, pages, s
                             --     "names" = the prices of a list; "all" = those of the whole auction house
                             --   sent, got, at, tries: the question that is on its way; shown: the text in the search box
                             --   total: how many auctions the search has, known with its first page; since: its start
+                            --   lowest, amounts: of the whole auction house, by lower case name; part: the amounts of
+                            --     the page that is shown; after: runs once a list has come to its end
 local asking = false        -- the question that goes out now is ours
 local watchers = {}
 
@@ -89,7 +91,9 @@ local function keepLowest(lowest, key, each)
   if not lowest[key] or each < lowest[key] then lowest[key] = each end
 end
 
-local function notePrice(lowest, index, name, each)
+-- count: how many of them the player could buy.
+local function notePrice(index, name, each, count)
+  local lowest, part = job.lowest, job.part
   local link = GetAuctionItemLink("list", index)
   local affix, slot = BE.Affixes.Key(link), link and select(9, GetItemInfo(link))
   if affix then keepLowest(lowest, affix, each) end
@@ -98,6 +102,7 @@ local function notePrice(lowest, index, name, each)
     or BE.Chars.Owns(tonumber(match(link, "item:(%d+)"))) then
     BE.Trade.Seen(lower(name), name, link)
     keepLowest(lowest, lower(name), each)
+    part[lower(name)] = (part[lower(name)] or 0) + count
   end
 end
 
@@ -106,13 +111,14 @@ end
 local function readPage()
   local me, count, total = UnitName("player"), GetNumAuctionItems("list")
   local loaded, offers = true, {}
+  job.part = {}
   for i = 1, count do
     local name, _, amount, _, _, _, _, _, buyout, _, _, owner = GetAuctionItemInfo("list", i)
     if not name or name == "" then
       loaded = false
     elseif (buyout or 0) > 0 and (amount or 0) > 0 then
       if job.kind == "all" then
-        notePrice(job.lowest, i, name, buyout / amount)
+        notePrice(i, name, buyout / amount, owner ~= me and amount or 0)
       elseif job.kind == "find" and lower(name) == job.text then
         if job.owners and not owner then loaded = false end
         offers[#offers + 1] = { count = amount, buyout = buyout, each = buyout / amount, page = job.page,
@@ -146,6 +152,7 @@ local function sayScan(done, why)
     end
     BE.Print(format("%s %d of %d %s for sale.", why and "Scan stopped." .. (WHY[why] or "") or "Scan done:", sold,
       #done.names, #done.names == 1 and "item is" or "items are"))
+    if done.after and not why then done.after() end
   end
 end
 
@@ -154,7 +161,7 @@ local function finish(why)
   local done = job
   job = nil
   BE.Cancel("auction.step")
-  if done.kind == "all" then S.StoreScan(done.lowest, not why) end
+  if done.kind == "all" then S.StoreScan(done.lowest, done.amounts, not why) end
   if done.kind == "all" and not why then BE.db.summary.scanTook = floor(GetTime() - done.since) end
   if done.fn then
     if done.find then done.find.done, done.find.stopped = true, why end
@@ -216,6 +223,8 @@ function step()
         job.tries = job.tries + 1
         return wait(NAME_WAIT)
       end
+      if job.tries > 0 then S.ReadPage() end              -- it could not count what had no name yet
+      for key, amount in pairs(job.part) do job.amounts[key] = (job.amounts[key] or 0) + amount end
       job.seen, job.total, job.pages = job.seen + count, total, count > 0 and ceil(total / PAGE_SIZE) or 0
       if job.kind ~= "all" then job.pages = min(job.pages, MAX_PAGES) end
       if job.find then
@@ -245,6 +254,7 @@ local function start(new)
   if job then finish("replaced") end
   job = new
   job.page, job.pages, job.seen, job.since = job.page or 0, 1, 0, GetTime()
+  job.amounts, job.part = {}, {}
   wait(0)
   changed()
 end
@@ -267,9 +277,10 @@ end
 
 -- ---------------------------------------------------------------- scan --
 
-function M.ScanNames(names)
+-- after: runs once every one of them was looked up.
+function M.ScanNames(names, after)
   if #names == 0 then return BE.Print("Nothing to scan: the list is empty.") end
-  start({ kind = "names", names = names, i = 1, text = lower(names[1]) })
+  start({ kind = "names", names = names, i = 1, text = lower(names[1]), after = after })
 end
 
 function M.ScanAll() start({ kind = "all", text = "", lowest = {} }) end
@@ -321,11 +332,8 @@ local function openMenu(button)
       UI.Tip(choice, label, tip)
       return choice
     end
-    add("What you still need", "Everything on the page \"Quests\", with its materials.", function()
-      local names = {}
-      for i, item in ipairs(S.Missing(true)) do names[i] = item.name end
-      M.ScanNames(names)
-    end)
+    add("What you still need", "Everything on the page \"Quests\", with its materials. What there is too little of is "
+      .. "marked there.", S.ScanQuests)
     add("What is in your bags", "Everything you could sell. The page \"Sell\" shows the prices.",
       function() BE.Sell.Names(M.ScanNames) end)
     add("What your characters have", "Everything in the bags and banks of all of them that could be sold. "
@@ -345,13 +353,12 @@ local function openMenu(button)
   menu:Show()
 end
 
--- The button for it, in the lower right corner of the list beside the auction house.
-function M.BuildScan(parent)
+-- A button that begins a scan with run(button), and stops the one that is running. label, text and hint: for the time
+-- without one; onPaint(button): after its label has changed.
+local function scanButton(parent, label, text, hint, run, onPaint)
   local button = UI.Button(parent, "", 90, function(self)
-    if progress() then M.Stop() else openMenu(self) end
+    if progress() then M.Stop() else run(self) end
   end)
-  button:SetHeight(18)
-  button:SetPoint("BOTTOMRIGHT", -UI.PAD, 4)
   button.tipMore = addProgress
   local function paint()
     local done, all = progress()
@@ -361,16 +368,32 @@ function M.BuildScan(parent)
         .. (left and (left < 60 and "  < 1 min" or format("  ~%d min", ceil(left / 60))) or ""))
       UI.Tip(button, "Scan", "It asks for one page after the other. What it has seen is kept.", "Click: stop it")
     else
-      button:SetLabel("Scan prices")
-      UI.Tip(button, "Scan prices", "Searches one item after the other and remembers what they cost. It buys nothing.",
-        "Click: choose what")
+      button:SetLabel(label)
+      UI.Tip(button, label, text, hint)
     end
-    button:SetWidth(max(90, button.text:GetStringWidth() + 16))
+    if onPaint then onPaint(button) end
     if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end      -- it is read right now
   end
   M.OnChange(paint)
   paint()
   return button
+end
+
+-- In the lower right corner of the list beside the auction house, with a menu of what to scan.
+function M.BuildScan(parent)
+  local button = scanButton(parent, "Scan prices", "Searches one item after the other and remembers what they cost. It "
+    .. "buys nothing.", "Click: choose what", openMenu, function(self)
+      self:SetWidth(max(90, self.text:GetStringWidth() + 16))
+    end)
+  button:SetHeight(18)
+  button:SetPoint("BOTTOMRIGHT", -UI.PAD, 4)
+end
+
+-- On the page "Quests".
+function M.QuestScan(page)
+  return scanButton(page, "Scan quests", "Looks up everything on this page at the auction house: what it costs, and how "
+    .. "many there are. What there is too little of is marked, and so is what you wanted to craft of it. It buys nothing.",
+    "Click: begin", S.ScanQuests)
 end
 
 -- -------------------------------------------------------------- events --

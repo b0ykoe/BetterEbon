@@ -1,8 +1,8 @@
 ## Interface: 30300
 ## Title: Better|cffb048f8Ebon|r
-## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests, a list beside the profession window that crafts what they need and finds any recipe with its materials, a shopping list at merchants, buying within limits, selling and price scans at the auction house, a list of the affixes you still need, a plan which piece of gear carries which affix and which ones are worth getting, copies of your affixes to trade, how far your run is from an echo build and the tomes it still needs, a skill tree search that also reads the descriptions, marks in the tree in your own colors and what a node brings at any rank, one friends list and one overview for all your characters with their gear, gold and bags, the way to the nearest Demonic Portal, statistics with graphs about what you earn and how fast you level, the dungeons and raids you have left, and an info bar with FPS, latency, memory, gold and more. Event driven, no background polling.
+## Notes: AutoHeroBoard (instance / area / custom contracts), mass quest abandon, a material list for your quests, a list beside the profession window that crafts what they need and finds any recipe with its materials, a shopping list at merchants, buying within limits, selling and price scans at the auction house, a list of the affixes you still need, a plan which piece of gear carries which affix and which ones are worth getting, copies of your affixes to trade, how far your run is from an echo build and the tomes it still needs, how often you are offered each echo, a skill tree search that also reads the descriptions, marks in the tree in your own colors and what a node brings at any rank, one friends list and one overview for all your characters with their gear, gold and bags, the way to the nearest Demonic Portal, statistics with graphs about what you earn and how fast you level, the dungeons and raids you have left, and an info bar with FPS, latency, memory, gold and more. Event driven, no background polling.
 ## Author: BetterEbon
-## Version: 1.22.0
+## Version: 1.23.0
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariables: BetterEbonDB
 
@@ -26,6 +26,7 @@ Auction.lua
 AuctionBuy.lua
 AuctionSell.lua
 AuctionLog.lua
+PriceTip.lua
 BankPull.lua
 CraftList.lua
 Affixes.lua
@@ -40,8 +41,10 @@ CharactersPage.lua
 QuickButtons.lua
 InfoBar.lua
 EchoBuild.lua
+EchoChange.lua
 EchoMatch.lua
 EchoMarks.lua
+EchoDraws.lua
 SkillTree.lua
 NodeRanks.lua
 BoardDock.lua

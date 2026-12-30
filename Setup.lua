@@ -77,7 +77,7 @@ local function buildScreen()
       { "Info bar at the lower edge", "Off: at the upper edge.", BE.Info.IsBottom, BE.Info.SetBottom,
         "Everything else on the screen makes room for the info bar, at either edge." } },
   })
-  UI.Cards(page, 2, { { "Map and chat", o.minimap, o.map, o.chat, o.updates } })
+  UI.Cards(page, 2, { { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.updates } })
   return page
 end
 

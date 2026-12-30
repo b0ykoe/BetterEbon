@@ -4,7 +4,8 @@
 -- can be engraved. The page finds the best way to spread them: worth most in total by AffixWorth.lua,
 -- those on the wishlist first, and nothing moves for a small gain, since every engraving costs gold.
 -- The same plan made as if everything were learned at the highest rank tells what is worth getting.
--- Any affix can go on the wishlist, learned or not: the search above the list finds them all.
+-- Any affix can go on the wishlist, learned or not: the search above the list finds them all, and AffixPaste.lua reads a
+-- whole list of them. Such a list can say which rank is enough; without that it is the highest.
 -- It is engraved from here too, on the worn pieces, with the request the Enchanted Anvil sends. That
 -- costs gold, so it only happens after a confirmation that names every step.
 --
@@ -15,7 +16,7 @@ local UI, A, S, W = BE.UI, BE.Affixes, BE.Summary, BE.Worth
 local P = {}
 BE.Plan = P
 
-local ipairs, pairs, next, tonumber, type = ipairs, pairs, next, tonumber, type
+local ipairs, pairs, next, select, tonumber, type = ipairs, pairs, next, select, tonumber, type
 local find, gmatch, format, concat = string.find, string.gmatch, string.format, table.concat
 local huge, floor, sort = math.huge, math.floor, table.sort
 local GetItemInfo, GetInventoryItemLink = GetItemInfo, GetInventoryItemLink
@@ -61,6 +62,7 @@ local WISHED = 80             -- points a wish has at least: what a build needs 
 local FORBIDDEN = 1e9
 
 local marks                   -- this character's: familyId -> 1 (on the wishlist) or -1 (left out)
+local asked                   -- this character's: familyId -> the rank a pasted list wants, of those on the wishlist
 local character               -- "Name - Realm"
 local last = {}               -- the plan before: familyId -> slot
 local page
@@ -95,8 +97,15 @@ end
 
 local function isWished(family) return marks[family.id] == 1 end
 
--- for the list in Affixes.lua
-P.IsWished = isWished
+-- The rank to get of an affix, and whether that is still to be done.
+local function goalOf(family) return isWished(family) and asked[family.id] or #family.ranks end
+local function isMissing(family) return family.known < goalOf(family) end
+
+-- for the list in Affixes.lua: whether it is on the wishlist and still missing, and the rank if a pasted list names one
+function P.IsMissing(family)
+  if not isWished(family) or not isMissing(family) then return false end
+  return true, asked[family.id]
+end
 
 -- Worth an engraving at all: good for something, or the player wants it.
 local function isUseful(family) return isWished(family) or W.Of(family) > 0 end
@@ -177,13 +186,13 @@ local function assign(rows, columns, worth)
 end
 
 -- Rows for the affixes worth getting, the most useful first: what gets a piece as soon as everything is
--- learned at the highest rank. now: familyId -> its value in the plan with what is learned.
+-- learned at the highest rank, or the one that is enough. now: familyId -> its value in the plan with what is learned.
 local function findBetter(gear, wornOn, families, now, bags)
   local worth, get = {}, {}
   for number, piece in ipairs(gear) do
     worth[number], get[number] = {}, {}
     for i, family in ipairs(families) do
-      local worn, top = wornOn[family.id], #family.ranks
+      local worn, top = wornOn[family.id], goalOf(family)
       local best = worthOf(family, worn, number, piece, family.known)
       if family.known < top then
         local better = worthOf(family, worn, number, piece, top)
@@ -198,9 +207,10 @@ local function findBetter(gear, wornOn, families, now, bags)
   for number, i in pairs(assign(#gear, #families, worth)) do
     if get[number][i] then
       local family, piece = families[i], gear[number]
+      local top = goalOf(family)
       rows[#rows + 1] = {
-        family = family, rank = #family.ranks, target = piece, bag = bags[family.id],
-        gain = valueOf(family, #family.ranks, piece) - (now[family.id] or 0),
+        family = family, rank = top, target = piece, bag = bags[family.id],
+        gain = valueOf(family, top, piece) - (now[family.id] or 0),
       }
     end
   end
@@ -279,19 +289,21 @@ local function makePlan()
     rows[#rows + 1] = { header = title, note = note }
     for _, item in ipairs(items) do rows[#rows + 1] = item end
   end
-  local toGet, others, wishRows, worn = {}, {}, {}, 0
+  local toGet, others, wishRows, worn, missing = {}, {}, {}, 0, 0
   for _, item in ipairs(better) do
     if isWished(item.family) then toGet[item.family.id] = item else others[#others + 1] = item end
   end
   for i, family in ipairs(wishes) do
     local at = placeOf[family.id]
     local item = toGet[family.id] or { family = family, bag = bags[family.id],
-      rank = at and at.rank or family.known > 0 and family.known or #family.ranks }
+      rank = at and at.rank or family.known > 0 and family.known or goalOf(family) }
     item.wish, item.at = true, at
     if at and at.stays then worn = worn + 1 end
+    if isMissing(family) then missing = missing + 1 end
     wishRows[i] = item
   end
-  add("Your wishlist", format("%d of %d on your gear, right click takes one off", worn, #wishes), wishRows)
+  add("Your wishlist", format("%d of %d on your gear, %s, right click takes one off", worn, #wishes,
+    missing > 0 and missing .. " to learn" or "all learned"), wishRows)
   add("Your gear", "engraved while you wear it, next to an Enchanted Anvil", gearRows)
   add("Worth getting", "the best first, an estimate for: " .. W.Label(), others)
 
@@ -487,17 +499,20 @@ local function showTip(self)
     if isLost(item) then
       GameTooltip:AddLine(format("You have not learned %s. Engraving over it loses it.", A.NameOf(piece.affix)), 1, 0.38, 0.38, true)
     end
-    local mark, missing = marks[family.id], family.known < #family.ranks
+    local mark, missing, goal = marks[family.id], isMissing(family), goalOf(family)
     GameTooltip:AddLine(" ")
     if item.target then
       GameTooltip:AddLine(format("Best on: %s%s", place.place, place.affix and ", now " .. A.NameOf(place.affix) or ""), 1, 0.82, 0)
     end
-    if missing and (item.target or item.wish or item.found) then A.AddHowToGet(family, #family.ranks, item.bag) end
+    if missing and (item.target or item.wish or item.found) then A.AddHowToGet(family, goal, item.bag) end
+    if item.wish and asked[family.id] then
+      GameTooltip:AddLine(format("Your list asks for rank %d of %d.", goal, #family.ranks), 1, 0.82, 0)
+    end
     if not (item.target or item.wish) then
       UI.Hint(mark == 1 and "Click: take it off your wishlist" or "Click: put it on your wishlist")
     elseif missing then
       UI.Hint("Click: search the auction house")
-      UI.Hint("Shift click: search all of its ranks")
+      if goal == #family.ranks then UI.Hint("Shift click: search all of its ranks") end
     end
     UI.Hint(item.wish and "Right click: take it off your wishlist"
       or mark == -1 and "Right click: take it back in" or "Right click: leave it out")
@@ -510,6 +525,28 @@ local function onMarks()
   last = {}
   P.Refresh()
   A.Refresh()
+end
+
+-- For AffixPaste.lua. Puts { family, rank or nil } on the wishlist; replace: and takes everything else off it.
+function P.SetWishes(items, replace)
+  if replace then
+    for id, mark in pairs(marks) do
+      if mark == 1 then marks[id], asked[id] = nil, nil end
+    end
+  end
+  for _, item in ipairs(items) do
+    marks[item.family.id], asked[item.family.id] = 1, item.rank
+  end
+  onMarks()
+end
+
+-- For the same: how many are on the wishlist without those in `known`, a table by familyId.
+function P.CountOthers(known)
+  local count = 0
+  for id, mark in pairs(marks) do
+    if mark == 1 and not known[id] then count = count + 1 end
+  end
+  return count
 end
 
 local function createRow(row)
@@ -526,11 +563,12 @@ local function createRow(row)
     PlaySound("igMainMenuOptionCheckBoxOn")
     local mark = mouse == "RightButton" and -1 or 1
     if mark == 1 and (item.target or item.wish) then
-      if family.known < #family.ranks then A.SearchFor(family, not IsShiftKeyDown()) end
+      -- "IV or better" has no name of its own to search for
+      if isMissing(family) then A.SearchFor(family, not IsShiftKeyDown() and goalOf(family) == #family.ranks) end
       return
     end
     if item.wish or marks[family.id] == mark then mark = nil end
-    marks[family.id] = mark
+    marks[family.id], asked[family.id] = mark, nil
     GameTooltip:Hide()
     onMarks()
   end)
@@ -559,15 +597,17 @@ local function affixNote(item)
   return format("|cffc0a060%s|r  %s", KINDS[family.category], GOES_ON[family.category])
 end
 
--- The right side of a row for something to get: how far it is, and the price of the highest rank.
+-- The right side of a row for something to get: how far it is, and the price of the rank it needs or a better one.
 local function setProgress(row, item)
   local family, at = item.family, not item.target and item.at
   if at then
     row.count:SetText(at.stays and "|cff40ff40worn|r" or "|cffffd100to engrave|r")
   else
-    row.count:SetText(item.bag and item.bag.rank > family.known and "|cff40ff40in your bags|r" or A.StateOf(family))
+    row.count:SetText(item.bag and item.bag.rank > family.known and "|cff40ff40in your bags|r" or A.StateOf(family, goalOf(family)))
   end
-  row.price:SetText(not at and family.known < #family.ranks and S.PriceText(S.PriceOf(family.ranks[#family.ranks].key)) or "")
+  local price
+  if not at and isMissing(family) then price = select(2, A.FindOffer(family, goalOf(family))) end
+  row.price:SetText(S.PriceText(price))
 end
 
 local function updateRow(row, item)
@@ -586,6 +626,8 @@ local function updateRow(row, item)
   row.icon:SetTexture(piece and GetInventoryItemTexture("player", piece.slot) or family and family.icon)
   if family then
     row.name:SetText((isWished(family) and STAR or "") .. nameOf(family, item.rank)
+      .. (item.wish and not item.at and isMissing(family) and item.rank == goalOf(family) and item.rank < #family.ranks
+        and " |cff909090or better|r" or "")
       .. (place and place.doubled and " |cff909090(doubled)|r" or "")
       .. (item.found and marks[family.id] == -1 and " |cff909090(left out)|r" or ""))
   else
@@ -607,7 +649,7 @@ StaticPopupDialogs["BETTEREBON_CLEAR_MARKS"] = {
   text = "Empty your wishlist (%d) and take back in what you left out (%d)?",
   button1 = YES, button2 = NO,
   OnAccept = function()
-    for id in pairs(marks) do marks[id] = nil end
+    for id in pairs(marks) do marks[id], asked[id] = nil, nil end
     onMarks()
   end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -653,8 +695,16 @@ function P.BuildPage(parent, top)
     page:Refresh(true)
   end)
   UI.Tip(browse, "Browse", "Shows every affix your class can use, to choose your wishes from. Click again to go back to the plan.")
+  local paste = UI.Button(page, "Paste a list", 0, function()
+    stopChoosing()
+    page:Refresh(true)
+    BE.AffixPaste.Open()
+  end)
+  UI.Tip(paste, "Paste a list", "Reads a list of affixes from a guide or a chat, one for each line, and makes it your "
+    .. "wishlist. You see first what it has read, and what it has not recognized.")
   page:Put(box)
   page:Put(browse)
+  page:Put(paste)
   page:Put(engrave)
   page:Put(clear)
   local status = page:Status(2)
@@ -706,6 +756,8 @@ BE.OnReady(function()
   character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
   if type(BE.db.plan[character]) ~= "table" then BE.db.plan[character] = {} end
   marks = BE.db.plan[character]
+  if type(BE.db.planRank[character]) ~= "table" then BE.db.planRank[character] = {} end
+  asked = BE.db.planRank[character]
   -- the server's UI calls these for every answer to an engraving
   if type(ExtractionUI) == "table" and ExtractionUI.OnApplySuccess and ExtractionUI.OnApplyFail then
     hooksecurefunc(ExtractionUI, "OnApplySuccess", function() onReply(true) end)

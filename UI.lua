@@ -11,6 +11,7 @@
 --   UI.Dock, UI.Side     our icon beside the cross of a window of the game or the server, and a list beside such a window
 --   UI.Button            in our own windows; UI.GameButton in those of the game and the server
 --   UI.Choice            one of several: a button that opens the list of them
+--   UI.EditBox           one line to type into; UI.TextBox for many lines, to paste a text
 --   UI.List, UI.Table    rows of any number, and the same with columns that can be sorted by
 --   UI.Tip, UI.Hint      tooltips: what it is in white, what a click does in green ("Click: ...", "Right click: ...")
 
@@ -570,6 +571,67 @@ function UI.EditBox(parent, width, placeholder, onChanged, label)
   end)
   box.last = ""
   return box
+end
+
+-- A box for a text of many lines, to paste one into. It scrolls with the wheel and with the cursor. Escape only leaves
+-- it, the text stays.
+function UI.TextBox(parent, width, height, placeholder, onChanged)
+  local frame = CreateFrame("Frame", nil, parent)
+  frame:SetSize(width, height)
+  UI.Skin(frame, 0.03, 0.03, 0.04, 1, 0.30)
+  frame:EnableMouse(true)
+  frame:EnableMouseWheel(true)
+  local scroll = CreateFrame("ScrollFrame", nil, frame)
+  scroll:SetPoint("TOPLEFT", 8, -6)
+  scroll:SetPoint("BOTTOMRIGHT", -8, 6)
+  local box = CreateFrame("EditBox", nil, scroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(0)
+  box:SetFontObject("GameFontHighlightSmall")
+  box:SetHeight(height - 12)          -- it grows with the text
+  scroll:SetScrollChild(box)
+  local function fit() box:SetWidth(max(1, frame:GetWidth() - 16)) end
+  fit()
+  local hint = UI.Text(frame, "GameFontDisableSmall")
+  hint:SetPoint("TOPLEFT", 8, -6)
+  hint:SetPoint("TOPRIGHT", -8, -6)
+  hint:SetText(placeholder or "")
+
+  local last = ""
+  function frame:GetText() return box:GetText() end
+  function frame:SetText(text)
+    last = text                       -- only what the player does counts as a change
+    box:SetText(text)
+    scroll:SetVerticalScroll(0)
+    UI.Show(hint, text == "")
+  end
+  function frame:Focus() box:SetFocus() end
+  frame:SetScript("OnSizeChanged", fit)
+  frame:SetScript("OnShow", fit)
+  frame:SetScript("OnMouseDown", function() box:SetFocus() end)
+  frame:SetScript("OnHide", function() box:ClearFocus() end)
+  frame:SetScript("OnMouseWheel", function(_, delta)
+    scroll:SetVerticalScroll(max(0, min(scroll:GetVerticalScrollRange(), scroll:GetVerticalScroll() - delta * 36)))
+  end)
+  box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  box:SetScript("OnCursorChanged", function(_, _, y, _, line)      -- y: from the top of the text, downwards negative
+    local above, room = scroll:GetVerticalScroll(), scroll:GetHeight()
+    if -y < above then
+      scroll:SetVerticalScroll(-y)
+    elseif -y + line > above + room then
+      scroll:SetVerticalScroll(-y + line - room)
+    end
+  end)
+  box:SetScript("OnTextChanged", function(self)
+    local text = self:GetText()
+    UI.Show(hint, text == "")
+    if text ~= last then
+      last = text
+      onChanged(text)
+    end
+  end)
+  return frame
 end
 
 -- ------------------------------------------------------- virtual row list --

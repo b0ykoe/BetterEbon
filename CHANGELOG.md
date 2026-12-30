@@ -3,6 +3,17 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.25.0 - 2026-12-30
+
+### Added
+- Affix Plan: "Paste a list" reads a list of affixes from a guide or a chat, one for each line, and makes it your wishlist.
+  The plan then gives them their places on your gear first, and shows which ones you still have to learn and for how much.
+  - A rank behind a name, for example "Speed IV", is the rank you want: once you have it, nothing better is looked for.
+  - Comments are left out, and small mistakes in a name are corrected. What was corrected is listed on its own.
+  - What is not recognized, or could be more than one affix, is listed on top with what it could be. Correct it in the
+    text, or leave it: the others are taken all the same.
+- Affix Plan: the wishlist says how many of its affixes you still have to learn.
+
 ## 1.24.0 - 2026-12-30
 
 ### Added

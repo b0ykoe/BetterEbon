@@ -216,7 +216,7 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 - One click searches the auction house for items with the affix, a right click for all of its ranks. The
   list also sits beside the auction house window.
 - Remembers the lowest buyout and adds the cost of extracting the affix.
-- Missing affixes on your wishlist (see Affix Plan) come first.
+- Missing affixes on your wishlist (see Affix Plan) come first, in the rank a pasted list asks for.
 - Shows which missing affixes are already in your bags. The bank and the mailbox are not looked at.
 
 ### Affix Plan
@@ -235,6 +235,15 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
 - A wishlist for what your build needs: search any affix of your class by name or effect, or browse all of
   them, and click it. It gets its place first, learned or not, however it is rated. The list shows which
   wishes you wear, which are still to be engraved or to get, and which find no piece.
+- **Paste a list** makes a whole list of affixes your wishlist, for example from a guide or a chat: one for each line, or
+  separated by commas.
+  - A rank behind a name, "Speed IV" or "Speed 4", is the one you want. A better one is fine, too, and the price is that
+    of the cheapest. Without a rank it is the highest.
+  - You see what it has read before anything changes. Comments are left out, "Head: Warding" works as well, and small
+    mistakes in a name are corrected and listed on their own, so that you can check them.
+  - "Not recognized" is on top: names no affix has, or that could be more than one, then with the names it could be.
+    Correct them in the text and it reads them again. The others are taken all the same.
+  - Use it as your new wishlist, or add it to the one you have. The text is kept for each character.
 - Right click leaves an affix out of the plan. That and the wishlist are kept for each character.
 
 ### Copy Affixes

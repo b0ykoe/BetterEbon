@@ -64,6 +64,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |
 | `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate |
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
+| `AffixPaste.lua` | the window that reads a pasted list of affixes and makes it the wishlist of that plan: ranks, comments and misspelled names. `guess` only takes a name if a single affix comes closest, the rest is shown as not recognized |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
 | `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua`. Keeps what the player has changed in that build, and counts it in for all the others |
 | `EchoChange.lua` | the list to change the build with, on the same page: one echo more or less for each click |

@@ -167,29 +167,35 @@ end
 
 -- ------------------------------------------------------------- collect --
 
--- The rank for sale that costs least, extraction included; else the one asked for.
-local function findOffer(item)
-  local family, searched = item.family, true
-  for rank = cfg.rank, #family.ranks do
+-- What the rank `want` or a better one costs: the rank for sale that costs least, extraction included, its price, and
+-- the cost of both. Without one for sale: `want`, and "none" as the price if every rank has been searched.
+local function findOffer(family, want)
+  local best, bestPrice, cost, searched = want, nil, nil, true
+  for rank = want, #family.ranks do
     local entry = family.ranks[rank]
     local price = S.PriceOf(entry.key)
     if not price then
       searched = false
-    elseif price[1] > 0 and (not item.cost or price[1] + entry.fee < item.cost) then
-      item.rank, item.price, item.cost = rank, price, price[1] + entry.fee
+    elseif price[1] > 0 and (not cost or price[1] + entry.fee < cost) then
+      best, bestPrice, cost = rank, price, price[1] + entry.fee
     end
   end
-  -- "none" only when no rank is for sale
-  if not item.price and searched then item.price = S.PriceOf(family.ranks[cfg.rank].key) end
+  if not bestPrice and searched then bestPrice = S.PriceOf(family.ranks[want].key) end
+  return best, bestPrice, cost
 end
+A.FindOffer = findOffer
 
--- A row for a missing affix. held: an item in the bags teaches it, there is nothing to buy.
-local function newItem(family, bag)
-  local item = { family = family, rank = cfg.rank, bag = bag, held = bag and bag.rank >= cfg.rank }
-  if item.held then item.rank = bag.rank else findOffer(item) end
+-- A row for an affix that is missing in the rank `want`. held: an item in the bags teaches it, there is nothing to buy.
+local function newItem(family, bag, want)
+  local item = { family = family, want = want, bag = bag, held = bag and bag.rank >= want }
+  if item.held then
+    item.rank = bag.rank
+  else
+    item.rank, item.price, item.cost = findOffer(family, want)
+  end
   item.name = family.ranks[item.rank].name
-  if not item.held and not item.cost and cfg.rank < #family.ranks then
-    item.name = cfg.rank == 1 and gsub(item.name, " %a+$", "") or item.name .. " |cff909090or better|r"
+  if not item.held and not item.cost and want < #family.ranks then
+    item.name = want == 1 and gsub(item.name, " %a+$", "") or item.name .. " |cff909090or better|r"
   end
   item.note = (family.owner ~= "" and "|cffc0a060" .. family.owner .. "|r  " or "")
     .. effectOf(family.ranks[item.rank].affix)
@@ -205,12 +211,15 @@ local function collect(terms)
         and (not cfg.class or isMine(family))
         and BE.HasAll(family.text, terms) then
       total = total + 1
-      if family.known < cfg.rank then
-        local item = newItem(family, bags[family.id])
+      -- a pasted list can name the rank it wants
+      local wished, asked = BE.Plan.IsMissing(family)
+      local want = asked or cfg.rank
+      if family.known < want then
+        local item = newItem(family, bags[family.id], want)
         local group = held
         missing = missing + 1
         if not item.held then
-          local key = BE.Plan.IsWished(family) and "wished" or family.category
+          local key = wished and "wished" or family.category
           group = groups[key] or {}
           groups[key] = group
           if item.cost then
@@ -272,10 +281,10 @@ function A.AddHowToGet(family, rank, bag)
   end
 end
 
--- How far it is learned, for the right side of a row.
-function A.StateOf(family)
+-- How far it is learned, for the right side of a row. goal: the rank that is enough, if it is not the highest.
+function A.StateOf(family, goal)
   if family.known > 0 then
-    return format("|cff%shave %s|r", family.known >= #family.ranks and "40ff40" or "ffd100", ROMAN[family.known])
+    return format("|cff%shave %s|r", family.known >= (goal or #family.ranks) and "40ff40" or "ffd100", ROMAN[family.known])
   end
   return "|cffff6060not learned|r"
 end
@@ -293,7 +302,7 @@ local function showTip(self)
   GameTooltip:AddLine(" ")
   A.AddHowToGet(family, item.rank, item.bag)
   UI.Hint("Click: search the auction house")
-  if cfg.rank == #family.ranks then UI.Hint("Right click: search all of its ranks") end
+  if item.want == #family.ranks then UI.Hint("Right click: search all of its ranks") end
   GameTooltip:Show()
 end
 
@@ -304,7 +313,7 @@ local function createRow(row)
     local item = self.item
     if not item or item.header then return end
     PlaySound("igMainMenuOptionCheckBoxOn")
-    A.SearchFor(item.family, mouse ~= "RightButton" and cfg.rank == #item.family.ranks)
+    A.SearchFor(item.family, mouse ~= "RightButton" and item.want == #item.family.ranks)
   end)
   row:SetScript("OnEnter", showTip)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -384,6 +393,7 @@ end
 local function onLearned()
   A.Refresh()
   BE.Plan.Refresh()
+  BE.AffixPaste.Refresh()
   BE.Copy.Refresh()
 end
 

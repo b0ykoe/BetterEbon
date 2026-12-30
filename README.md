@@ -117,17 +117,25 @@ From level 80 on, the server lets your account do ten dungeons in any hour. Raid
   quests.
 - One click on an item gets it: out of the bank if that is open, from the merchant if he sells it, else it looks for it
   in the auction house. Point at the item to see which.
-- **Craft chains:** a material that is crafted itself, for example a bolt of cloth, is broken down into what it is made of,
-  step by step, and listed below "Craft on the way".
+- **The cheapest way:** for everything the quests want, it compares buying it ready made with crafting it.
+  - A way counts only if there is enough for sale for it. What you have in your bags, banks and mail costs nothing.
+  - If a part of both is cheaper, or the only way, you see for example "buy 4, craft 6".
+  - "Buy ready made" and "To craft" list which is which. Every item names both ways with their price, the better one in
+    green, and the line at the top says what all of it comes to. The other lists go by it as well: materials, merchant,
+    "Buy" and the craft list.
+  - Without the profession or the recipe, it is bought if that is possible.
+  - A right click on an item says that you always buy or always craft it, and is remembered. Another one takes it back.
+- **Craft chains:** a material that you can craft yourself, for example a bolt of cloth, is compared in the same way, step
+  by step. What is cheaper to craft is broken down and listed below "Craft on the way".
   - That goes for materials of the same profession as the item, and for those of any other profession you have.
-  - A right click on an item says whether you craft or buy it, and is remembered. It works for what the quests want
-    finished, too.
-  - Leather and the like, which is mostly gathered, is not broken down until you say so. Bars are not broken down into ore.
+  - As long as prices are missing, such materials are crafted, but leather and the like, which is mostly gathered, is
+    not. Bars are not broken down into ore.
   - Uncheck "Craft chains" to see only what the recipes themselves ask for.
-- **Scan quests** looks up everything on the page at the auction house, one item after the other. What there is too little
-  of gets a mark, for example "only 5" or "none", and so does what you wanted to craft of it. The chat names it as well.
-  It only reads. What you have bought and not taken out of your mail yet is counted, and a mark goes away after a day.
-- Remembers the lowest buyout of every item you searched, and tells whether crafting or buying is cheaper.
+- **Scan quests** looks up all of that at the auction house, ready made and as materials, one item after the other, and
+  says in the chat what the cheapest way costs. It only reads. What there is too little of either way gets a mark, for
+  example "only 5" or "none". How many there are is known for a day, then scan again.
+- Remembers what every item you searched costs, also for several pieces: the cheapest auctions added up. An auction is
+  only sold as a whole, so in the end you may pay a little more for a stack that is larger than what you need.
 
 ### Auction house
 
@@ -182,7 +190,8 @@ below, and two more buy and sell. Its cross, our icon beside the cross of the au
   bags or banks already is not crafted again. The sources are those of the Quest Summary.
 - A click crafts as many as are missing, or as your materials are enough for. For another profession, the first click
   opens it and selects the recipe, the second one crafts.
-- Materials you craft yourself have rows of their own, see "Craft chains" of the Quest Summary.
+- Materials you craft yourself have rows of their own, see "Craft chains" of the Quest Summary. What the quests want and is
+  cheaper to buy ready made is not listed; the heading says how many items that are.
 - Every row says whether you have the materials: "ready", "only 4", "in your bank", "parts first" if all it lacks can be
   crafted, or "no materials". Point at it for the details.
 - "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession, the

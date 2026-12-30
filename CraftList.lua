@@ -9,8 +9,8 @@
 -- One click crafts one recipe, as often as it is needed or the materials last: that is the game's own repeat, the
 -- same as its "Create" with a number. Nothing starts by itself.
 --
--- Materials that are crafted themselves are jobs of their own, before what they are for; isMade() in QuestSummary.lua
--- says which.
+-- Materials that are crafted themselves are jobs of their own, before what they are for. What is cheaper to buy is no
+-- job: split() in QuestSummary.lua decides that.
 --
 -- What the quests need comes from QuestSummary.lua, and materials are counted in the bags, so it does not matter
 -- what the window lists. Only a click looks for the recipe there, and crafts what it has found in that moment.
@@ -45,6 +45,7 @@ local panel, list, questButton, dock       -- dock: our icon in the profession w
 local searchBox, listFooter, viewFooter, amountBox, wishButton
 local open = false          -- the profession window is on screen
 local quests = {}           -- the jobs of the quests, see complete()
+local bought = 0            -- how many items the quests want are cheaper to buy than to craft
 local professions           -- name -> { spellID, line } of what the character has learned; nil = read it again
 local learned = {}          -- [item id] = true: a recipe for it was in a profession window, in this session
 local whole = {}            -- [profession] = true: its whole list was seen, so what is not in learned is missing
@@ -70,6 +71,14 @@ end
 function C.Has(skill)
   if not professions then readProfessions() end
   return professions[skill] ~= nil
+end
+
+-- Whether the character can make an item, as far as we know: not without the profession, and not if its whole list was
+-- seen without the recipe.
+function C.Able(skill, id)
+  if not professions then readProfessions() end
+  if not next(professions) then return true end           -- the server has not told us yet
+  return professions[skill] ~= nil and not (whole[skill] and not learned[id])
 end
 
 -- The profession in the window, nil if it is somebody else's. Afterwards, professions is filled.
@@ -219,22 +228,22 @@ local function hasParts(job, ready)
   return true
 end
 
--- What is to be crafted for the quests, or for the wishlist if wishes is "only". Then ready, see hasParts(), and whether
--- names of materials are still loading.
+-- What is to be crafted for the quests, or for the wishlist if wishes is "only". Then ready, see hasParts(), whether
+-- names of materials are still loading, and how many items are cheaper to buy.
 local function jobsFor(skill, wishes)
-  local items, loading = BE.Summary.ToCraft(wishes)
+  local items, loading, readyMade = BE.Summary.ToCraft(wishes)
   local jobs, ready = {}, {}
   for i = #items, 1, -1 do                  -- from the materials to what is made of them
     local item = items[i]
     local recipe = item.recipe
-    local job = jobOf(baseOf(item.name, recipe), ceil((item.need - item.have) / recipe.makes), skill)
+    local job = jobOf(baseOf(item.name, recipe), item.crafts, skill)
     job.uses, job.step, job.wishes = item.uses, item.mat or false, wishes
     job.parts = hasParts(job, ready)
     if job.id and not job.missing and (job.possible > 0 or job.parts) then ready[job.id] = true end
     jobs[#jobs + 1] = job
   end
   sort(jobs, byRank)
-  return jobs, ready, loading
+  return jobs, ready, loading, readyMade
 end
 
 local function wishJob(wish, skill)
@@ -441,8 +450,8 @@ local function viewRows(skill)
     if not mat.name then loading = true end
     if mat.take + mat.buy > 0 then lacking = true end
     if mat.buy > 0 then
-      local each = BE.Summary.Each(mat.id, mat.name)
-      cost = each and cost and cost + each * mat.buy or nil      -- nil: one of them has no price
+      local more = BE.Summary.CostOf(mat.id, mat.name, mat.buy)
+      cost = more and cost and cost + more or nil      -- nil: one of them has no price, or there are too few
     end
   end
   rows[2] = { header = "Materials", note = not lacking and "All of them are in your bags"
@@ -552,8 +561,10 @@ local function showMaterial(mat)
       0.4, 0.65, 1)
   end
   if mat.buy > 0 and price and price[1] > 0 then
-    GameTooltip:AddLine(format("Auction house: %s each, %s for the %d you miss.", BE.Summary.Coins(price[1]),
-      BE.Summary.Coins(price[1] * mat.buy), mat.buy), 1, 1, 1, true)
+    local cost = BE.Summary.CostOf(mat.id, mat.name, mat.buy)
+    GameTooltip:AddLine(format("Auction house: %s each, ", BE.Summary.Coins(price[1]))
+      .. (cost and format("%s for the %d you miss.", BE.Summary.Coins(cost), mat.buy)
+        or format("too few for the %d you miss.", mat.buy)), 1, 1, 1, true)
   end
   if not BE.Bank.Seen() then
     GameTooltip:AddLine("Open your bank once, then the Extended Bank and the Warband Bank count, too.",
@@ -730,7 +741,8 @@ end
 
 local function listRows(skill)
   local help = "Click: craft, right click: materials"
-  local rows = { { header = "For your quests", note = #quests > 0 and help or "Nothing left to craft" } }
+  local rows = { { header = "For your quests", note = bought > 0 and format("%d %s cheaper to buy, see Quest Summary",
+    bought, bought == 1 and "item is" or "items are") or #quests > 0 and help or "Nothing left to craft" } }
   for _, job in ipairs(quests) do rows[#rows + 1] = job end
   rows[#rows + 1] = { header = "Wishlist",
     note = #wishlist > 0 and help or "Search a recipe, or add the selected one" }
@@ -752,8 +764,8 @@ function paint()
   local rows = {}
   if cfg.list then
     local skill = openSkill()
-    local jobs, _, loading = jobsFor(skill)
-    quests = jobs
+    local jobs, _, loading, readyMade = jobsFor(skill)
+    quests, bought = jobs, readyMade
     if loading and not view and nameTries < NAME_TRIES then
       nameTries = nameTries + 1
       BE.After("craft.names", 1, paint)

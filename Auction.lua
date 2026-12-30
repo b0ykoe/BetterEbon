@@ -32,8 +32,8 @@ local job                   -- what runs right now: { kind, text, page, pages, s
                             --     "names" = the prices of a list; "all" = those of the whole auction house
                             --   sent, got, at, tries: the question that is on its way; shown: the text in the search box
                             --   total: how many auctions the search has, known with its first page; since: its start
-                            --   lowest, amounts: of the whole auction house, by lower case name; part: the amounts of
-                            --     the page that is shown; after: runs once a list has come to its end
+                            --   lowest, sold: of the whole auction house, by lower case name, see S.AddOffer(); part:
+                            --     what is sold on the page that is shown; after: runs once a list has come to its end
 local asking = false        -- the question that goes out now is ours
 local watchers = {}
 
@@ -102,7 +102,7 @@ local function notePrice(index, name, each, count)
     or BE.Chars.Owns(tonumber(match(link, "item:(%d+)"))) then
     BE.Trade.Seen(lower(name), name, link)
     keepLowest(lowest, lower(name), each)
-    part[lower(name)] = (part[lower(name)] or 0) + count
+    if count > 0 then S.AddOffer(part, lower(name), each, count) end
   end
 end
 
@@ -161,7 +161,7 @@ local function finish(why)
   local done = job
   job = nil
   BE.Cancel("auction.step")
-  if done.kind == "all" then S.StoreScan(done.lowest, done.amounts, not why) end
+  if done.kind == "all" then S.StoreScan(done.lowest, done.sold, not why) end
   if done.kind == "all" and not why then BE.db.summary.scanTook = floor(GetTime() - done.since) end
   if done.fn then
     if done.find then done.find.done, done.find.stopped = true, why end
@@ -224,7 +224,7 @@ function step()
         return wait(NAME_WAIT)
       end
       if job.tries > 0 then S.ReadPage() end              -- it could not count what had no name yet
-      for key, amount in pairs(job.part) do job.amounts[key] = (job.amounts[key] or 0) + amount end
+      S.AddOffers(job.sold, job.part)
       job.seen, job.total, job.pages = job.seen + count, total, count > 0 and ceil(total / PAGE_SIZE) or 0
       if job.kind ~= "all" then job.pages = min(job.pages, MAX_PAGES) end
       if job.find then
@@ -254,7 +254,7 @@ local function start(new)
   if job then finish("replaced") end
   job = new
   job.page, job.pages, job.seen, job.since = job.page or 0, 1, 0, GetTime()
-  job.amounts, job.part = {}, {}
+  job.sold, job.part = {}, {}
   wait(0)
   changed()
 end
@@ -332,8 +332,8 @@ local function openMenu(button)
       UI.Tip(choice, label, tip)
       return choice
     end
-    add("What you still need", "Everything on the page \"Quests\", with its materials. What there is too little of is "
-      .. "marked there.", S.ScanQuests)
+    add("What you still need", "Everything on the page \"Quests\", ready made and as materials. Then it shows the "
+      .. "cheapest way.", S.ScanQuests)
     add("What is in your bags", "Everything you could sell. The page \"Sell\" shows the prices.",
       function() BE.Sell.Names(M.ScanNames) end)
     add("What your characters have", "Everything in the bags and banks of all of them that could be sold. "
@@ -391,9 +391,9 @@ end
 
 -- On the page "Quests".
 function M.QuestScan(page)
-  return scanButton(page, "Scan quests", "Looks up everything on this page at the auction house: what it costs, and how "
-    .. "many there are. What there is too little of is marked, and so is what you wanted to craft of it. It buys nothing.",
-    "Click: begin", S.ScanQuests)
+  return scanButton(page, "Scan quests", "Looks up what your quests want at the auction house, ready made and all the "
+    .. "materials for it, with prices and how many there are. Then this page shows the cheapest way that is possible: "
+    .. "what to buy, and what to craft. It buys nothing.", "Click: begin", S.ScanQuests)
 end
 
 -- -------------------------------------------------------------- events --

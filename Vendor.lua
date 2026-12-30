@@ -116,7 +116,7 @@ end
 local function missing()
   local rows = {}
   for _, item in ipairs(BE.Summary.ToBuy()) do
-    item.buy = item.need - item.have
+    item.buy = item.toBuy
     item.pieces, item.cost = V.Quote(item.id, item.name, item.buy)
     if item.pieces then rows[#rows + 1] = item end
   end

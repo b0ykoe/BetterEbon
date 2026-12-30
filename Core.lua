@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.23.0"
+BE.version = "1.24.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -79,9 +79,9 @@ local DEFAULTS = {
     limit = true,            -- count a contract as often as it can still be turned in
     wishes = true,           -- also what the wishlist of CraftList.lua needs
     others = true,           -- also what the other characters have
-    chains = true,           -- what a material is made of, if it is crafted as well
+    chains = true,           -- what a material is made of, if crafting it is the cheapest way
     tooltips = true,         -- the price in the tooltip of every item, see PriceTip.lua
-    make = {},               -- [item id] = true: the player crafts it, false: buys it; none = see QuestSummary.lua
+    make = {},               -- [item id] = true: always craft it, false: always buy it; none = the cheapest way
     vendor = true,           -- the list of Vendor.lua beside a merchant
     bank = true,             -- the list of BankPull.lua beside the bank
                              -- scanTook = seconds the last scan of the whole auction house took
@@ -147,7 +147,8 @@ local DEFAULTS = {
       weekRate = "total", log = "all", auctions = "traded" },
   },
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
-                             --   = { copper each, time seen, all seen, amount = how many are for sale, if known }
+                             --   = { copper each, time seen, all seen, amount = how many are for sale, steps = for how
+                             --   much, both if known }, see QuestSummary.lua
   market = {},               -- [realm] = the course of the prices and the auctions we posted, see AuctionLog.lua
   sell = {                   -- AuctionSell.lua
     below = 1,               -- how much below the cheapest offer: percent, or -1 for one copper, -2 for what cut says

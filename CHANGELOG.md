@@ -3,6 +3,26 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.24.0 - 2026-12-30
+
+### Added
+- Quest Summary: the cheapest way to finish your quests. For everything they want it compares buying it ready made with
+  crafting it, step by step down to the materials, and only counts what there is enough of for sale. What you have
+  already costs nothing. If a part of both is cheapest, or the only way, it says so, for example "buy 4, craft 6".
+- Quest Summary: "Buy ready made" lists what is better bought than crafted, and every item names both ways with their
+  price. The line at the top says what all of it comes to.
+- "Scan quests" also looks up the ways that are not taken so far, and says in the chat which one is the cheapest.
+
+### Changed
+- What is cheaper to buy is no longer on the lists of what to craft, and its materials are not on the shopping lists.
+- A right click on an item in the Quest Summary now sets it for good: always buy it, or always craft it. Another right
+  click takes that back, and it goes by the price again.
+- The cost of several pieces is what the cheapest auctions really add up to, no longer the lowest price times the number.
+  It needs a new scan for that.
+
+### Fixed
+- Quest Summary: "too few" for crafting something was all it said, even if there was enough of it ready made.
+
 ## 1.23.0 - 2026-12-30
 
 ### Added

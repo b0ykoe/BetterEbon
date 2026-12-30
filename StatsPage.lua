@@ -1,5 +1,6 @@
 -- BetterEbon - Statistics: the page of the BetterEbon window (/be stats) that shows what Stats.lua has counted. Its views
--- are listed in VIEWS at the end; all of them read the same counters. The charts are those of Charts.lua.
+-- are listed in VIEWS at the end; all of them read the same counters, only "Raids" shows what Raids.lua knows. The
+-- charts are those of Charts.lua.
 --
 -- While it is open, a gain brings it up to date, at most every few seconds.
 
@@ -74,12 +75,13 @@ local STATS = {
   { head = "On your account" },
   { "Soul Ashes banked", "bank", "number",
     tip = "What has reached your account, by an offering at a Spirit Healer or at the end of a run, with the contract "
-      .. "bonus. That bonus is counted since version 1.21.1." },
+      .. "bonus. That bonus is counted since version 1.26.0." },
   { "Soul Ashes from the bonus", "ax", "number", tip = "The part of them that the contract bonus has added." },
-  { "Soul Ashes spent", "at", "number", tip = "In the skill tree, counted since version 1.21.1." },
-  { "Soul Shards banked", "shardbank", "number", tip = "The same for Soul Shards, counted since version 1.21.1." },
+  { "Soul Ashes spent", "at", "number", tip = "In the skill tree, counted since version 1.26.0." },
+  { "Soul Shards banked", "shardbank", "number",
+    tip = "The same for Soul Shards, counted since version 1.21.1, the bonus since version 1.26.0." },
   { "Soul Shards from the bonus", "sx", "number", tip = "The part of them that the contract bonus has added." },
-  { "Soul Shards spent", "st", "number", tip = "In the skill tree, counted since version 1.21.1." },
+  { "Soul Shards spent", "st", "number", tip = "In the skill tree, counted since version 1.26.0." },
   { head = "Gold" },
   { "Earned", "in", "gold", tip = "Looted, rewarded and sold. Mail, trades and the shared banks do not count." },
   { "Looted and rewarded", "g", "gold" },
@@ -1475,13 +1477,207 @@ local function buildAuctions()
   return page
 end
 
+-- --------------------------------------------------------------- raids --
+-- What every character has looted this week: a line for each of them, a column for each raid. It comes from Raids.lua.
+
+local RAID_ROW = 24                 -- the height of a line
+local RAID_NAME, RAID_SUM = 150, 62 -- the room in it for the character, and at its end for the sum
+local NARROW = 36                   -- a column with less room only says how many bosses are looted, not of how many
+local LOOTED = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
+local function buildRaids()
+  local R, C = BE.Raids, BE.Chars
+  local page = newView(0)
+  local facts = page:Status(2)
+  local top = page.y
+  local items = {}                  -- { char, of = { [raid] = an entry of R.Of() }, known, looted, total }
+  local raids, width = {}, 0        -- the columns, and how wide each is
+  local heads = {}
+
+  local function showTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    self.fill(GameTooltip, self)
+    GameTooltip:Show()
+  end
+  local function hideTip() GameTooltip:Hide() end
+  local function hover(frame, fill)
+    frame.fill = fill
+    frame:SetScript("OnEnter", showTip)
+    frame:SetScript("OnLeave", hideTip)
+  end
+  local function hint(tip) UI.Hint("Click: show it on the page \"Characters\"", tip) end
+
+  local function stateOf(one)
+    if one.left == 0 then return LOOTED end
+    if one.left == one.total then return "|cff707070-|r" end
+    local looted = one.total - one.left
+    return "|cffffd100" .. (width < NARROW and looted or looted .. "/" .. one.total) .. "|r"
+  end
+
+  local function missing(char)
+    return char == C.Mine() and "The server has not said it yet." or "Log in once with this character to see its raids."
+  end
+
+  local function fixedHead(text, justify)
+    local head = UI.Text(page, "GameFontNormalSmall", justify)
+    head:SetHeight(16)
+    head:SetText(text)
+    return head
+  end
+  fixedHead("Character"):SetPoint("TOPLEFT", 11, top)
+  fixedHead("Bosses", "RIGHT"):SetPoint("TOPRIGHT", page, "TOPLEFT", INNER - 22, top)
+
+  local function headOf(i)
+    local head = heads[i]
+    if head then return head end
+    head = CreateFrame("Frame", nil, page)
+    head:SetHeight(16)
+    head:EnableMouse(true)
+    head.text = UI.Text(head, "GameFontNormalSmall", "CENTER")
+    head.text:SetAllPoints()
+    hover(head, function(tip)
+      local raid = raids[i]
+      tip:SetText(raid.name, 1, 0.82, 0)
+      if raid.ilvl then tip:AddLine("Item level " .. raid.ilvl .. " on Normal", 1, 1, 1) end
+      for _, item in ipairs(items) do
+        if item.of[raid] then
+          tip:AddDoubleLine(nameOf(item.char), R.State(item.of[raid]), 1, 1, 1, 1, 1, 1)
+        end
+      end
+    end)
+    heads[i] = head
+    return head
+  end
+
+  local function createCell(row)
+    local cell = CreateFrame("Button", nil, row)
+    cell:SetHeight(RAID_ROW)
+    cell:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
+    cell:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.12)
+    cell.text = UI.Text(cell, "GameFontHighlightSmall", "CENTER")
+    cell.text:SetPoint("CENTER")
+    cell:SetScript("OnClick", function(self) BE.CharactersPage.ShowRaids(self.char) end)
+    hover(cell, function(tip, self)
+      R.FillRaid(tip, self.char, self.raid, self.raid.name .. ", " .. nameOf(self.char))
+      hint(tip)
+    end)
+    return cell
+  end
+
+  page.y = top - 18
+  local list = page:Fill(UI.List(page, RAID_ROW, function(row)
+    row.name = UI.Text(row, "GameFontHighlightSmall")
+    row.name:SetPoint("LEFT", 8, 0)
+    row.name:SetSize(RAID_NAME - 12, 12)
+    row.note = UI.Text(row, "GameFontDisableSmall")
+    row.note:SetPoint("LEFT", RAID_NAME + 8, 0)
+    row.sum = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
+    row.sum:SetPoint("RIGHT", -8, 0)
+    row.cells = {}
+    row:SetScript("OnClick", function(self) BE.CharactersPage.ShowRaids(self.item.char) end)
+    hover(row, function(tip, self)
+      local char = self.item.char
+      tip:SetText(nameOf(char), 1, 0.82, 0)
+      if self.item.known then R.Fill(tip, char) else tip:AddLine(missing(char), 0.7, 0.7, 0.7, true) end
+      hint(tip)
+    end)
+  end, function(row, item)
+    row.name:SetText(UI.ClassIcon(item.char.class, 12) .. " " .. nameOf(item.char))
+    row.note:SetText(item.known and "" or missing(item.char))
+    row.sum:SetText(item.known and item.looted .. "/" .. item.total or "")
+    for i = 1, max(#raids, #row.cells) do
+      local cell, raid = row.cells[i], raids[i]
+      if not cell then
+        cell = createCell(row)
+        row.cells[i] = cell
+      end
+      local one = raid and item.of[raid]
+      UI.Show(cell, one)
+      if one then
+        cell.char, cell.raid = item.char, raid
+        cell:SetWidth(width)
+        cell:SetPoint("LEFT", RAID_NAME + (i - 1) * width, 0)
+        cell.text:SetText(stateOf(one))
+      end
+    end
+  end))
+
+  -- Returns how many characters are too low for raids.
+  local function collect()
+    local open, low, mine = {}, 0, C.Mine()
+    items, raids = {}, {}
+    for _, char in pairs(C.All()) do
+      local found = R.Of(char)
+      if found or (char.level or 0) >= R.LEVEL then
+        local item = { char = char, of = {}, known = found ~= nil, looted = 0, total = 0 }
+        for _, one in ipairs(found or {}) do
+          item.of[one.raid], open[one.raid] = one, true
+          item.looted, item.total = item.looted + one.total - one.left, item.total + one.total
+        end
+        items[#items + 1] = item
+      else
+        low = low + 1
+      end
+    end
+    for _, raid in ipairs(R.All()) do
+      if open[raid] then raids[#raids + 1] = raid end
+    end
+    -- the one that is played first, the others by name
+    sort(items, function(a, b)
+      if (a.char == mine) ~= (b.char == mine) then return a.char == mine end
+      local x, y = a.char.name or "", b.char.name or ""
+      if x == y then return (a.char.realm or "") < (b.char.realm or "") end
+      return x < y
+    end)
+    return low
+  end
+
+  local function factsText(low)
+    if #items == 0 then return "" end
+    local looted, total, active = 0, 0, 0
+    for _, item in ipairs(items) do
+      looted, total = looted + item.looted, total + item.total
+      if item.looted > 0 then active = active + 1 end
+    end
+    local reset = C.Reset()
+    local left = reset - time()
+    return format("|cff909090This week:|r %d of %d bosses looted, by %d of %d %s.   |cff909090All of them are back:|r "
+      .. "%s, in %s\n|cff909090A check mark: every boss is looted. A number: how many of them are. A dash: none yet.%s|r",
+      looted, total, active, #items, #items == 1 and "character" or "characters", date("%A, %H:%M", reset),
+      left >= 86400 and format("%d d %d h", floor(left / 86400), floor(left % 86400 / 3600)) or S.Time(left),
+      low > 0 and format(" %d below level %d %s left out.", low, R.LEVEL, low == 1 and "is" or "are") or "")
+  end
+
+  function page:Refresh(keep)
+    local low = collect()
+    facts:SetText(factsText(low))
+    width = floor((INNER - 17 - RAID_NAME - RAID_SUM) / max(1, #raids))
+    for i = 1, max(#raids, #heads) do
+      local head = headOf(i)
+      UI.Show(head, raids[i])
+      if raids[i] then
+        head.text:SetText(R.Short(raids[i]))
+        head:SetWidth(width)
+        head:SetPoint("TOPLEFT", 3 + RAID_NAME + (i - 1) * width, top)
+      end
+    end
+    list:SetData(items, keep, format("No character of level %d yet.", R.LEVEL))
+  end
+
+  C.OnChange(function()
+    if page:IsVisible() then page:Refresh(true) end
+  end)
+  return page
+end
+
 -- ---------------------------------------------------------------- page --
 
+-- period: it is about a time that can be chosen; everybody: it always shows all characters.
 local VIEWS = {
   { "Overview", buildOverview, period = true }, { "Graph", buildGraph }, { "Share", buildShare, period = true },
   { "Week", buildWeek }, { "Compare", buildCompare, period = true }, { "Portals", buildPortals, period = true },
   { "History", buildHistory, period = true }, { "Leveling", buildLeveling }, { "Records", buildRecords },
-  { "Auctions", buildAuctions, period = true },
+  { "Auctions", buildAuctions, period = true }, { "Raids", buildRaids, everybody = true },
 }
 
 StaticPopupDialogs["BETTEREBON_STATS_FORGET"] = {
@@ -1500,7 +1696,7 @@ function G.Refresh(keep)
   S.Update()
   whoButton:Sync()
   periodButton:Sync()
-  UI.Show(forgetButton, who ~= "me" and who ~= "all")
+  UI.Show(forgetButton, who ~= "me" and who ~= "all" and not VIEWS[current].everybody)
   views[current]:Refresh(keep)
 end
 
@@ -1513,6 +1709,7 @@ local function open(number)
   if not views[number] then views[number] = VIEWS[number][2]() end
   current, view().tab = number, number
   tabs:Select(number)
+  UI.Show(whoButton, not VIEWS[number].everybody)
   UI.Show(periodButton, VIEWS[number].period)
   views[number]:Show()
   G.Refresh()

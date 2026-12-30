@@ -732,7 +732,7 @@ end
 -- run itself have cost
 local CIRCLE = { ash = { "ab", "ax", "at", "as" }, shard = { "sb", "sx", "st", "ss" } }
 
-local balance               -- of the account, see BE.Characters.Balance(); nil until the server has said it
+local balance               -- of the account, see BE.Chars.Balance(); nil until the server has said it
 local moved                 -- what has just moved: { into = counters, [currency] = { offered =, arrived =, spent = } }
 local ignoreUntil = 0       -- GetTime() up to which nothing of that counts
 
@@ -1174,8 +1174,8 @@ local function listenToServer()
   readTier()
   BE.OnServer("SEND_PLAYER_RUN_DATA", onRun)
   BE.OnServer("SEND_PLAYER_SOUL_POINTS_MULTIPLIER", function(body) setMultiplier(tonumber(body)) end)
-  BE.OnServer("SEND_PLAYER_UPDATED_COMMITTED_SOUL_POINTS", function(body) onBalance(BE.Characters.Balance(body)) end)
-  BE.OnServer("SEND_LOADOUTS", function(body) onBalance(BE.Characters.Balance(body, true)) end)
+  BE.OnServer("SEND_PLAYER_UPDATED_COMMITTED_SOUL_POINTS", function(body) onBalance(BE.Chars.Balance(body)) end)
+  BE.OnServer("SEND_LOADOUTS", function(body) onBalance(BE.Chars.Balance(body, true)) end)
   BE.OnServer("SEND_SKILL_TREE_UPDATE_SPELL_CAST_RESULT", onApplied)
   BE.OnServer("SEND_PRESTIGE_RESULT", onPrestige)
   BE.OnServer("SEND_ORB_CHARGES", onOrbs)

@@ -43,12 +43,12 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `UpdateCheck.lua` | notice about new versions, and the hidden chat channel for it, which `Friends.lua` uses to find a player by "My name" |
 | `QuestLog.lua` | reading and abandoning quests |
 | `HeroBoard.lua` | AutoHeroBoard: what to accept and turn in next |
-| `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that searches, enters and leaves again, by click or with its auto mode |
+| `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that sets the difficulty, searches, enters and leaves again, by click or with its auto mode |
 | `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, says who of the group is still in one (`ZONES`) and can tell the group, and the answer for the auto mode of `ContractRun.lua` |
 | `Portals.lua` | open Demonic Portals: the bar with the arrow, travel to the waystone next to one, and the marks on the world map |
 | `Stats.lua` | counts what every character earns, how long it takes and where: totals, days, hours, sessions, runs, and a log of dungeons, portals and contracts. The counters are listed at its top |
 | `Charts.lua` | the charts of that page: lines or bars with a legend, small lines, and a map of squares |
-| `StatsPage.lua` | the page with the statistics. Its views are listed at the end: overview, graph, share, week, comparison, portals, history, levels, records and auctions |
+| `StatsPage.lua` | the page with the statistics. Its views are listed at the end: overview, graph, share, week, comparison, portals, history, levels, records, auctions and raids |
 | `MassAbandon.lua` | Mass Abandon page and the checkboxes in the quest log |
 | `Recipes.lua` | generated: what crafted items are made of |
 | `Bank.lua` | what lies in the personal bank, the Extended Bank and the Warband Bank, for `QuestSummary.lua`, `BankPull.lua` and `CraftList.lua`, and which bags and affixes the two of the server have, for `Characters.lua` |
@@ -74,7 +74,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `Friends.lua` | friends list for all characters: who is in it, who is online, requests, finding somebody by "My name", and the hidden messages between linked friends |
 | `FriendsPage.lua` | the page of the friends list, its menu and its questions, and the list beside the friends window of the game |
 | `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua`. Works out what of it could be sold, with the prices of `QuestSummary.lua` |
-| `Raids.lua` | which raid bosses each character can still loot this week, from the messages of the server, and which raids are open on the realm. `InfoBar.lua` and `CharactersPage.lua` show it |
+| `Raids.lua` | which raid bosses each character can still loot this week, from the messages of the server, and which raids are open on the realm. `InfoBar.lua`, `CharactersPage.lua` and the view "Raids" of `StatsPage.lua` show it |
 | `CharactersPage.lua` | the page that shows it, with a search for items, the list of valuables, a note for each character and whether linked friends see it |
 | `InfoBar.lua` | the strip at the edge of the screen with FPS, latency, Soul Ashes, quests and more. `ITEMS` lists its values, each gets a card on the page "Info Bar" by itself. It moves the upper or lower edge of `UIParent`, so that everything makes room: a position read from the screen needs `UIParent:GetBottom()` taken off before it is set against `UIParent` |
 | `QuickButtons.lua` | the icons at the left end of that strip, one click for one action. `ACTIONS` lists them, each gets a card on the page "Quick Buttons" by itself. No secure buttons: they would lock the strip in combat |

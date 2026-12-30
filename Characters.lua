@@ -83,6 +83,9 @@ end
 
 local function weekNow() return floor((time() - RESET) / WEEK) end
 
+-- When the next week of the server begins.
+function C.Reset() return RESET + (weekNow() + 1) * WEEK end
+
 -- The offerings a character has left this week, and how many it gets; nil if that is not known.
 function C.Offerings(char)
   if not char.most then return nil end

@@ -3,6 +3,23 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.26.0 - 2026-12-31
+
+### Added
+- Statistics: "Raids" shows all your characters side by side with what they have looted this week: a line for each
+  character, a column for each raid. A check mark means every boss is looted, a number how many of them, a dash none yet.
+  - Point at a raid in the line of a character to see its bosses, or at the head of a column to see who still can go.
+  - It also says when all bosses are back. Each character has to be logged in once for it.
+- Contract bar: "Tier" sets the difficulty of the search, Normal or any Torment you have unlocked, without opening the
+  Dungeon Finder. Both always show the same one. Pick it before you click "Search" or "Auto".
+- Contract bar: it answers the question "Queue at Torment X?" by itself, for "Search" as well as for "Auto". A search from
+  the window of the Dungeon Finder still asks.
+
+### Fixed
+- A Lua error in the statistics after the login, whenever the server told what your account can spend in the skill tree.
+- Statistics: because of it, what you spend in the skill tree and what the contract bonus adds to an offering were never
+  counted, although 1.21.1 said so. Both count from this version on; what is missing cannot be made up for.
+
 ## 1.25.0 - 2026-12-30
 
 ### Added

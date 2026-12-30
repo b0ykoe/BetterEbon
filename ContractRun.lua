@@ -8,6 +8,10 @@
 -- not survive a /reload, and stops when something is not as expected. Only the invitation still needs the player:
 -- the client takes the answer from a real click alone, which our button hands on to the one in the game's window.
 --
+-- The bar also sets the difficulty of the search. The server keeps that one and the finder's own window shows it, so
+-- we only ask for another one and read along what it answers. Above Normal the server's UI asks before each search,
+-- because players had overlooked the difficulty. On the bar it stands beside the button, so the bar says yes to it.
+--
 -- AutoHeroBoard asks Where() and leaves the contracts of other dungeons alone. The second button of the bar
 -- accepts them all the same, for those who stay.
 
@@ -17,7 +21,9 @@ local C = {}
 BE.Contract = C
 
 local _G, ipairs, pairs, type = _G, ipairs, pairs, type
-local lower, match, format, min, max = string.lower, string.match, string.format, math.min, math.max
+local tonumber, tostring, strsplit = tonumber, tostring, strsplit
+local lower, match, find, format = string.lower, string.match, string.find, string.format
+local min, max = math.min, math.max
 
 local TAKEN, DONE = 1, 2    -- state of a contract
 local ZONE_KILLS = 1        -- kind of a contract; the others are "every boss of" an instance
@@ -68,7 +74,10 @@ local enter                 -- lies on the bar's button while there is an invita
 local waiting               -- the step just done, until it shows an effect: "search", "enter" or "leave"
 local auto = false          -- whether the auto mode runs
 local tries = 0             -- its steps in a row without an effect
-local asked, confirmed      -- the server's question at the last search, and the one the player said yes to
+local asked                 -- whether the last search has left the server's question to the player
+local held                  -- the tier the server has for the next search, 1 is Normal; nil until it has said so
+local wanted                -- the one just picked, until the server has answered
+local tiers = {}            -- those this character may pick, as UI.Choice takes them
 local closedFor             -- key of the contract whose bar the player closed outside
 local closedHere = false    -- closed inside a dungeon: until the next loading screen
 local greeted = false       -- already said that this is the right dungeon
@@ -280,16 +289,31 @@ local function settings() return BE.db.contract end
 
 local function stopAuto(reason)
   if not auto then return end
-  auto, tries, confirmed = false, 0, nil
+  auto, tries = false, 0
   BE.Cancel("contract.auto")
   if reason then BE.Print("Auto stopped: " .. reason) end
   C.Refresh()
 end
 
--- The server's question whether to search at this difficulty: its text and the name of its window, if it is open.
-local function question()
-  local window = StaticPopup_Visible(CONFIRM)
-  if window then return _G[window .. "Text"]:GetText(), window end
+-- As the Dungeon Finder calls it.
+local function tierName(tier)
+  local finder = ProjectEbonhold.DungeonFinder
+  return finder and finder.TierName and finder.TierName(tier) or BE.Stats.TierName(tier - 1)
+end
+
+-- The window with the server's question whether to search at this difficulty: its name, if it is open.
+local function question() return StaticPopup_Visible(CONFIRM) end
+
+-- Says yes to it, but only if it names the difficulty that the bar shows. Returns whether it is still open.
+local function answer()
+  local window = question()
+  if not window then return false end
+  if not held then return true end
+  local text = _G[window .. "Text"]:GetText() or ""
+  local _, last = find(text, tierName(held), 1, true)
+  if not last or match(text, "^%w", last + 1) then return true end        -- "Torment X" is not "Torment XI"
+  _G[window .. "Button1"]:Click()
+  return false
 end
 
 local function noEffect()
@@ -320,18 +344,14 @@ local function await(step, seconds)
   C.Refresh()
 end
 
--- byItself: a step of the auto mode, not a click.
-local function act(step, byItself)
-  if waiting or not step then return end
+local function act(step)
+  if waiting or not step or (step == "search" and wanted) then return end
   await(step, ANSWER)
   if step == "leave" then
     LFGTeleport(true)
   elseif step == "search" then
     LFDQueueFrame_Join()        -- the way of the finder's own button: difficulty, questions and all
-    local window
-    asked, window = question()
-    -- the player said yes to the very same question before, since the auto mode was started
-    if byItself and asked and asked == confirmed then _G[window .. "Button1"]:Click() end
+    asked = answer()
   end
 end
 
@@ -342,9 +362,9 @@ local function autoStep()
   if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return end
   local where = whereAmI()
   if where == "elsewhere" then
-    act("leave", true)
+    act("leave")
   elseif where == "outside" and canSearch() then
-    act("search", true)
+    act("search")
   end
 end
 
@@ -374,8 +394,48 @@ local function toggleAuto()
   local contract = current()
   if auto then return stopAuto("you turned it off.") end
   if not contract then return end
-  auto, tries, confirmed = true, 0, nil
+  auto, tries = true, 0
   BE.Print("Auto: searches and leaves until you are in " .. nameOf(contract) .. ". Only the invitation needs your click.")
+  C.Refresh()
+end
+
+local function pickTier(tier)
+  if tier == held or wanted or waiting or auto or isSearching() then return end
+  wanted = tier
+  BE.After("contract.tier", ANSWER, function()
+    wanted = nil
+    BE.Print("The server did not answer. The difficulty is still " .. tierName(held) .. ".")
+    stopAuto("the difficulty was not changed.")
+    C.Refresh()
+  end)
+  ProjectEbonhold.sendToServer(ProjectEbonhold.CS.REQUEST_LFG_TORMENT_SET, tostring(tier))
+  C.Refresh()
+end
+
+-- "<tier>|<highest this character may pick>|<highest of the finder>|...". The question for it, which is empty, comes
+-- back to us as well.
+local function onTiers(body)
+  local now, top, most = strsplit("|", body)
+  now, top = tonumber(now), tonumber(top)
+  if not (now and top) then return end
+  held = now
+  top = max(held, min(top, tonumber(most) or top))
+  for i = #tiers, top + 1, -1 do tiers[i] = nil end
+  for i = #tiers + 1, top do tiers[i] = { i, tierName(i) } end
+  C.Refresh()
+end
+
+-- "OK,<tier>" or "FAIL,<reason>"; the reason is written into the chat by the finder. Our own request, which is only a
+-- number, comes back as well.
+local function onTierSet(body)
+  local answer, value = match(body, "^(%a+),(.*)$")
+  if not answer then return end
+  if answer == "OK" then held = tonumber(value) or held end
+  if wanted then
+    wanted = nil
+    BE.Cancel("contract.tier")
+    if answer ~= "OK" then stopAuto("the difficulty was not changed.") end
+  end
   C.Refresh()
 end
 
@@ -445,6 +505,9 @@ local function build()
   bar.take:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
   UI.Tip(bar.take, "Accept them anyway",
     "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.")
+  bar.tier = UI.Choice(bar, "Tier: ", 136, tiers, function() return wanted or held end, pickTier,
+    "The difficulty of the next dungeon, the same as in the Dungeon Finder. The bar searches at exactly this one, without the question of the finder. It can not be changed while you search or while Auto runs.")
+  bar.tier:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)      -- in the place of the one above, which is only for inside
 end
 
 local function setStep(step, label, active, tip)
@@ -486,6 +549,11 @@ local function paint(contract, where)
   local count = outside and 0 or BE.Board.Skipped()
   UI.Show(bar.take, count > 0)
   bar.take:SetLabel(format("Accept %d here", count))
+  UI.Show(bar.tier, outside and held ~= nil)
+  if held then
+    bar.tier:Sync()
+    bar.tier:SetActive(canSearch() and not (wanted or waiting or auto or isSearching()))
+  end
   bar.auto:SetLabel(auto and "Stop" or "Auto")
   bar.auto:SetSelected(auto)
   bar.auto:SetActive(auto or (possible ~= false and canSearch()))
@@ -504,9 +572,11 @@ local function paint(contract, where)
     setStep("leave", "Leave", true, "Teleports you out of this dungeon.\n\nYour contract: " .. goal)
   elseif not canSearch() then
     setStep(nil, "Leader searches", false)
+  elseif wanted then
+    setStep(nil, "Setting tier ...", false)      -- a search right now would still take the old one
   else
-    setStep("search", "Search", true,
-      "Searches a random dungeon at the difficulty set in the Dungeon Finder.\n\nYour contract: " .. goal)
+    setStep("search", "Search", true, format("Searches a random dungeon at %s.\n\nYour contract: %s",
+      held and "the difficulty " .. tierName(held) or "the difficulty set in the Dungeon Finder", goal))
   end
   return true
 end
@@ -532,7 +602,7 @@ local function refresh()
     waiting, tries = nil, 0
   end
   if waiting == "search" and isSearching() then
-    waiting, tries, confirmed = nil, 0, asked
+    waiting, tries = nil, 0
   end
 
   if where and settings().bar then askLocks() end       -- without an answer the first search would fail, too
@@ -614,6 +684,8 @@ BE.OnReady(function()
   BE.On("UNIT_LEVEL", onLevel)
   BE.On("PARTY_MEMBERS_CHANGED", onOtherLocks)
   BE.On("LFG_LOCK_INFO_RECEIVED", C.Refresh)
+  BE.OnServer("SEND_LFG_TORMENT_DATA", onTiers)          -- the finder asks for it after every loading screen
+  BE.OnServer("SEND_LFG_TORMENT_RESULT", onTierSet)
   for _, event in ipairs({ "LFG_UPDATE", "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_LEADER_CHANGED",
       "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
     BE.On(event, C.Refresh)

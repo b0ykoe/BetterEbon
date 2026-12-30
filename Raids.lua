@@ -8,7 +8,8 @@
 -- Which raids are open depends on the release of the realm. The server only says that to its Raid Finder, so we ask for
 -- it once after the login.
 --
--- InfoBar.lua shows the raids of this character, CharactersPage.lua those of all of them.
+-- InfoBar.lua shows the raids of this character, CharactersPage.lua those of each one, and the view "Raids" of
+-- StatsPage.lua all characters side by side.
 
 local _, BE = ...
 local C = BE.Chars
@@ -16,11 +17,19 @@ local R = {}
 BE.Raids = R
 
 local ipairs, tonumber, time = ipairs, tonumber, time
-local gmatch, match, format = string.gmatch, string.match, string.format
+local gmatch, match, gsub, format = string.gmatch, string.match, string.gsub, string.format
 local sort = table.sort
 
 local ASK = 12              -- seconds after the login until we ask for the release
 R.LEVEL = 80                -- the Raid Finder takes nobody below it
+
+-- What players call the raids, by map, for the head of a narrow column.
+local SHORT = {
+  [533] = "Naxx", [616] = "EoE", [615] = "OS", [532] = "Kara", [565] = "Gruul", [544] = "Mag", [409] = "MC",
+  [603] = "Uld", [548] = "SSC", [550] = "TK", [469] = "BWL", [649] = "ToC", [249] = "Ony", [568] = "ZA", [309] = "ZG",
+  [631] = "ICC", [534] = "Hyjal", [564] = "BT", [509] = "AQ20", [531] = "AQ40", [724] = "RS", [580] = "SWP",
+  [624] = "VoA",
+}
 
 local raids                 -- all of them, those with the best gear first
 
@@ -35,6 +44,11 @@ local function all()
   end)
   return raids
 end
+
+R.All = all
+
+-- Its short name; of a raid the server has added since, the first letters of its words.
+function R.Short(raid) return SHORT[raid.map] or (gsub(gsub(raid.name, "(%a)[%a']*", "%1"), "%s", "")) end
 
 function R.IsLooted(char, boss)
   local ends = char.raids and char.raids[boss.id]
@@ -80,6 +94,16 @@ function R.State(one)
   if one.left == 0 then return "|cff909090done|r" end
   if one.left == one.total then return "|cff40ff40free|r" end
   return format("|cffffd100%d of %d left|r", one.left, one.total)
+end
+
+-- The bosses of a raid as a tooltip, and whether the character has looted them. title: instead of the name of the raid.
+function R.FillRaid(tip, char, raid, title)
+  tip:SetText(title or raid.name, 1, 0.82, 0)
+  if raid.ilvl then tip:AddLine("Item level " .. raid.ilvl .. " on Normal", 1, 1, 1) end
+  for _, boss in ipairs(raid.bosses) do
+    tip:AddDoubleLine(boss.name, R.IsLooted(char, boss) and "|cff909090looted|r" or "|cff40ff40free|r", 1, 1, 1, 1, 1, 1)
+  end
+  tip:AddLine("They are all back on Tuesday, 3:00 UTC.", 0.7, 0.7, 0.7)
 end
 
 -- The raids of a character as lines of a tooltip.

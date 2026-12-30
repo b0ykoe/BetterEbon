@@ -45,6 +45,9 @@ dungeons.
 - "Auto" searches and leaves by itself until you are in the right dungeon. The invitation still needs your click on
   "Enter", the game does not let an addon answer it. Auto is off until you click it, and stops when you click it
   again, close the bar, decline an invitation, leave the queue, die or have used up the dungeons of the hour.
+- "Tier" sets the difficulty of the search: Normal, or any Torment you have unlocked. It is the same setting as in the
+  Dungeon Finder. That one asks "Queue at Torment X?" before every search above Normal; the bar answers it for you,
+  because the tier stands right beside its button. It can not be changed while you search or while Auto runs.
 - The screen tells you when you are in the right dungeon.
 - The Spirit Healer's window says on each contract whether the Dungeon Finder can bring its dungeon to you: "In finder",
   "From level 22", "Up to level 30", "Locked" or "Not in finder". Point at it, or at the bar, for the reason. So you
@@ -469,6 +472,10 @@ of them together, and about which time.
 - **Auctions**: what you bought and sold at the auction house, item by item: how many, for how much each, your profit,
   and the price now against a week before. Click an item to see below how its price went, next to what you paid and
   got. "Show: every price" lists every item with a known price, also those you never traded.
+- **Raids**: what all your characters have looted this week, a line for each character and a column for each raid. A
+  check mark means every boss is looted, a number how many of them, a dash none yet. Point at it to see the bosses, or
+  at the head of a column to see who can still go; a click shows the character on the page "Characters". Characters
+  below level 80 are left out, and each one has to be logged in once. It shows this week only, no earlier ones.
 
 Good to know:
 

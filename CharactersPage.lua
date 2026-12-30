@@ -480,16 +480,7 @@ end
 
 -- --------------------------------------------------------------- raids --
 
-local function fillRaid(cell, tip)
-  local raid = cell.one.raid
-  tip:SetText(raid.name, 1, 0.82, 0)
-  if raid.ilvl then tip:AddLine("Item level " .. raid.ilvl .. " on Normal", 1, 1, 1) end
-  for _, boss in ipairs(raid.bosses) do
-    local looted = BE.Raids.IsLooted(cell.char, boss)
-    tip:AddDoubleLine(boss.name, looted and gray("looted") or "|cff40ff40free|r", 1, 1, 1, 1, 1, 1)
-  end
-  tip:AddLine("They are all back on Tuesday, 3:00 UTC.", 0.7, 0.7, 0.7)
-end
+local function fillRaid(cell, tip) BE.Raids.FillRaid(tip, cell.char, cell.one.raid) end
 
 -- Every raid with how much of it is left.
 local function createRaids(box)
@@ -650,11 +641,11 @@ function G.Show(key, id)
   if C.All()[key] then open(key, firstPlace(C.All()[key], id)) end
 end
 
--- From the info bar: the raids of the character that is played.
-function G.ShowRaids()
+-- From the info bar and the statistics: the raids of a character, without one of the character that is played.
+function G.ShowRaids(who)
   if not page or not page:IsVisible() then BE.OpenPage("characters") end
   for key, char in pairs(C.All()) do
-    if char == C.Mine() then return open(key, "raids") end
+    if char == (who or C.Mine()) then return open(key, "raids") end
   end
 end
 

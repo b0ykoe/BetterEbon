@@ -149,9 +149,9 @@ details". So a new feature needs
 - a second look at "Your data never leaves the Ebonhold server" if it sends anything: that has to stay true
 - its slash command under "Commands"
 
-`docs/where-is-what.svg` is drawn by `docs/where-is-what.js` (`node docs/where-is-what.js`); its list of topics has to match
-`TOPICS`. Pictures from the game go into `docs` as well, cut out, and only after somebody has looked at each of them for names of
-players, notes and chat. Few pictures are better than many (the maintainer, 2026-12-31): one at the top, and one for a feature that
+Every picture is made from screenshots of the game, never drawn (the maintainer, 2026-12-31). `docs/where-is-what.png` shows all
+topics of the window, and its numbers are those of the table below it: a new topic or place needs a new one. Pictures go into `docs`,
+cut out, and only after somebody has looked at each of them for names of players, notes and chat. Few pictures are better than many (the maintainer, 2026-12-31): one at the top, and one for a feature that
 needs to be seen. `docs` is not a part of the zip.
 
 ## Versions

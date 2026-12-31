@@ -198,23 +198,23 @@ list: [Friends](#friends).
 
 ## Where is what
 
-![Where BetterEbon puts things on the screen](docs/where-is-what.svg)
+![The info bar, the menu of the minimap button, the portal bar, the side window, the BetterEbon window and the craft list beside a profession, with numbers](docs/where-is-what.png)
 
-<div align="center"><sub>A drawing, not a screenshot: the values are made up, and nobody has all of it open at once.</sub></div>
+<div align="center"><sub>Put together from screenshots: nobody has all of it open at once. The numbers are those of the table.</sub></div>
 
 ### On the screen
 
 | | What | When it is there | Turn it on or off |
 | --- | --- | --- | --- |
 | **1** | [Info bar](#info-bar), with quick buttons at its left end | off at first | `/be bar` |
-| **2** | Minimap button: a click opens the window, a right click a small menu, a shift click turns AutoHeroBoard on or off | always | Options |
-| **3** | [Dungeon limit](#dungeon-limit) | at level 80, once you have done a dungeon this hour | `/be dungeons` |
-| | [Contract bar](#contract-bar) | with a Spirit Healer's contract for a dungeon | `/be contract` |
-| | [Portal bar](#demonic-portals) | outdoors while a portal is open, off at first | `/be portals` |
+| **2** | Minimap button: a click opens the window, a right click the small menu in the picture, a shift click turns AutoHeroBoard on or off | always | Options |
+| **3** | [Portal bar](#demonic-portals) | outdoors while a portal is open, off at first | `/be portals` |
+| | [Dungeon limit](#dungeon-limit), a bar like it | at level 80, once you have done a dungeon this hour | `/be dungeons` |
+| | [Contract bar](#contract-bar), a bar like it | with a Spirit Healer's contract for a dungeon | `/be contract` |
 | **4** | [Side window](#side-window) with five tabs | by itself below level 80 | `/be side` |
 | **5** | The BetterEbon window, see below | when you open it | `/be` |
 | **6** | Our icon and our lists in [other windows](#in-other-windows) | with that window | Options, or our icon |
-| **7** | [Prices](#auction-house) in the tooltip of every item | once you have searched or scanned it | Options |
+| | [Prices](#auction-house) in the tooltip of every item | once you have searched or scanned it | Options |
 
 Bars and windows can be dragged where you like. Three more bars are only there while something runs: "Match run" for your
 [echoes](#echo-build), "Disenchant all" for your [loot cards](#loot-cards), and a [timer](#messages--notes).

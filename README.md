@@ -1,127 +1,306 @@
+<div align="center">
+
 # BetterEbon
 
-An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts, mass quest
-abandon, shopping and craft lists for your quests, buying and selling at the auction house with a price history, selling
-and destroying what you do not need, missing affixes and the tomes of your echo build, talents by a link of the talent
-calculator, a helper for new characters that takes over your builds and lets your talents follow them while you level,
-templates for your action bars, notes for your waystones, a better skill tree with colors and the values of every rank,
-one friends list and one overview for all your characters, the way to the nearest Demonic Portal, messages for your runs
-with one click each and notes about the players you take along, disenchanting all your loot cards, statistics with
-graphs about what you earn, the dungeons you have left this hour and the raids you have left this week, and an info bar
-with FPS, latency, Soul Ashes, quests and more.
+**One addon for the World of Warcraft 3.3.5a server Ebonhold.**<br>
+It gets what your quests need, keeps your builds in line, and knows what all your characters have.
 
-It is event driven and does its longer work in small steps, so it does not cost you frames.
+[![Latest version](https://img.shields.io/github/v/release/b0ykoe/BetterEbon?label=version&color=b048f8)](https://github.com/b0ykoe/BetterEbon/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/b0ykoe/BetterEbon/total?color=b048f8)](https://github.com/b0ykoe/BetterEbon/releases)
+![Client 3.3.5a](https://img.shields.io/badge/client-3.3.5a-2a2145)
+![No other addon needed](https://img.shields.io/badge/needs-nothing_else-2a2145)
 
-**[Download the latest version](https://github.com/b0ykoe/BetterEbon/releases/latest)** ·
+**[Download](https://github.com/b0ykoe/BetterEbon/releases/latest)** ·
+[Quickstart](#quickstart) ·
+[Automation](#could-this-count-as-automation) ·
+[Friends and your data](#how-the-friends-list-works) ·
+[Other addons](#other-addons-that-do-the-same) ·
+[I want to ...](#i-want-to-) ·
+[Where is what](#where-is-what) ·
+[Features](#features) ·
+[Commands](#commands) ·
 [Changelog](CHANGELOG.md)
+
+![The BetterEbon window with the Affix Plan, the side window with the Twink Helper, and the info bar at the top](docs/title.png)
+
+</div>
+
+## Quick info
+
+BetterEbon builds on the server's own windows and adds what is missing there: lists beside the auction house, the bank and
+your profession, small bars for dungeons and portals, and one window with everything else.
+
+> **What it aims for: clean and simple.** I try to make every feature easier and simpler to use, and you can still configure it to
+> the bone.
+
+| For | What it does |
+| --- | --- |
+| 📜 **Quests** | accepts and turns in contracts, and lists every material you still need and the cheapest way to get it |
+| ⚔️ **Dungeons and raids** | gets you into the dungeon of your contract, counts the dungeons of the hour, points to Demonic Portals |
+| 💰 **Gold and bags** | prices in every tooltip, help with buying and selling at the auction house, one click to clean up your bags |
+| 🧙 **Your build** | compares talents, echoes, affixes and action bars with the build you want, and brings them there |
+| 👥 **Your account** | what all your characters have, what you earn in an hour, and one friends list for all of them |
+| ⚙️ **Good to know** | needs no other addon, and does longer work in small steps, so it does not cost you frames |
+
+It buys, posts, sells and destroys nothing unless you click for it.
+
+## Quickstart
+
+1. **Download** `BetterEbon-x.y.z.zip` from the [latest release](https://github.com/b0ykoe/BetterEbon/releases/latest).
+2. **Extract** it into `Interface\AddOns` of your Ebonhold folder. The result is
+   `Interface\AddOns\BetterEbon\BetterEbon.toc`.
+3. **Start the game.** A short setup asks what you want to see. Close it if you like, then everything stays as it is;
+   `/be setup` opens it again.
+4. **Type `/be`** or click the button at the minimap. Everything is in that window, sorted by topic.
+
+<details>
+<summary><b>Five things that are worth a minute</b></summary>
+
+| Do this once | What you get from it |
+| --- | --- |
+| Log in with each of your characters and open its bank | [Characters](#characters) knows what everybody has, and your quests find it there |
+| "Scan prices" at the auction house | prices in tooltips, the cheapest way for your quests, and what your bags are worth |
+| Turn on [AutoHeroBoard](#autoheroboard) with `/be toggle` | contracts come and go by themselves, see [below](#could-this-count-as-automation) |
+| Paste your [talents](#talents) and your [echo build](#echo-build) | the Twink helper and the marks in the Echoes window know what you want |
+| Try the [info bar](#info-bar) with `/be bar` | Soul Ashes, dungeons, raids and quick buttons at the edge of the screen |
+
+</details>
+
+<details>
+<summary><b>Updating, Git and other addons</b></summary>
+
+Overwrite the folder, your settings are kept. With Git, clone the repository into `Interface\AddOns` and update with
+`git pull`:
+
+```
+git clone https://github.com/b0ykoe/BetterEbon.git
+```
+
+BetterEbon needs nothing but the Ebonhold client. Do not run it together with EbonAPI's AutoCallboard: both would accept
+contracts.
+
+</details>
+
+## Could this count as automation?
+
+> [!WARNING]
+> BetterEbon is not an official addon of Ebonhold, and the [rules of the server](https://project-ebonhold.com/rules) forbid bots,
+> scripts and automation. Some functions do several steps without a click for each, so they could count as that. **I am going to
+> have the Ebonhold team check them. That is still open:** until then, use them at your own risk, or leave them off.
+
+None of them runs before you turn it on or start it, and BetterEbon works without them: you do the same steps by hand then.
+
+| Function | What it does by itself | Why it could count as automation |
+| --- | --- | --- |
+| [AutoHeroBoard](#autoheroboard) | accepts and turns in contracts | does that without a click for each contract, as long as it is on |
+| "Auto" of the [contract bar](#contract-bar) | searches in the Dungeon Finder and leaves a wrong dungeon | repeats that until the right one comes; only "Enter" is yours |
+| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes | decides for you and spends Orbs and rerolls, as many as you allow |
+| [Auto banish](#echo-draws) | banishes echoes that come up often and are not in your build | uses up banishes without a click, while "Auto" of Match run is on |
+| ["Disenchant all"](#loot-cards) | disenchants the loot cards of every choice that waits | one click and one question for any number of choices |
+| [Always on](#always-on) | puts new talent points into your build | spends them without a click, also after a logout |
+
+Three more are smaller. "Scan prices" at the [auction house](#auction-house) does many searches after one click, but only reads.
+[Clean Up Bags](#clean-up-bags) sells or destroys everything you have marked with one click, and asks before it destroys. Your
+[action bars](#action-bars) get a spell of their template once you learn it.
+
+By itself, BetterEbon never moves or fights for you, buys something, or posts an auction or an ad. How each of these functions starts
+and ends is listed under [What goes on by itself](#what-goes-on-by-itself).
+
+## How the friends list works
+
+The game has a friends list for each character. BetterEbon has one for all of yours, and can link it with that of a friend:
+
+1. **You add somebody:** by the name of a character, from your target, from the game's own list, or by what they call themselves.
+2. **BetterEbon asks theirs** with a hidden message. Your friend sees a window with "Accept" and "Decline". If you have each other
+   in the list already, there is no question.
+3. **You are linked:** both of you see who is online, on which character, with level, class and zone. New characters are there by
+   themselves, and you can keep any of them to yourself.
+4. **You end it** whenever you like: "End the link" stops the exchange, "Remove" takes you off each other's list.
+
+Friends without BetterEbon can be in the list as well. Then you only see whether they are online.
+
+### Your data never leaves the Ebonhold server
+
+- **I run no server for it.** No website, no database, no statistics for me. All that BetterEbon sends are chat messages of the
+  game, most of them hidden: they go through the Ebonhold server to other players there, and nowhere else.
+- **Linked friends get** your "My name", the names, classes and levels of your characters, and your zone. Their BetterEbon keeps your
+  characters in its settings, as yours does with theirs.
+- **Other players with BetterEbon get** the number of your version. Whoever types exactly your "My name" also learns which character
+  you play right now; you can turn that off.
+- **Your computer keeps the rest:** gold, bags, prices, statistics, notes and nicknames are in the settings file of the addon and are
+  not sent. The name of your account is not even read.
+- **Only you can take something out:** with a code from [Export / Import](#export--import) that you give to somebody. The one link to
+  the web is the button "Open the download page" for a new version, which opens your browser.
+
+Everything that is sent, to whom, and how to turn it off: [What leaves your computer](#what-leaves-your-computer). Every detail of the
+list: [Friends](#friends).
+
+## Other addons that do the same
+
+BetterEbon is not the only one. In the `addon` channel of the Ebonhold Discord there are several addons that do the same, or a part
+of it:
+
+| Addon | What it is for | The same in BetterEbon |
+| --- | --- | --- |
+| **EbonAPI** | a whole set of addons, among them for the Call Board, builds, action bars, bags and bank | [AutoHeroBoard](#autoheroboard), [Echo Build](#echo-build), [Action Bars](#action-bars) |
+| **EchoPicker** | the echoes of your run | [Echo Build](#echo-build) with "Match run" |
+| **Material Grabber** | select a recipe and click "Grab materials": it counts what is in your bags, pulls what is missing from your Personal, Extended and Warband Bank, and tells you what you still need | [Craft list](#craft-list) and [Quest Summary](#quest-summary) |
+
+**What BetterEbon does differently** is how it is built. It aims for a clean, simple structure, and I try to make every
+feature as easy and simple to use as I can:
+
+- **Simple:** one window with one entry for each topic, the same look everywhere, a short setup at the start, and every option says
+  what it does.
+- **Configurable to the bone:** the rules for contracts, what counts as mandatory in your echo build, every value of the info bar, every
+  color, every list and every bar. You do not have to touch any of it.
+
+Take what suits you best. Only do not let two addons do the same job at the same time: with EbonAPI's AutoCallboard, for example, both
+would accept contracts.
+
+## I want to ...
+
+| I want to ... | Go to | Open it with |
+| --- | --- | --- |
+| **Quests** | | |
+| get everything my quests need | [Quest Summary](#quest-summary) | `/be mats` |
+| have contracts accepted and turned in for me | [AutoHeroBoard](#autoheroboard) | `/be settings` |
+| craft what my quests ask for | [Craft list](#craft-list) | your profession |
+| get rid of a whole pile of quests | [Mass Abandon](#mass-abandon) | `/be abandon` |
+| **Dungeons and raids** | | |
+| get into the dungeon of my Spirit Healer's contract | [Contract bar](#contract-bar) | comes up by itself |
+| know how many dungeons I have left this hour | [Dungeon limit](#dungeon-limit) | comes up by itself |
+| find the nearest Demonic Portal | [Demonic Portals](#demonic-portals) | `/be portals` |
+| travel to a raid with one click | [Waystones and raids](#waystones-and-raids) | `/be waystones` |
+| see which bosses I can still loot | [Characters](#characters) | `/be chars` |
+| disenchant all my loot cards | [Loot cards](#loot-cards) | "Disenchant all" beside "Pass" |
+| **Gold and bags** | | |
+| buy cheaply and sell well | [Auction house](#auction-house) | the auction house |
+| empty my bags | [Clean Up Bags](#clean-up-bags) | `/be clean` |
+| know what an item is worth | [Prices in tooltips](#auction-house) | point at it |
+| find an item on one of my characters | [Characters](#characters) | `/be chars` |
+| **My character** | | |
+| start a new character with my builds | [Twink Helper](#twink-helper) | `/be new` |
+| learn my talents by a link | [Talents](#talents) | `/be talents` |
+| bring my run in line with an echo build | [Echo Build](#echo-build) | `/be echoes` |
+| know which echo is worth a banish | [Echo Draws](#echo-draws) | `/be draws` |
+| learn the affixes I miss, and put them on the right piece | [Affixes](#affixes) | `/be affixes`, `/be plan` |
+| have the same action bars on another character | [Action Bars](#action-bars) | `/be bars` |
+| give somebody my whole setup | [Export / Import](#export--import) | `/be share` |
+| see what a node of the skill tree brings and costs | [Skill tree and Node Ranks](#skill-tree-and-node-ranks) | `/be ranks` |
+| **Everything else** | | |
+| know what I earn in an hour | [Statistics](#statistics) | `/be stats` |
+| have one friends list on all characters | [Friends](#friends) | `/be friends` |
+| post an ad for my run, and note who has paid | [Messages & Notes](#messages--notes) | `/be messages` |
+| have Soul Ashes, quests and FPS in view | [Info bar](#info-bar) | `/be bar` |
+
+## Where is what
+
+![Where BetterEbon puts things on the screen](docs/where-is-what.svg)
+
+<div align="center"><sub>A drawing, not a screenshot: the values are made up, and nobody has all of it open at once.</sub></div>
+
+### On the screen
+
+| | What | When it is there | Turn it on or off |
+| --- | --- | --- | --- |
+| **1** | [Info bar](#info-bar), with quick buttons at its left end | off at first | `/be bar` |
+| **2** | Minimap button: a click opens the window, a right click a small menu, a shift click turns AutoHeroBoard on or off | always | Options |
+| **3** | [Dungeon limit](#dungeon-limit) | at level 80, once you have done a dungeon this hour | `/be dungeons` |
+| | [Contract bar](#contract-bar) | with a Spirit Healer's contract for a dungeon | `/be contract` |
+| | [Portal bar](#demonic-portals) | outdoors while a portal is open, off at first | `/be portals` |
+| **4** | [Side window](#side-window) with five tabs | by itself below level 80 | `/be side` |
+| **5** | The BetterEbon window, see below | when you open it | `/be` |
+| **6** | Our icon and our lists in [other windows](#in-other-windows) | with that window | Options, or our icon |
+| **7** | [Prices](#auction-house) in the tooltip of every item | once you have searched or scanned it | Options |
+
+Bars and windows can be dragged where you like. Three more bars are only there while something runs: "Match run" for your
+[echoes](#echo-build), "Disenchant all" for your [loot cards](#loot-cards), and a [timer](#messages--notes).
+
+### In the BetterEbon window
+
+`/be` or a click on the minimap button. The topics are at the left side, and some have tabs.
+
+| Topic | Tabs | What it is for |
+| --- | --- | --- |
+| **Quests** | | |
+| [Quest Summary](#quest-summary) | | what your quests still need, and where to get it |
+| [AutoHeroBoard](#autoheroboard) | Rules, Custom List | contracts, accepted and turned in for you |
+| [Mass Abandon](#mass-abandon) | | many quests gone at once |
+| **Character** | | |
+| [Twink Helper](#twink-helper) | | everything for a character that levels |
+| [Talents](#talents) | | talents by a link of the talent calculator |
+| Echoes | [Echo Build](#echo-build), [Echo Draws](#echo-draws) | your run against a build, and what to banish |
+| [Affixes](#affixes) | To Learn, Affix Plan, Copy Affixes | which to learn, where to put them, copies to trade |
+| [Action Bars](#action-bars) | | templates for your bars |
+| [Clean Up Bags](#clean-up-bags) | Sell, Destroy | what you do not need, sold or destroyed at once |
+| [Waystones](#waystones-and-raids) | Toolbelt, Raids | travelling, with your notes |
+| **Account** | | |
+| [Characters](#characters) | | gear, gold, raids, bags and banks of all characters |
+| [Statistics](#statistics) | | what you earn, and what is worth your time |
+| [Friends](#friends) | | one list for all characters |
+| [Node Ranks](#skill-tree-and-node-ranks) | | what any rank brings and costs |
+| [Messages & Notes](#messages--notes) | Messages, Player Notes | ads and calls with one click, and who has paid |
+| **BetterEbon** | | |
+| [Options](#options-and-colors) | General, Windows, Colors | everything to turn on and off |
+| [Info Bar](#info-bar) | Values, Quick Buttons | what the bar shows |
+| [Export / Import](#export--import) | Export, Import | your setup as a code or a template |
+
+### In other windows
+
+| When you open ... | you find ... |
+| --- | --- |
+| the auction house | a list with the pages [Quests, Affixes, Echoes, Buy and Sell](#auction-house) |
+| a merchant | the [shopping list](#shopping-list), and the button ["Sell marked"](#clean-up-bags) |
+| your bank | the [bank list](#quest-summary), and the button "Pull from bank" |
+| a profession | the [craft list](#craft-list), and the button "Craft for quests" |
+| the quest log | boxes and buttons to [abandon many quests](#mass-abandon) |
+| the Hero's Call Board | the pages of [AutoHeroBoard](#autoheroboard), Mass Abandon and the Quest Summary, and boxes in its list |
+| the Spirit Healer's contracts | whether the Dungeon Finder can [bring you there](#contract-bar) |
+| the world map | every open [Demonic Portal](#demonic-portals) of the continent |
+| the skill tree | a better [search, rings and tooltips](#skill-tree-and-node-ranks) |
+| the Echoes window | marks for what [fits your build](#echo-build) |
+| a choice of echoes | a button above each card, and ["Match run"](#echo-build) |
+| your loot cards | ["Disenchant all"](#loot-cards) beside "Pass" |
+| the friends window | your [friends of all characters](#friends) |
+| the talents, or an Enchanted Anvil | our icon, which opens [Talents](#talents) or the [Affix Plan](#affixes) |
+
+### Good to know everywhere
+
+- **Our icon** beside the cross of a window shows or hides our list there, or opens the page that belongs to it.
+- **Point at anything** to read what it does. What a click does is written in green.
+- **The gear** at the top of our windows, lists and bars leads to the options, or to the page that belongs there.
+- **A cross** closes a window, or turns a list or a bar off. Its tooltip says how to bring it back.
 
 ## Features
 
-### AutoHeroBoard
+Each one in short. Click "All details" to read everything about it.
 
-Accepts and turns in Hero's Call Board contracts for you. It is off until you turn it on.
+**Quests:** [Quest Summary](#quest-summary) · [Craft list](#craft-list) · [Shopping list](#shopping-list) ·
+[AutoHeroBoard](#autoheroboard) · [Mass Abandon](#mass-abandon)<br>
+**Dungeons and raids:** [Contract bar](#contract-bar) · [Dungeon limit](#dungeon-limit) · [Demonic Portals](#demonic-portals) ·
+[Waystones and raids](#waystones-and-raids) · [Loot cards](#loot-cards)<br>
+**Gold and bags:** [Auction house](#auction-house) · [Clean Up Bags](#clean-up-bags)<br>
+**Your character:** [Side window](#side-window) · [Twink Helper](#twink-helper) · [Talents](#talents) ·
+[Echo Build](#echo-build) · [Echo Draws](#echo-draws) · [Affixes](#affixes) · [Action Bars](#action-bars) ·
+[Export / Import](#export--import) · [Skill tree and Node Ranks](#skill-tree-and-node-ranks)<br>
+**Your account:** [Characters](#characters) · [Statistics](#statistics) · [Friends](#friends) ·
+[Messages & Notes](#messages--notes)<br>
+**The addon itself:** [Info bar](#info-bar) · [Options and colors](#options-and-colors)
 
-- **Current instance:** takes the contracts of the dungeon or raid you are in.
-- **Current area:** takes the open world contracts around you, within 200 to 1500 yards or in the whole
-  zone, the nearest first. More are taken as you move.
-- **Custom List:** takes only the contracts you checked. Search them by name, area or reward, for
-  example `weekly artisan soul`.
-- **Repeat:** takes a contract again right after it was turned in, as long as the board offers it.
-- **Leaving:** asks, abandons or keeps unfinished contracts when you leave an instance or area.
-- **Waiting:** the contracts of an instance are accepted only after you have been in it for some seconds, so you do
-  not collect those of an instance you leave right away. The question about unfinished ones comes when you search
-  again in the Dungeon Finder, or some seconds after you left, but never in the middle of the next instance.
-- **Contract only:** while you hold a Spirit Healer's contract for a dungeon, the board contracts of other dungeons
-  are left alone, and those of the right one are accepted at once. See the contract bar below.
-- Contracts that cost gold are never touched.
-
-The server accepts and turns in contracts only next to a Hero's Call Board, or anywhere once you own the
-Toolbelt's Call Board.
-
-### Contract bar
-
-For a Spirit Healer's contract like "Kill every boss of Maraudon", while the Dungeon Finder only knows random
-dungeons.
-
-- A small bar has the next step on one button: "Search" outside, "Enter" for the invitation, "Leave" in another
-  dungeon.
-- "Auto" searches and leaves by itself until you are in the right dungeon. The invitation still needs your click on
-  "Enter", the game does not let an addon answer it. Auto is off until you click it, and stops when you click it
-  again, close the bar, decline an invitation, leave the queue, die or have used up the dungeons of the hour.
-- "Tier" sets the difficulty of the search: Normal, or any Torment you have unlocked. It is the same setting as in the
-  Dungeon Finder. That one asks "Queue at Torment X?" before every search above Normal; the bar answers it for you,
-  because the tier stands right beside its button. It cannot be changed while you search or while Auto runs.
-- If the Dungeon Finder hangs, the button leads out of it: "Cancel" gives up a search or an invitation that does not come,
-  "Enter" goes in once more if you have accepted but are still outside. What the game still holds from the dungeon you have
-  just left can go at once, without waiting for it to run out. After a loading screen the finder needs a moment, then the
-  button says so. Point at it to read why the last try did not work.
-- The screen tells you when you are in the right dungeon.
-- The Spirit Healer's window says on each contract whether the Dungeon Finder can bring its dungeon to you: "In finder",
-  "From level 22", "Up to level 30", "Locked" or "Not in finder". Point at it, or at the bar, for the reason. So you
-  know before you take it.
-- Want to stay in another one? A second button accepts its board contracts anyway, for this visit.
-- Drag the bar where you like. Its cross closes it for this visit or this contract, `/be contract` turns it on
-  or off.
-
-### Dungeon limit
-
-From level 80 on, the server lets your account do ten dungeons in any hour. Raids do not count.
-
-- A small bar shows how many you had this hour and when the next one comes back. Once you have used them all, it
-  counts down by the second, and a line in the chat tells you when you can go on.
-- Point at it for the list: which dungeons they were, and when each one comes back.
-- "Reset" resets your dungeons, like "Reset all instances" in the menu of your portrait: all bosses are back the next time
-  you walk in. The first click turns the button into "OK?", a second one within four seconds does it. Point at it to see
-  which dungeons you have begun or cleared, as far as the server names them. The chat says what was reset. It is gray
-  inside a dungeon, when somebody else leads your group, in a group of the Dungeon Finder, and after a reset until you
-  have been in a dungeon again; in a group only for half a minute, since the others can go in without you. It does not
-  give back a dungeon of the hour.
-- In a group, the first click on "Reset" names who is still in a dungeon and where, and "OK?" turns red. A second click
-  resets all the same, but the game leaves out a dungeon somebody is in. Point at "Reset" to see it without a click. For
-  whoever is offline nobody can tell. "Reset: is everybody out?" under Options turns this off.
-- "Reset: tell the group" under Options writes into the group chat what was reset, once for each reset and only after the
-  game has confirmed it. It is off until you turn it on. Both also hold for "Reset dungeons" on the info bar.
-- It is there only while there is something to show. Drag it where you like, its cross or `/be dungeons` turns it off.
-
-### Demonic Portals
-
-- The world map marks every Demonic Portal that is open on your continent, on the map of a zone and on that of the
-  continent. The server's own map only shows those you have come across.
-- `/be portals` brings up a small bar: an arrow to the nearest open portal, its zone and how far it is. Point at it for
-  the next ones.
-- Click a mark on the map to go to that portal instead. Another click on it, or a right click on the bar, leads back to
-  the nearest one.
-- "Travel" takes you to a waystone you have discovered: the one with the shortest way left to an open portal, or to the
-  one you picked. Point at it to see where it goes. It is gray while you are closer than any waystone.
-- After a fight at a portal, the bar counts down "Drained by the Rift", the time until you can fight at another one.
-- Nothing travels by itself. The bar is there outdoors, while a portal is open. Drag it where you like, its cross or
-  `/be portals` turns it off.
-
-### Loot cards
-
-The server's own "Card Loot Setting" can disenchant boss loot, but it keeps upgrades and does nothing about the choices
-that are waiting already. "Disenchant all", beside "Pass" below the loot cards, takes all and everything.
-
-- It goes through every choice that waits, one after the other, and goes on with new ones until you stop it or log out.
-  **Upgrades and gear caches are disenchanted, too**, and that cannot be undone. It asks once before it starts.
-- Of each choice it disenchants the piece of the highest quality, the others are lost, as with every pick. You need
-  Enchanting. A choice with something that cannot be disenchanted is left to you, then it goes on.
-- You can also start it from the "Card Loot Setting" itself: right click on your portrait or on the bag, or `/lootmode`.
-- While it runs, a bar counts what is done and what is left, with a button to stop it. It also stops when you close the
-  cards, when your bags are full, or when you choose another "Card Loot Setting".
-- It sets the server's setting to "Always choose" while it runs, and brings yours back afterwards, after a logout with
-  your next login.
-- "Skip Card Animations" below the cards makes it a good deal faster.
-- The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
-
-### Mass Abandon
-
-- Checkboxes for every quest and for whole areas, right in the quest log, in the Hero's Call Board and in
-  the BetterEbon window. All three share one selection.
-- Quick selection of all quests, unfinished quests or contracts.
-- The confirmation lists the quests by name.
+---
 
 ### Quest Summary
+
+`/be mats` · also beside the auction house and in the Hero's Call Board
+
+Adds up everything your quests need and takes off what is in your bags, in your banks and on your other characters. For the
+rest it finds the cheapest way: buy it ready made, craft it, or a part of each. **One click on an item gets it**, from the
+bank, the merchant or the auction house.
+
+Beside your bank, the "Bank list" shows what your quests need from there, and "Pull from bank" takes all of it out.
+
+<details>
+<summary><b>All details</b></summary>
 
 - Adds up every material your quests need and subtracts what is in your bags and banks: your own bank, the Extended
   Bank and the Warband Bank.
@@ -165,11 +344,255 @@ that are waiting already. "Disenchant all", beside "Pass" below the loot cards, 
 - Remembers what every item you searched costs, also for several pieces: the cheapest auctions added up. An auction is
   only sold as a whole, so in the end you may pay a little more for a stack that is larger than what you need.
 
+</details>
+
+### Craft list
+
+Beside your profession window · `/be craft` turns it on or off
+
+What your quests still want crafted, from all professions, with the materials for it. One click crafts one recipe. Below it is
+a wishlist for whatever you craft often, and a search for any recipe with what it needs.
+
+<details>
+<summary><b>All details</b></summary>
+
+- Sits beside the profession window and lists what your quests still want crafted, from all professions. What is in your
+  bags or banks already is not crafted again. The sources are those of the Quest Summary.
+- A click crafts as many as are missing, or as your materials are enough for. For another profession, the first click
+  opens it and selects the recipe, the second one crafts.
+- Materials you craft yourself have rows of their own, see "Craft chains" of the [Quest Summary](#quest-summary). What the quests want and is
+  cheaper to buy ready made is not listed; the heading says how many items that are.
+- Every row says whether you have the materials: "ready", "only 4", "in your bank", "parts first" if all it lacks can be
+  crafted, or "no materials". Point at it for the details.
+- "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession, the
+  materials for it first. It says before what and how many.
+- Your wishlist below it is for whatever you craft often: select a recipe, set the number beside "Create" and click "Add
+  selected recipe". A click crafts that many. Every character has its own.
+- The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and
+  most enchantments are found once you have opened their profession since the login.
+- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it
+  needs: how many you have, what is in your bank, which of your other characters have some, what a vendor sells, and
+  what the rest costs in the auction house. Set how many you want there, and put it on your wishlist or take it off.
+- A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
+  shows how to craft it, if somebody can.
+- One click crafts one recipe, nothing starts by itself. In combat the list does not change until the fight is over.
+- `/be craft` or Options turns the list and the button off.
+
+</details>
+
+### Shopping list
+
+Beside a merchant · `/be vendor` turns it on or off
+
+- Comes up beside a merchant who sells something your quests or your wishlist still need, and only then.
+- Every row says how many you miss and what they cost. One click buys them, each item with a click of its own.
+- Only things sold for money are on it. What is in your bags or banks already is not bought again.
+- Its cross, our icon in the merchant's window, `/be vendor` or Options turns it off.
+
+### AutoHeroBoard
+
+`/be settings` · `/be toggle` turns it on or off · also in the Hero's Call Board
+
+Accepts and turns in Hero's Call Board contracts for you. It is off until you turn it on.
+
+- **Two modes:** the contracts of the place you are in, or only those you have checked on the Custom List.
+- **It keeps order:** you choose what happens to unfinished contracts when you leave: ask, abandon or keep.
+- **It costs nothing:** contracts that cost gold are never touched.
+
+![The rules of AutoHeroBoard inside the Hero's Call Board](docs/call-board.png)
+
+<details>
+<summary><b>All details</b></summary>
+
+- **Current instance:** takes the contracts of the dungeon or raid you are in.
+- **Current area:** takes the open world contracts around you, within 200 to 1500 yards or in the whole
+  zone, the nearest first. More are taken as you move.
+- **Custom List:** takes only the contracts you checked. Search them by name, area or reward, for
+  example `weekly artisan soul`.
+- **Repeat:** takes a contract again right after it was turned in, as long as the board offers it.
+- **Leaving:** asks, abandons or keeps unfinished contracts when you leave an instance or area.
+- **Waiting:** the contracts of an instance are accepted only after you have been in it for some seconds, so you do
+  not collect those of an instance you leave right away. The question about unfinished ones comes when you search
+  again in the Dungeon Finder, or some seconds after you left, but never in the middle of the next instance.
+- **Contract only:** while you hold a Spirit Healer's contract for a dungeon, the board contracts of other dungeons
+  are left alone, and those of the right one are accepted at once. See the [contract bar](#contract-bar).
+- Contracts that cost gold are never touched.
+
+The server accepts and turns in contracts only next to a Hero's Call Board, or anywhere once you own the
+Toolbelt's Call Board.
+
+</details>
+
+### Mass Abandon
+
+`/be abandon` · also in the quest log and in the Hero's Call Board
+
+- Checkboxes for every quest and for whole areas, right in the quest log, in the Hero's Call Board and in
+  the BetterEbon window. All three share one selection.
+- Quick selection of all quests, unfinished quests or contracts.
+- The confirmation lists the quests by name.
+
+### Contract bar
+
+Comes up with a Spirit Healer's contract for a dungeon · `/be contract` turns it on or off
+
+For a Spirit Healer's contract like "Kill every boss of Maraudon", while the Dungeon Finder only knows random dungeons. The bar
+has the next step on one button: search, enter, or leave a wrong dungeon. "Auto" searches and leaves by itself until you are in
+the right one, and only "Enter" is left to you.
+
+<details>
+<summary><b>All details</b></summary>
+
+- A small bar has the next step on one button: "Search" outside, "Enter" for the invitation, "Leave" in another
+  dungeon.
+- "Auto" searches and leaves by itself until you are in the right dungeon. The invitation still needs your click on
+  "Enter", the game does not let an addon answer it. Auto is off until you click it, and stops when you click it
+  again, close the bar, decline an invitation, leave the queue, die or have used up the dungeons of the hour.
+- "Tier" sets the difficulty of the search: Normal, or any Torment you have unlocked. It is the same setting as in the
+  Dungeon Finder. That one asks "Queue at Torment X?" before every search above Normal; the bar answers it for you,
+  because the tier stands right beside its button. It cannot be changed while you search or while Auto runs.
+- If the Dungeon Finder hangs, the button leads out of it: "Cancel" gives up a search or an invitation that does not come,
+  "Enter" goes in once more if you have accepted but are still outside. What the game still holds from the dungeon you have
+  just left can go at once, without waiting for it to run out. After a loading screen the finder needs a moment, then the
+  button says so. Point at it to read why the last try did not work.
+- The screen tells you when you are in the right dungeon.
+- The Spirit Healer's window says on each contract whether the Dungeon Finder can bring its dungeon to you: "In finder",
+  "From level 22", "Up to level 30", "Locked" or "Not in finder". Point at it, or at the bar, for the reason. So you
+  know before you take it.
+- Want to stay in another one? A second button accepts its board contracts anyway, for this visit.
+- Drag the bar where you like. Its cross closes it for this visit or this contract, `/be contract` turns it on
+  or off.
+
+</details>
+
+### Dungeon limit
+
+Comes up once you have done a dungeon · `/be dungeons` turns it on or off
+
+From level 80 on, the server lets your account do ten dungeons in any hour; raids do not count. The bar counts them, says when
+the next one is free, and has a button to reset your dungeons, which warns you if somebody of your group is still inside.
+
+<details>
+<summary><b>All details</b></summary>
+
+- A small bar shows how many you had this hour and when the next one comes back. Once you have used them all, it
+  counts down by the second, and a line in the chat tells you when you can go on.
+- Point at it for the list: which dungeons they were, and when each one comes back.
+- "Reset" resets your dungeons, like "Reset all instances" in the menu of your portrait: all bosses are back the next time
+  you walk in. The first click turns the button into "OK?", a second one within four seconds does it. Point at it to see
+  which dungeons you have begun or cleared, as far as the server names them. The chat says what was reset. It is gray
+  inside a dungeon, when somebody else leads your group, in a group of the Dungeon Finder, and after a reset until you
+  have been in a dungeon again; in a group only for half a minute, since the others can go in without you. It does not
+  give back a dungeon of the hour.
+- In a group, the first click on "Reset" names who is still in a dungeon and where, and "OK?" turns red. A second click
+  resets all the same, but the game leaves out a dungeon somebody is in. Point at "Reset" to see it without a click. For
+  whoever is offline nobody can tell. "Reset: is everybody out?" under Options turns this off.
+- "Reset: tell the group" under Options writes into the group chat what was reset, once for each reset and only after the
+  game has confirmed it. It is off until you turn it on. Both also hold for "Reset dungeons" on the info bar.
+- It is there only while there is something to show. Drag it where you like, its cross or `/be dungeons` turns it off.
+
+</details>
+
+### Demonic Portals
+
+`/be portals` turns the bar on or off · marks on the world map
+
+An arrow to the nearest open portal, how far it is, and "Travel" to the waystone next to it. The world map marks every portal
+that is open on your continent, also those you have not come across.
+
+<details>
+<summary><b>All details</b></summary>
+
+- The world map marks every Demonic Portal that is open on your continent, on the map of a zone and on that of the
+  continent. The server's own map only shows those you have come across.
+- `/be portals` brings up a small bar: an arrow to the nearest open portal, its zone and how far it is. Point at it for
+  the next ones.
+- Click a mark on the map to go to that portal instead. Another click on it, or a right click on the bar, leads back to
+  the nearest one.
+- "Travel" takes you to a waystone you have discovered: the one with the shortest way left to an open portal, or to the
+  one you picked. Point at it to see where it goes. It is gray while you are closer than any waystone.
+- After a fight at a portal, the bar counts down "Drained by the Rift", the time until you can fight at another one.
+- Nothing travels by itself. The bar is there outdoors, while a portal is open. Drag it where you like, its cross or
+  `/be portals` turns it off.
+
+</details>
+
+### Waystones and raids
+
+`/be waystones` · the tabs "Waystones" and "Raids" of the side window
+
+The ten waystones of your Toolbelt, each with a note of your own, and **one click to each raid** that is open on the realm.
+Highlight a raid, and messages in the chat that name it get a color of their own.
+
+<details>
+<summary><b>All details</b></summary>
+
+The page "Waystones" has two tabs, "Toolbelt" with the ten places the server's Toolbelt has for waystones, and "Raids". The
+side window has the same two, `/be waystones` opens it there.
+
+**Toolbelt**
+
+- A click travels to the waystone. An empty place opens the Toolbelt, where you choose what is in it.
+- Each has room for a short note, for example which boss is near it. The note belongs to the waystone and is there for all your
+  characters. The menu of the icon "Waystones" on the info bar shows it, too.
+- "Export / Import" takes places and notes to another character, or to a friend.
+
+**Raids**
+
+- All raids that are open on the realm. A click travels to the waystone next to it, without a place in the Toolbelt. It is gray
+  as long as you have not discovered that waystone. Point at a raid to see which bosses you have looted this week.
+- "Highlight" behind a raid: messages that name it get a color of their own, and the raid lights up in the list for a minute, so
+  it is one click to go there. It is off until you pick a raid.
+- Each raid has the words it goes by, for example "naxx" or "ulda", and you can change them. A word counts on its own or with a
+  number, so "icc" is also in "ICC25". Links in a message do not count.
+- The page also has the boxes for the chats it looks at: channels with say and yell, party, raid, guild.
+
+</details>
+
+### Loot cards
+
+"Disenchant all" beside "Pass" below the loot cards
+
+The server's own "Card Loot Setting" can disenchant boss loot, but it keeps upgrades and does nothing about the choices that are
+waiting already. "Disenchant all" takes all and everything, **upgrades and gear caches included**, after one question.
+<sup>[at your own risk](#could-this-count-as-automation)</sup>
+
+<details>
+<summary><b>All details</b></summary>
+
+- It goes through every choice that waits, one after the other, and goes on with new ones until you stop it or log out.
+  **Upgrades and gear caches are disenchanted, too**, and that cannot be undone. It asks once before it starts.
+- Of each choice it disenchants the piece of the highest quality, the others are lost, as with every pick. You need
+  Enchanting. A choice with something that cannot be disenchanted is left to you, then it goes on.
+- You can also start it from the "Card Loot Setting" itself: right click on your portrait or on the bag, or `/lootmode`.
+- While it runs, a bar counts what is done and what is left, with a button to stop it. It also stops when you close the
+  cards, when your bags are full, or when you choose another "Card Loot Setting".
+- It sets the server's setting to "Always choose" while it runs, and brings yours back afterwards, after a logout with
+  your next login.
+- "Skip Card Animations" below the cards makes it a good deal faster.
+- The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+
+</details>
+
 ### Auction house
 
-A list beside the auction house with five pages: "Quests" is the Quest Summary, "Affixes" and "Echoes" are described
-below, and two more buy and sell. Its cross, our icon beside the cross of the auction house, `/be auction` or
-Options turns it off.
+Beside the auction house · `/be auction` turns it on or off
+
+| Page | What it does |
+| --- | --- |
+| Quests | the [Quest Summary](#quest-summary): a click searches what you still need |
+| Affixes | the [affixes](#affixes) you have not learned yet |
+| Echoes | the tomes your [echo build](#echo-build) still needs |
+| **Buy** | buys up to an amount or a gold limit, always the cheapest, one click for each auction |
+| **Sell** | puts your items into the form of the game, with stacks and a price below the others, one click for each item |
+
+"Scan prices" at the bottom looks up many items at once. From then on **the tooltip of an item says what it costs**, wherever
+you point at it.
+
+![The list beside the auction house on its page "Affixes", and in front of it the page "Sell"](docs/auction-house.png)
+
+<details>
+<summary><b>All details</b></summary>
 
 - **Buy** shops up to a limit: an amount, an amount of gold, or both. You can also set the most you want to pay for each.
   Click an item on the page "Quests" and then open "Buy": it goes on with that item and how many you miss. "Next of my
@@ -206,16 +629,20 @@ Options turns it off.
   "Auctions".
 - Nothing is bought or posted by itself: each time it takes your click.
 
-### Shopping list
-
-- Comes up beside a merchant who sells something your quests or your wishlist still need, and only then.
-- Every row says how many you miss and what they cost. One click buys them, each item with a click of its own.
-- Only things sold for money are on it. What is in your bags or banks already is not bought again.
-- Its cross, our icon in the merchant's window, `/be vendor` or Options turns it off.
+</details>
 
 ### Clean Up Bags
 
-`/be clean` or "Clean Up Bags" in the BetterEbon window has two tabs for what you do not need.
+`/be clean` to sell, `/be destroy` to destroy · "Sell marked" below a merchant's window
+
+Mark what you do not need. At a merchant **one click sells all of it**. What no merchant buys you mark on the second tab, and
+after a last look at the list it is destroyed at once. Marks stay, so the next one of the same item is marked, too.
+
+**Protected and never touched:** quest items, what your quests and your wishlist need, gear with an affix you have not learned,
+equipment sets, legendary items, and whatever you right click.
+
+<details>
+<summary><b>All details</b></summary>
 
 - **Sell** lists what a merchant buys, with what all of it brings. A click marks an item, a second one takes the mark back.
   - At a merchant one click on "Sell marked" sells every marked stack, one after the other. The button is on the page and below
@@ -243,94 +670,21 @@ Options turns it off.
 - "Sell junk" of the server's Toolbelt is something else: it sells by the rules you have set there.
 - Options turns the button below the merchant's window off.
 
-### Craft list
-
-- Sits beside the profession window and lists what your quests still want crafted, from all professions. What is in your
-  bags or banks already is not crafted again. The sources are those of the Quest Summary.
-- A click crafts as many as are missing, or as your materials are enough for. For another profession, the first click
-  opens it and selects the recipe, the second one crafts.
-- Materials you craft yourself have rows of their own, see "Craft chains" of the Quest Summary. What the quests want and is
-  cheaper to buy ready made is not listed; the heading says how many items that are.
-- Every row says whether you have the materials: "ready", "only 4", "in your bank", "parts first" if all it lacks can be
-  crafted, or "no materials". Point at it for the details.
-- "Craft for quests", a button in the profession window, crafts the next item for your quests in this profession, the
-  materials for it first. It says before what and how many.
-- Your wishlist below it is for whatever you craft often: select a recipe, set the number beside "Create" and click "Add
-  selected recipe". A click crafts that many. Every character has its own.
-- The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and
-  most enchantments are found once you have opened their profession since the login.
-- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it
-  needs: how many you have, what is in your bank, which of your other characters have some, what a vendor sells, and
-  what the rest costs in the auction house. Set how many you want there, and put it on your wishlist or take it off.
-- A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
-  shows how to craft it, if somebody can.
-- One click crafts one recipe, nothing starts by itself. In combat the list does not change until the fight is over.
-- `/be craft` or Options turns the list and the button off.
-
-### Affixes
-
-- Lists every affix you have not learned yet, by kind. Search it by name or effect, and leave out what
-  only other classes can use.
-- Choose the rank you want, for example only V, or III or better.
-- One click searches the auction house for items with the affix, a right click for all of its ranks. The
-  list also sits beside the auction house window.
-- Remembers the lowest buyout and adds the cost of extracting the affix.
-- Missing affixes on your wishlist (see Affix Plan) come first, in the rank a pasted list asks for.
-- Shows which missing affixes are already in your bags. The bank and the mailbox are not looked at.
-
-### Affix Plan
-
-- Shows the affix on every piece you wear, and all affixes you have learned.
-- Rates every affix for your class, specialization and role. The role follows your talents, or you choose
-  damage, tank or healing. The ratings are an estimate made from what the affixes do, not measured.
-- Not every slot takes every affix: the plan spreads yours so that they do the most for you, counts an affix
-  on a two-handed weapon twice, and names the pieces that stay free and the affixes that find no place.
-- "Worth getting" lists the affixes to learn next, the best first, with the piece each one is for and its
-  price. A click searches the auction house, a shift click for all ranks, a right click takes one off.
-- What you wear stays unless something clearly better fits. The rest is listed with the cost of engraving it.
-- "Engrave now" engraves the whole plan, or a single piece, while you wear it. It asks first and names every
-  step and the cost. The server needs you next to an Enchanted Anvil, unless you own the Toolbelt's Portable
-  Affix-Anvil.
-- A wishlist for what your build needs: search any affix of your class by name or effect, or browse all of
-  them, and click it. It gets its place first, learned or not, however it is rated. The list shows which
-  wishes you wear, which are still to be engraved or to get, and which find no piece.
-- **Paste a list** makes a whole list of affixes your wishlist, for example from a guide or a chat: one for each line, or
-  separated by commas.
-  - A rank behind a name, "Speed IV" or "Speed 4", is the one you want. A better one is fine, too, and the price is that
-    of the cheapest. Without a rank it is the highest.
-  - You see what it has read before anything changes. Comments are left out, "Head: Warding" works as well, and small
-    mistakes in a name are corrected and listed on their own, so that you can check them.
-  - "Not recognized" is on top: names no affix has, or that could be more than one, then with the names it could be.
-    Correct them in the text and it reads them again. The others are taken all the same.
-  - Use it as your new wishlist, or add it to the one you have. The text is kept for each character.
-- Right click leaves an affix out of the plan. That and the wishlist are kept for each character.
-
-### Copy Affixes
-
-- Puts affixes you have learned on spare gear, to trade it. You keep the affix.
-- "Copy all 42 - requires 37 items" counts what is still missing, split by kind with the slots that take it, and
-  what the engraving costs. A search by name or effect, the rank and the kind narrow it down.
-- Pairs the affixes with the gear in your bags: rare or, if you allow it, epic, not soulbound, without an affix or a
-  random enchantment. The cheapest goes first. The bank and the mailbox are not looked at.
-- "Engrave next" engraves one copy for each click. The affix, the item and the price stand below it before you
-  click. Every row has a button of its own, too. The server needs you next to an Enchanted Anvil, unless you own the
-  Toolbelt's Portable Affix-Anvil.
-- "Ready to trade" lists the copies in your bags. A shift click links one in the chat.
-- Right click leaves an affix out, shift right click an item you want to keep. That is kept for each character.
-- Affixes of other classes can only be engraved by a character of that class.
-- Should an engraving bind the item to you, it stops and says so.
+</details>
 
 ### Side window
+
+`/be side` · by itself for every character below level 80
 
 One small window at the side of the screen for what you want at hand while you play. It has a tab for each thing:
 
 | Tab | What it is for |
 | --- | --- |
-| Twink | what is left to do for a character that levels, see "Twink Helper" |
-| Waystones | the places of your Toolbelt with your notes, see "Waystones" |
-| Raids | one click to each raid, and raids to highlight in the chat, see "Waystones" |
-| Setups | your templates and your other characters of this class. "Load" takes such a setup over again, see "Export / Import" |
-| Messages | messages for the chat, and notes about the players you take along, see "Messages & Notes" |
+| Twink | what is left to do for a character that levels, see [Twink Helper](#twink-helper) |
+| Waystones | the places of your Toolbelt with your notes, see [Waystones and raids](#waystones-and-raids) |
+| Raids | one click to each raid, and raids to highlight in the chat, see [Waystones and raids](#waystones-and-raids) |
+| Setups | your templates and your other characters of this class. "Load" takes such a setup over again, see [Export / Import](#export--import) |
+| Messages | messages for the chat, and notes about the players you take along, see [Messages & Notes](#messages--notes) |
 
 - The button "Aa" beside the tabs switches between names and icons. The page "Options" has it as well.
 - It comes up by itself for every character below level 80. Its cross closes it for that character; `/be side`, the menu of the
@@ -342,18 +696,26 @@ One small window at the side of the screen for what you want at hand while you p
 
 ### Twink Helper
 
-For a character that levels: the page "Twink Helper" (`/be`, then "Twink Helper") has everything for it in one place.
+`/be twink` · the tab "Twink" of the side window
+
+What is left to do for a character that levels, a line and a button each for talents, echoes, banishes, affixes and action
+bars. When you log in with a new character, a setup offers to take over the builds of another one.
+
+<details>
+<summary><b>All details</b></summary>
 
 - **The tab "Twink"** of the side window has the next steps.
   A line each for talents, echoes, banishes, affixes and action bars says how far it is, and its button does the next step:
   "Put in 3" puts your free points into the build, "Engrave 2" engraves the affixes of your plan, "Load" brings the bars up to
   date. The button says before what it will do. Without anything to do it is gray.
-- The box beside talents and banishes lets that go on by itself, see "Always on" and "Auto banish" below.
+- The box beside talents and banishes lets that go on by itself, see [Always on](#always-on) and "Auto banish" under [Echo Draws](#echo-draws).
 - **A new character:** when you log in with one that was never played with BetterEbon, a setup comes up once. It takes over the
-  builds of another character of the same class, a template or a code (see "Export / Import"), and shows before what each part
+  builds of another character of the same class, a template or a code (see [Export / Import](#export--import)), and shows before what each part
   will do. Then it asks what shall go on by itself. `/be new` opens it at any time, "Ask on a new character" turns it off.
 
-### Always on
+</details>
+
+#### Always on
 
 For leveling: every new talent point goes into the build of the page "Talents", without a click. It does nothing where you
 have no build.
@@ -362,86 +724,45 @@ have no build.
   under Options, or with its icon on the info bar.
 - It stays on for this character until you turn it off, also after a reload or a logout. The chat names what it learns.
 - It never takes a talent point back. That is yours.
-- Echoes are not a part of it: "Auto" of "Match run" is started by hand, see "Echo Build" below.
+- Echoes are not a part of it: "Auto" of "Match run" is started by hand, see [Echo Build](#echo-build).
 - The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
 
 ### Talents
 
-Choose your talents in the talent calculator on project-ebonhold.com, copy the address of that page and paste it on the
-page "Talents" (`/be talents`, or our icon in the talent window).
+`/be talents` · our icon in the talent window
+
+Choose your talents in the talent calculator on project-ebonhold.com, copy the address of that page and paste it here. One click
+puts all your free points into the build, and "Change to build" moves points that are in the wrong place.
+
+<details>
+<summary><b>All details</b></summary>
 
 - "Learn 12 points" puts all your free talent points into the build with one click, each tree from top to bottom. Point at
   the button to see which talents these are.
 - "First" chooses the tree that gets your points first, for leveling. Without it that is the one with the most points.
 - "Always on: learn new points by itself" does the same whenever you get a new point, and with those that are free when you
   check it. It never takes a point back, and it waits while the talent window is open. It stays on for this character, for
-  every specialization that has a build, until you uncheck it. See "Always on" above.
+  every specialization that has a build, until you uncheck it. See [Always on](#always-on).
 - If you have points in talents the build does not want, "Change to build" takes them back and learns the build instead,
   in one go and without a reset. It says how many points that are and asks before. It does not work in combat.
 - The list shows every talent of the build with what you have and what it wants, and marks what can be learned now.
 - Each of your five specializations has a build of its own. A link for another class is refused.
 
-### Action Bars
-
-The page "Action Bars" (`/be bars`) keeps your bars as templates, for all your characters.
-
-- "Save my bars" keeps what is on all of your bars: spells, items, macros, mounts and small pets, and equipment sets, also
-  on the bars of your stances and forms and on the extra bar of the server's UI. Key bindings are not in it.
-- "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and asks once.
-  It works out of combat and not in a vehicle.
-- Spells come in the highest rank you have, unless you had put a lower one on your bars on purpose. What you have not
-  learned yet goes to its button by itself once you have learned it, if nothing else is there by then.
-- A macro this character does not have is made. There has to be room for it in your macro list.
-- "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
-  up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have
-  put there yourself stays. The first time it asks whether to replace your bars.
-- "Undo" brings back what was there before the last template, for each specialization. Another click changes it again.
-- The list shows every button of a template and what is missing, and why. A template of another class is of little use: its
-  spells are nothing you can learn.
-
-### Export / Import
-
-One code for your whole setup, for another character or somebody else, or a template for all of your characters: the page
-"Export / Import" with its tabs "Export" (`/be export`) and "Import" (`/be import`).
-
-- Check what you want in it: your echo build with your changes, the banish list with its setting, your talents, the wishlist
-  of your affix plan, the waystones of your Toolbelt with their notes, and your bars. The bars are those you have now or
-  one of your templates. Without a talent build it takes the talents you have learned.
-- "Export" writes the code, copy it with Ctrl+C. It is made short and has only letters and digits (Base64), so no chat or forum
-  breaks it. Your macros are in it with all of their text.
-- "Save as template" keeps the same for all characters of your account, under a name you choose. No code is needed for that.
-- The tab "Setups" of the side window loads a template, or another character of the same class, with one click. Point at "Load" to
-  see what each part of it will do. It also says when a template has changed since you loaded it.
-- On the tab "Import" choose where it comes from: a pasted code, a template, or another character of the same class. You see
-  what is in it and what each part will do before anything changes. Click a row to leave that part out, then "Import".
-- The bars become a template of the page "Action Bars", and it asks before it puts them on yours. If the code is from somebody else, read its macros
-  on the page "Action Bars" before you use them; it warns you if one of them runs a script.
-- Waystones you have not discovered yet are left out. The others are set one after the other, that takes a few seconds.
-- Echoes, banish list and talents are only taken by a character of the same class. A code that was cut off or changed is refused.
-
-### Waystones
-
-The page "Waystones" has two tabs, "Toolbelt" with the ten places the server's Toolbelt has for waystones, and "Raids". The
-side window has the same two, `/be waystones` opens it there.
-
-**Toolbelt**
-
-- A click travels to the waystone. An empty place opens the Toolbelt, where you choose what is in it.
-- Each has room for a short note, for example which boss is near it. The note belongs to the waystone and is there for all your
-  characters. The menu of the icon "Waystones" on the info bar shows it, too.
-- "Export / Import" takes places and notes to another character, or to a friend.
-
-**Raids**
-
-- All raids that are open on the realm. A click travels to the waystone next to it, without a place in the Toolbelt. It is gray
-  as long as you have not discovered that waystone. Point at a raid to see which bosses you have looted this week.
-- "Highlight" behind a raid: messages that name it get a color of their own, and the raid lights up in the list for a minute, so
-  it is one click to go there. It is off until you pick a raid.
-- Each raid has the words it goes by, for example "naxx" or "ulda", and you can change them. A word counts on its own or with a
-  number, so "icc" is also in "ICC25". Links in a message do not count.
-- The page also has the boxes for the chats it looks at: channels with say and yell, party, raid, guild.
+</details>
 
 ### Echo Build
+
+`/be echoes` · our icon in the server's Echoes window
+
+Paste an echo build, and BetterEbon compares your run with it: what fits, what is missing, what is too much. The Echoes window
+gets a green check or a red cross on every echo, and **every card of a choice says whether your build needs it**. "Match run"
+turns what does not fit into new choices, one Orb for each click, or by itself with "Auto".
+<sup>[at your own risk](#could-this-count-as-automation)</sup>
+
+![An example of an echo choice: one card is an upgrade, one is still needed, and one is too many](docs/echoes.png)
+
+<details>
+<summary><b>All details</b></summary>
 
 - Paste an echo build: the in-game code (`EBH1:...`) or the link of the website's Echo Builder.
 - "Change build" lets you vary it: the list then shows every echo of your class with a search. A click wants one more
@@ -501,10 +822,18 @@ side window has the same two, `/be waystones` opens it there.
 - "For" says whose build it is: all characters of your class share one, or this character has its own. Both are kept, so
   you can go back and forth. It stays saved, so there is no need to paste it again after a relog.
 
+</details>
+
 ### Echo Draws
 
-Which echoes keep coming up? `/be draws` or "Echo Draws" in the BetterEbon window counts every card you are offered, so
-you know what is worth a banish.
+`/be draws`
+
+Which echoes keep coming up? This page counts every card you are offered, so you know what is worth a banish, and names the best
+three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
+<sup>[at your own risk](#could-this-count-as-automation)</sup>
+
+<details>
+<summary><b>All details</b></summary>
 
 - The table says for each echo how often you were offered it, once in how many choices, in which qualities, what your
   build makes of it, and whether you have banished it. A click on the head of a column sorts by it.
@@ -526,78 +855,177 @@ you know what is worth a banish.
   - The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
 - Without that it only counts. Nothing is banished without you.
 
-### Friends
+</details>
 
-- One friends list for all your characters on a realm. The game keeps one for each character; this one is saved with
-  the addon on your computer, and the game's own lists stay as they are.
-- Shows who is online. Click a friend to whisper, shift click to invite, right click for more.
-- Also beside the friends window of the game: requests to answer, who is online, and who is not. Our icon beside its
-  cross, or "Friends list" under Options, turns that off. "Whole list" at its bottom opens the page.
-- Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A
-  friend can have several characters and a note.
-- The name can be that of a character, or what a friend has as "My name". Whoever is online and called that comes up
-  under "Found", with the character they play, and you choose. Names are not unique and anybody can take any, so look at
-  the character. This needs BetterEbon 1.19 on both sides and the hidden channel of "New versions" under Options.
-- Whoever you add by hand is asked, too, if BetterEbon is there and both of you are online: a window says who has added
-  them, with "Accept" and "Decline". Escape closes it for later, the request stays on the page "Friends". Friends added
-  from the game's own list are asked only when you click "Link".
-- **Link:** once accepted you are linked and see each other on every character, new ones included, with level, class and
-  zone. A line in the chat tells when a linked friend comes online, and after your login who is there. Two friends who
-  have each other in the list already are linked automatically, without a question.
-- Open requests have sections of their own: "Friend requests" are those you can accept or decline, "Sent requests" those
-  you have sent, with "Take back". Whoever declines disappears from your list. A friend who is online without BetterEbon
-  cannot answer and is a friend without a link.
-- **Remove:** you disappear from each other's list, at once or, if your friend is offline, as soon as you meet again.
-- "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
-  "End the link".
-- Who is online is asked with hidden addon messages: after your login, when you open the page, with "Look again", and
-  after a loading screen if the last time was more than 5 minutes ago. So a friend who logs off can stay "online" until
-  then. Friends in your group need no question.
-- **Names:** "My name" at the top of the list is what you want to be called, on all your characters and realms. Linked
-  friends see it, and so does whoever you ask. Without one they see the character they have added. "Nickname ..." in the
-  menu of a right click is what you call a friend: only you see it, and it goes before the name your friend has chosen.
-- **You:** each of your characters is shared by itself once you have logged in with it. "Characters" at the top of the
-  list opens the page of that name, where "Linked friends see this character" keeps one to yourself.
-- "Others find me by "My name"" can be turned off above the list. While it is on, whoever types exactly that name learns
-  which character you play right now, with class and level. A search does not send the name but a number made from it.
-- Linked friends get "My name", the names, classes and levels of your characters and your zone. Somebody you ask sees
-  "My name" and the character you ask from, with class and level. Your nicknames for others and your notes are never
-  sent. BetterEbon also finds out by itself whether the others in your list have you in theirs; the players see
-  nothing of it unless they do. The name of your account is never read or sent.
-- Friends of the other faction are reached only if the server lets you whisper to them.
+### Affixes
 
-### Messages & Notes
+`/be affixes` to learn, `/be plan` for your gear, `/be copy` to trade · our icon at the Enchanted Anvil
 
-For those who take others along, for gold or for free: messages to post with one click, and a list of the players with your notes.
-`/be messages` opens both in the side window, "Messages & Notes" in the BetterEbon window (`/be`) is where you change them.
+| Tab | What it does |
+| --- | --- |
+| **To Learn** | every affix you have not learned yet, with its price. A click searches the auction house |
+| **Affix Plan** | which piece should carry which affix, what is worth getting next, and "Engrave now" for all of it |
+| **Copy Affixes** | puts affixes you have learned on spare gear, one click for each |
 
-- **Messages** go to a chat channel, to your raid or party, or out as a raid warning. These are there from the start: ads for
-  Violet Hold and a World Tour, both for gold and for free, the route of the tour, where the entrances are, "Starting in 5
-  minutes", "Waiting for 1 more" and a hint about Lifeburn. Change them, delete them or add your own, up to 6 variables in each;
-  "Default messages" brings back what is missing.
-- **Variables:** anything in curly brackets in a text is one, like `{gold}`, `{minutes}` or `{next raid}`. Write it into the
-  text, and it has a box below. What you enter there stands in the chat, so for a price you type `500g`. Its type is text, number,
-  runs left, minutes or timer; the last two make "5 minutes" of a 5.
-- **Runs left:** `{runs}` needs no typing. It is what you have left of your 10 dungeons this hour: 10 before the first one, 7 after
-  three. A number you enter, or set with the mouse wheel, goes first. Empty the box, and it counts by itself again.
-- **Timer:** a variable of this type is written as minutes, and a countdown runs on your own screen once you have posted the
-  message. A sound and a line across the screen say when the time is up. Only you see it, it goes on over a `/reload`, and the
-  cross of its bar stops it. `{minutes}` is one from the start.
-- **Fill out before posting:** with this box a click on the message opens a small window first. Enter the values, and Enter posts
-  it. A right click opens that window for every message with variables, and so does a click as long as a value is missing, like
-  your price in the ads. Without the window the mouse wheel on a button of the side window changes the number.
-- "Channel" chooses where the ads go, from the channels you are in. Without a choice it is `world`; the
-  server's `/channels` joins it.
-- A long text becomes several lines in raid and party, 8 at most. A channel gets one line.
-- Each click posts one message once, nothing goes out by itself. After an ad the buttons for the channel rest for 10 seconds.
-- **Player Notes:** "Add group" puts everybody on the list who is in your raid or party. A target or a typed name works as well.
-  Each has a note, for example "only Naxx", and a button that says "Paid" or "Not paid". Click a name to whisper. Gray names are
-  not in your group.
-- The list is the same for all your characters and stays until you click "Clear list", which asks before.
+<details>
+<summary><b>All details: To Learn</b></summary>
+
+- Lists every affix you have not learned yet, by kind. Search it by name or effect, and leave out what
+  only other classes can use.
+- Choose the rank you want, for example only V, or III or better.
+- One click searches the auction house for items with the affix, a right click for all of its ranks. The
+  list also sits beside the auction house window.
+- Remembers the lowest buyout and adds the cost of extracting the affix.
+- Missing affixes on your wishlist (see Affix Plan) come first, in the rank a pasted list asks for.
+- Shows which missing affixes are already in your bags. The bank and the mailbox are not looked at.
+
+</details>
+
+<details>
+<summary><b>All details: Affix Plan</b></summary>
+
+- Shows the affix on every piece you wear, and all affixes you have learned.
+- Rates every affix for your class, specialization and role. The role follows your talents, or you choose
+  damage, tank or healing. The ratings are an estimate made from what the affixes do, not measured.
+- Not every slot takes every affix: the plan spreads yours so that they do the most for you, counts an affix
+  on a two-handed weapon twice, and names the pieces that stay free and the affixes that find no place.
+- "Worth getting" lists the affixes to learn next, the best first, with the piece each one is for and its
+  price. A click searches the auction house, a shift click for all ranks, a right click takes one off.
+- What you wear stays unless something clearly better fits. The rest is listed with the cost of engraving it.
+- "Engrave now" engraves the whole plan, or a single piece, while you wear it. It asks first and names every
+  step and the cost. The server needs you next to an Enchanted Anvil, unless you own the Toolbelt's Portable
+  Affix-Anvil.
+- A wishlist for what your build needs: search any affix of your class by name or effect, or browse all of
+  them, and click it. It gets its place first, learned or not, however it is rated. The list shows which
+  wishes you wear, which are still to be engraved or to get, and which find no piece.
+- **Paste a list** makes a whole list of affixes your wishlist, for example from a guide or a chat: one for each line, or
+  separated by commas.
+  - A rank behind a name, "Speed IV" or "Speed 4", is the one you want. A better one is fine, too, and the price is that
+    of the cheapest. Without a rank it is the highest.
+  - You see what it has read before anything changes. Comments are left out, "Head: Warding" works as well, and small
+    mistakes in a name are corrected and listed on their own, so that you can check them.
+  - "Not recognized" is on top: names no affix has, or that could be more than one, then with the names it could be.
+    Correct them in the text and it reads them again. The others are taken all the same.
+  - Use it as your new wishlist, or add it to the one you have. The text is kept for each character.
+- Right click leaves an affix out of the plan. That and the wishlist are kept for each character.
+
+</details>
+
+<details>
+<summary><b>All details: Copy Affixes</b></summary>
+
+- Puts affixes you have learned on spare gear, to trade it. You keep the affix.
+- "Copy all 42 - requires 37 items" counts what is still missing, split by kind with the slots that take it, and
+  what the engraving costs. A search by name or effect, the rank and the kind narrow it down.
+- Pairs the affixes with the gear in your bags: rare or, if you allow it, epic, not soulbound, without an affix or a
+  random enchantment. The cheapest goes first. The bank and the mailbox are not looked at.
+- "Engrave next" engraves one copy for each click. The affix, the item and the price stand below it before you
+  click. Every row has a button of its own, too. The server needs you next to an Enchanted Anvil, unless you own the
+  Toolbelt's Portable Affix-Anvil.
+- "Ready to trade" lists the copies in your bags. A shift click links one in the chat.
+- Right click leaves an affix out, shift right click an item you want to keep. That is kept for each character.
+- Affixes of other classes can only be engraved by a character of that class.
+- Should an engraving bind the item to you, it stops and says so.
+
+</details>
+
+### Action Bars
+
+`/be bars` · `/be load` brings your bars up to date
+
+Your bars as templates, for all of your characters. Spells you have not learned yet go to their button by themselves once you
+have them, and "Undo" brings back what was there before.
+
+<details>
+<summary><b>All details</b></summary>
+
+- "Save my bars" keeps what is on all of your bars: spells, items, macros, mounts and small pets, and equipment sets, also
+  on the bars of your stances and forms and on the extra bar of the server's UI. Key bindings are not in it.
+- "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and asks once.
+  It works out of combat and not in a vehicle.
+- Spells come in the highest rank you have, unless you had put a lower one on your bars on purpose. What you have not
+  learned yet goes to its button by itself once you have learned it, if nothing else is there by then.
+- A macro this character does not have is made. There has to be room for it in your macro list.
+- "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
+  up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have
+  put there yourself stays. The first time it asks whether to replace your bars.
+- "Undo" brings back what was there before the last template, for each specialization. Another click changes it again.
+- The list shows every button of a template and what is missing, and why. A template of another class is of little use: its
+  spells are nothing you can learn.
+
+</details>
+
+### Export / Import
+
+`/be share` and `/be import` · the tab "Setups" of the side window
+
+One code for your whole setup: echo build, banish list, talents, affix wishes, waystones and action bars. Give it to somebody
+else, or keep it as a template for your own characters. You see what each part will do before anything changes.
+
+<details>
+<summary><b>All details</b></summary>
+
+- Check what you want in it: your echo build with your changes, the banish list with its setting, your talents, the wishlist
+  of your affix plan, the waystones of your Toolbelt with their notes, and your bars. The bars are those you have now or
+  one of your templates. Without a talent build it takes the talents you have learned.
+- "Export" writes the code, copy it with Ctrl+C. It is made short and has only letters and digits (Base64), so no chat or forum
+  breaks it. Your macros are in it with all of their text.
+- "Save as template" keeps the same for all characters of your account, under a name you choose. No code is needed for that.
+- The tab "Setups" of the side window loads a template, or another character of the same class, with one click. Point at "Load" to
+  see what each part of it will do. It also says when a template has changed since you loaded it.
+- On the tab "Import" choose where it comes from: a pasted code, a template, or another character of the same class. You see
+  what is in it and what each part will do before anything changes. Click a row to leave that part out, then "Import".
+- The bars become a template of the page "Action Bars", and it asks before it puts them on yours. If the code is from somebody else, read its macros
+  on the page "Action Bars" before you use them; it warns you if one of them runs a script.
+- Waystones you have not discovered yet are left out. The others are set one after the other, that takes a few seconds.
+- Echoes, banish list and talents are only taken by a character of the same class. A code that was cut off or changed is refused.
+
+</details>
+
+### Skill tree and Node Ranks
+
+`/be tree` · `/be ranks` · our icon in the skill tree
+
+A search that also reads descriptions, colored rings around the nodes you look for, and tooltips that say what the next ranks
+bring and cost. **Node Ranks** shows it for any rank you type in, and how many raids pay for it.
+
+![The skill tree with colored rings, and the same tree while it is searched: the hit glows, and a list has all results](docs/skill-tree.png)
+
+<details>
+<summary><b>All details</b></summary>
+
+- The search reads names **and** descriptions. `"quotes"` find an exact phrase.
+- Result list with cost and rank. A click flies to the node, Enter steps through the results.
+- Filters: learned or not, what you can learn now, currency, and only what stays when you Prestige.
+- Sort by: best match, what you can learn now, cheapest or most expensive first, or name.
+- Rings mark what you want to see: nodes you can learn now, have not finished or have learned, that stay when you
+  Prestige, or that cost Soul Shards, Soul Essence or Artisan Soul. Turn them on and off under "Options", on the tab "Colors".
+- Mark nodes yourself: right click one in the results of the search.
+- The tooltip of a node says what its next ranks bring and what they cost. The one of a class says how many Soul Ashes
+  it still needs for level 90.
+- **Node Ranks**, a page of its own: type in a rank and see, for example, what Endless Harvest brings at rank 25, what it
+  costs to get there from yours, and whether you can pay for it. Below it is a list of all ranks. Search a node, or
+  look through the endless ones, those of your class or all classes, and the nodes with a few ranks. `/be ranks` or our
+  icon in the window of the skill tree opens it. The values are computed like the tree of the server does it.
+- "Show: raids for it" on that page tells how many raids pay for the rank, if it costs Soul Shards or, like Endless
+  Harvest, Soul Essence: what each raid pays for its clear on any Torment, without and with your multiplier, how many of
+  your characters can still go this week, and how many clears and weeks it takes. What is banked and what your characters
+  carry in their runs is taken off. Champion's Standards and contracts in a raid pay extra, that is not counted in. Soul
+  Essence is counted at the price of your next Prestige, which goes up with each of the first ones.
+
+</details>
 
 ### Characters
 
-`/be chars` or "Characters" in the BetterEbon window shows all your characters in one table, so you need no notes.
+`/be chars`
+
+All your characters in one table, so you need no notes: item level, gold, offerings, raids left this week, bags and banks of
+each. A search finds any item over all of them, and "Valuables" lists what in there is worth selling.
+
+![All characters in one table, and below it the gear of the one that is selected](docs/characters.png)
+
+<details>
+<summary><b>All details</b></summary>
 
 - **For each one:** item level, level, whether it wears its gear (equipped, how many slots are empty, or stripped),
   gold, the bonus of its contracts, the Soul Ashes of its run, the offerings and the raids it has left this week, and a
@@ -610,7 +1038,7 @@ For those who take others along, for gold or for free: messages to post with one
 - **Valuables:** the button at the top lists what in all these bags and banks would bring more at the auction house than
   at a merchant, the most valuable first, with who has it where. The search narrows it down, a click shows the item
   there.
-  - The prices are the lowest ones of your searches and scans, see "Auction house". A large amount rarely sells for that
+  - The prices are the lowest ones of your searches and scans, see [Auction house](#auction-house). A large amount rarely sells for that
     much, and for things only one player sells the price can be far too high. Point at an item to see how old the price
     is and what it was over the last days.
   - Gear with an affix counts with the lowest price of anything with this affix. Rare items without a price stand at
@@ -629,48 +1057,27 @@ For those who take others along, for gold or for free: messages to post with one
 - "Linked friends see this character" is there, too. "Remove character" takes a deleted one off the list.
 - All of it stays on your computer.
 
-### Info bar
-
-A thin bar along the upper or lower edge of the screen. It is off at first: `/be bar` or Options turns it on.
-
-- At first it shows frames per second, latency, memory, Soul Ashes and Soul Shards of the run, free Soul Ashes, Artisan
-  Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour, free raids and the length of
-  the session.
-- "Free Raids" is in how many raids this character can still loot a boss this week, for example 9/11. Point at it for the
-  list; a click opens the page "Characters", which has it for all of them. It comes up at level 80.
-- "Run Ashes" is what death or an offering would bring you; point at it to see both amounts, for the offering with your
-  contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend, the same number as in its
-  window. The same goes for Soul Shards.
-- More can be added: free Soul Shards, Soul Essence, Marks of Torment, the emblems you show on the backpack, Soul
-  Ashes an hour, rerolls, banishes and freezes of the run, open Demonic Portals, BetterEbon friends online, friends
-  online from the game's own list of the character, a clock, gold, free bag slots, durability, item level and
-  experience, and how many of your mandatory echoes this run has. The portals are hidden inside a dungeon. "Info Bar" in
-  the BetterEbon window has a card for each value, in the groups Current run, Skill tree, Echoes, Account and world,
-  Friends, Computer, and Character; a right click on the bar opens it. Drag a value along the bar to change the order; a
-  colored line shows where it lands. A thin gray line parts values of different groups.
-- Point at a value to read more: the gold of all your characters, room in the banks, what this session has brought and
-  how much that is in an hour. A click on the memory lists the addons that take the most.
-- Everything else makes room for it, wherever you have put it: portrait, minimap and buffs move down, or the action
-  bars and the chat move up. In combat the game does not allow that, then it happens right after. While the server's
-  Edit Mode is open, the bar is gone from the lower edge, so that the Edit Mode saves the right positions.
-- It looks at its values only while it is on the screen.
-- **Quick buttons** at its left end: one click for one action. "Quick Buttons" in the BetterEbon window (`/be quick`,
-  or a right click on one of them) has a card for each:
-  - Toolbelt: your waystones, bank, guild bank, mailbox, auction house, vendor, repair, sell junk, Affix-Anvil and
-    forge. Apart from the waystones they are only on the bar if your character owns that part of the server's
-    Toolbelt.
-  - Windows: BetterEbon, Characters, Statistics, the side window, Hero's Call Board, skill tree, Echoes and Dungeon Finder.
-  - Actions: turn "Always on" on or off, load your action bars, reset dungeons, travel to the waystone next to an open Demonic
-    Portal, turn AutoHeroBoard on or off, and reload the interface.
-
-  Point at one to read what it does, what a repair costs or what your junk is worth. "Sell junk", "Reset dungeons" and
-  "Reload the interface" ask first: the first click makes the icon yellow, a second one does it.
+</details>
 
 ### Statistics
 
-What do you earn in an hour, what does a dungeon bring, and how long did the way to level 80 take? `/be stats` or
-"Statistics" in the BetterEbon window shows it. Choose at the top whether it is about this character, another one or all
-of them together, and about which time.
+`/be stats`
+
+What do you earn in an hour, what does a dungeon bring, and how long did the way to level 80 take? For this character, another
+one or all of them together, and for any time you choose.
+
+| View | The question it answers |
+| --- | --- |
+| Overview | What have I earned, in total and in an hour? |
+| Graph, Share, Week | How did it go, what did it come from, and when do I play best? |
+| Compare | Which dungeon, portal or Torment is worth my time? |
+| Portals, History | What did each of them bring? |
+| Leveling, Records | How fast am I, and what was my best? |
+| Auctions | What have I made at the auction house, and where do prices go? |
+| Raids | Who of my characters can still go where this week? |
+
+<details>
+<summary><b>All details</b></summary>
 
 - **Overview**: more than 40 numbers, in total and in an hour, next to what is usual for you. Experience, Soul Ashes with
   your average multiplier, Soul Shards, gold by where it came from and went, kills, bosses, deaths, dungeons, portals,
@@ -717,28 +1124,151 @@ Good to know:
 - Prices are the lowest of each day and come in whenever you search or scan. After 30 days the lowest of each week is
   kept, for 90 days in all.
 
-### Skill tree
+</details>
 
-- The search reads names **and** descriptions. `"quotes"` find an exact phrase.
-- Result list with cost and rank. A click flies to the node, Enter steps through the results.
-- Filters: learned or not, what you can learn now, currency, and only what stays when you Prestige.
-- Sort by: best match, what you can learn now, cheapest or most expensive first, or name.
-- Rings mark what you want to see: nodes you can learn now, have not finished or have learned, that stay when you
-  Prestige, or that cost Soul Shards, Soul Essence or Artisan Soul. Turn them on and off under "Options", on the tab "Colors".
-- Mark nodes yourself: right click one in the results of the search.
-- The tooltip of a node says what its next ranks bring and what they cost. The one of a class says how many Soul Ashes
-  it still needs for level 90.
-- **Node Ranks**, a page of its own: type in a rank and see, for example, what Endless Harvest brings at rank 25, what it
-  costs to get there from yours, and whether you can pay for it. Below it is a list of all ranks. Search a node, or
-  look through the endless ones, those of your class or all classes, and the nodes with a few ranks. `/be ranks` or our
-  icon in the window of the skill tree opens it. The values are computed like the tree of the server does it.
-- "Show: raids for it" on that page tells how many raids pay for the rank, if it costs Soul Shards or, like Endless
-  Harvest, Soul Essence: what each raid pays for its clear on any Torment, without and with your multiplier, how many of
-  your characters can still go this week, and how many clears and weeks it takes. What is banked and what your characters
-  carry in their runs is taken off. Champion's Standards and contracts in a raid pay extra, that is not counted in. Soul
-  Essence is counted at the price of your next Prestige, which goes up with each of the first ones.
+### Friends
 
-### Colors
+`/be friends` · also beside the friends window of the game
+
+One friends list for all your characters: who is online, on which character and where. Friends who have BetterEbon as well can
+link their lists, and then you see each other on every character, new ones included.
+
+<details>
+<summary><b>All details</b></summary>
+
+- One friends list for all your characters on a realm. The game keeps one for each character; this one is saved with
+  the addon on your computer, and the game's own lists stay as they are.
+- Shows who is online. Click a friend to whisper, shift click to invite, right click for more.
+- Also beside the friends window of the game: requests to answer, who is online, and who is not. Our icon beside its
+  cross, or "Friends list" under Options, turns that off. "Whole list" at its bottom opens the page.
+- Type a name, target somebody, or add everybody from the game's own friends list of a character with one click. A
+  friend can have several characters and a note.
+- The name can be that of a character, or what a friend has as "My name". Whoever is online and called that comes up
+  under "Found", with the character they play, and you choose. Names are not unique and anybody can take any, so look at
+  the character. This needs BetterEbon 1.19 on both sides and the hidden channel of "New versions" under Options.
+- Whoever you add by hand is asked, too, if BetterEbon is there and both of you are online: a window says who has added
+  them, with "Accept" and "Decline". Escape closes it for later, the request stays on the page "Friends". Friends added
+  from the game's own list are asked only when you click "Link".
+- **Link:** once accepted you are linked and see each other on every character, new ones included, with level, class and
+  zone. A line in the chat tells when a linked friend comes online, and after your login who is there. Two friends who
+  have each other in the list already are linked automatically, without a question.
+- Open requests have sections of their own: "Friend requests" are those you can accept or decline, "Sent requests" those
+  you have sent, with "Take back". Whoever declines disappears from your list. A friend who is online without BetterEbon
+  cannot answer and is a friend without a link.
+- **Remove:** you disappear from each other's list, at once or, if your friend is offline, as soon as you meet again.
+- "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
+  "End the link".
+- Who is online is asked with hidden addon messages: after your login, when you open the page, with "Look again", and
+  after a loading screen if the last time was more than 5 minutes ago. So a friend who logs off can stay "online" until
+  then. Friends in your group need no question.
+- **Names:** "My name" at the top of the list is what you want to be called, on all your characters and realms. Linked
+  friends see it, and so does whoever you ask. Without one they see the character they have added. "Nickname ..." in the
+  menu of a right click is what you call a friend: only you see it, and it goes before the name your friend has chosen.
+- **You:** each of your characters is shared by itself once you have logged in with it. "Characters" at the top of the
+  list opens the page of that name, where "Linked friends see this character" keeps one to yourself.
+- "Others find me by "My name"" can be turned off above the list. While it is on, whoever types exactly that name learns
+  which character you play right now, with class and level. A search does not send the name but a number made from it.
+- Linked friends get "My name", the names, classes and levels of your characters and your zone. Somebody you ask sees
+  "My name" and the character you ask from, with class and level. Your nicknames for others and your notes are never
+  sent. BetterEbon also finds out by itself whether the others in your list have you in theirs; the players see
+  nothing of it unless they do. The name of your account is never read or sent.
+- Friends of the other faction are reached only if the server lets you whisper to them.
+
+</details>
+
+### Messages & Notes
+
+`/be messages` for the side window · "Messages & Notes" in `/be` to change them
+
+For those who take others along, for gold or for free: messages to post with one click, with prices, runs left and timers in
+them, and a list of the players with your notes and who has paid.
+
+<details>
+<summary><b>All details</b></summary>
+
+- **Messages** go to a chat channel, to your raid or party, or out as a raid warning. These are there from the start: ads for
+  Violet Hold and a World Tour, both for gold and for free, the route of the tour, where the entrances are, "Starting in 5
+  minutes", "Waiting for 1 more" and a hint about Lifeburn. Change them, delete them or add your own, up to 6 variables in each;
+  "Default messages" brings back what is missing.
+- **Variables:** anything in curly brackets in a text is one, like `{gold}`, `{minutes}` or `{next raid}`. Write it into the
+  text, and it has a box below. What you enter there stands in the chat, so for a price you type `500g`. Its type is text, number,
+  runs left, minutes or timer; the last two make "5 minutes" of a 5.
+- **Runs left:** `{runs}` needs no typing. It is what you have left of your 10 dungeons this hour: 10 before the first one, 7 after
+  three. A number you enter, or set with the mouse wheel, goes first. Empty the box, and it counts by itself again.
+- **Timer:** a variable of this type is written as minutes, and a countdown runs on your own screen once you have posted the
+  message. A sound and a line across the screen say when the time is up. Only you see it, it goes on over a `/reload`, and the
+  cross of its bar stops it. `{minutes}` is one from the start.
+- **Fill out before posting:** with this box a click on the message opens a small window first. Enter the values, and Enter posts
+  it. A right click opens that window for every message with variables, and so does a click as long as a value is missing, like
+  your price in the ads. Without the window the mouse wheel on a button of the side window changes the number.
+- "Channel" chooses where the ads go, from the channels you are in. Without a choice it is `world`; the
+  server's `/channels` joins it.
+- A long text becomes several lines in raid and party, 8 at most. A channel gets one line.
+- Each click posts one message once, nothing goes out by itself. After an ad the buttons for the channel rest for 10 seconds.
+- **Player Notes:** "Add group" puts everybody on the list who is in your raid or party. A target or a typed name works as well.
+  Each has a note, for example "only Naxx", and a button that says "Paid" or "Not paid". Click a name to whisper. Gray names are
+  not in your group.
+- The list is the same for all your characters and stays until you click "Clear list", which asks before.
+
+</details>
+
+### Info bar
+
+`/be bar` turns it on or off · `/be info` for its values · `/be quick` for its buttons
+
+A thin bar at the upper or lower edge of the screen: Soul Ashes, quests, dungeons of the hour, free raids, FPS and more than
+20 other values, in the order you want. The **quick buttons** at its left end open your Toolbelt, your windows, or do things
+like resetting your dungeons. It is off at first.
+
+<details>
+<summary><b>All details</b></summary>
+
+A thin bar along the upper or lower edge of the screen. It is off at first: `/be bar` or Options turns it on.
+
+- At first it shows frames per second, latency, memory, Soul Ashes and Soul Shards of the run, free Soul Ashes, Artisan
+  Souls, Orbs of Lost Memories, contract bonus, offerings, quests, dungeons of the hour, free raids and the length of
+  the session.
+- "Free Raids" is in how many raids this character can still loot a boss this week, for example 9/11. Point at it for the
+  list; a click opens the page "Characters", which has it for all of them. It comes up at level 80.
+- "Run Ashes" is what death or an offering would bring you; point at it to see both amounts, for the offering with your
+  contract bonus. "Free Ashes" is what your account has banked and the skill tree can spend, the same number as in its
+  window. The same goes for Soul Shards.
+- More can be added: free Soul Shards, Soul Essence, Marks of Torment, the emblems you show on the backpack, Soul
+  Ashes an hour, rerolls, banishes and freezes of the run, open Demonic Portals, BetterEbon friends online, friends
+  online from the game's own list of the character, a clock, gold, free bag slots, durability, item level and
+  experience, and how many of your mandatory echoes this run has. The portals are hidden inside a dungeon. "Info Bar" in
+  the BetterEbon window has a card for each value, in the groups Current run, Skill tree, Echoes, Account and world,
+  Friends, Computer, and Character; a right click on the bar opens it. Drag a value along the bar to change the order; a
+  colored line shows where it lands. A thin gray line parts values of different groups.
+- Point at a value to read more: the gold of all your characters, room in the banks, what this session has brought and
+  how much that is in an hour. A click on the memory lists the addons that take the most.
+- Everything else makes room for it, wherever you have put it: portrait, minimap and buffs move down, or the action
+  bars and the chat move up. In combat the game does not allow that, then it happens right after. While the server's
+  Edit Mode is open, the bar is gone from the lower edge, so that the Edit Mode saves the right positions.
+- It looks at its values only while it is on the screen.
+- **Quick buttons** at its left end: one click for one action. "Quick Buttons" in the BetterEbon window (`/be quick`,
+  or a right click on one of them) has a card for each:
+  - Toolbelt: your waystones, bank, guild bank, mailbox, auction house, vendor, repair, sell junk, Affix-Anvil and
+    forge. Apart from the waystones they are only on the bar if your character owns that part of the server's
+    Toolbelt.
+  - Windows: BetterEbon, Characters, Statistics, the side window, Hero's Call Board, skill tree, Echoes and Dungeon Finder.
+  - Actions: turn "Always on" on or off, load your action bars, reset dungeons, travel to the waystone next to an open Demonic
+    Portal, turn AutoHeroBoard on or off, and reload the interface.
+
+  Point at one to read what it does, what a repair costs or what your junk is worth. "Sell junk", "Reset dungeons" and
+  "Reload the interface" ask first: the first click makes the icon yellow, a second one does it.
+
+</details>
+
+### Options and colors
+
+`/be options` · `/be colors`
+
+Everything BetterEbon shows or does is a card you turn on or off, with a line that says what it does. "General" has the bars,
+the map, the chat and the tooltips, "Windows" has the lists beside other windows and the skill tree.
+
+<details>
+<summary><b>All details: colors</b></summary>
 
 `/be colors` or "Colors" in the BetterEbon window. Every card turns a mark on or off, and its square chooses the color:
 from a list, or any color there is.
@@ -749,105 +1279,118 @@ from a list, or any color there is.
 - The main color of our windows, the picked Demonic Portal on the world map, what the auction house has too little of, and messages that name
   a raid you have picked.
 
-### Update notice
+</details>
+
+<details>
+<summary><b>All details: the notice about new versions</b></summary>
 
 Tells you when a newer version is out, with a button that opens the download page in your browser. An addon
 cannot look on the internet, so BetterEbon compares its version with other players who use it: through a hidden
 chat channel, your guild and your group. Only the version number is sent. Adding a friend by "My name" asks
 in the same channel. The channel uses one of your ten chat channels; turning the notice off under Options leaves it.
 
-## Installation
+</details>
 
-1. Download `BetterEbon-x.y.z.zip` from the
-   [latest release](https://github.com/b0ykoe/BetterEbon/releases/latest).
-2. Extract it into `Interface\AddOns` of your Ebonhold folder. The result is
-   `Interface\AddOns\BetterEbon\BetterEbon.toc`.
-3. Start the game. The first time on an account a setup comes up and asks what you want to see. Close it if you like, then
-   everything stays as it is, and `/be setup` opens it again. A new character gets a short setup of its own, see "Twink
-   Helper".
+## What goes on by itself
 
-To update, overwrite the folder. Your settings are kept.
+Most of BetterEbon waits for your click. These things do not, once you have started them:
 
-With Git, clone the repository into `Interface\AddOns` and update with `git pull`:
+| What | How it starts | How it ends |
+| --- | --- | --- |
+| [AutoHeroBoard](#autoheroboard) accepts and turns in contracts | you turn it on | `/be toggle` |
+| "Auto" of the [contract bar](#contract-bar) searches and leaves dungeons | a click, each time | a click, a declined invitation, and more |
+| "Scan prices" at the [auction house](#auction-house), which only reads | a click, each time | a click, or when it is done |
+| Spells of your [action bars](#action-bars) go to their button once you learn them | you put a template on your bars | when all of them are there |
+| ⚠️ [Always on](#always-on) puts new talent points into your build | you turn it on for a character | `/be always` |
+| ⚠️ "Auto" of [Match run](#echo-build) picks cards and spends Orbs and rerolls, as many as you allow | a click, each time | a click, a step of your own, or a reload |
+| ⚠️ [Auto banish](#echo-draws) banishes what comes up often and is not in your build, while that runs | you check it for a character | you uncheck it |
+| ⚠️ ["Disenchant all"](#loot-cards) for your loot cards | a click and a question | "Stop", or your bags are full |
 
-```
-git clone https://github.com/b0ykoe/BetterEbon.git
-```
+⚠️ **At your own risk:** nobody has said yet that these four are allowed, see
+[Could this count as automation?](#could-this-count-as-automation). Without them every step has a button.
 
-BetterEbon needs nothing but the Ebonhold client. Do not run it together with EbonAPI's AutoCallboard:
-both would accept contracts.
+## What leaves your computer
 
-## Usage
+Your statistics, prices, bags and notes stay in the settings file of the addon. Other players get this and nothing else:
 
-Click the minimap button, or type `/be`, for the BetterEbon window. Its topics are at the left side, and each says at its
-top what it is for. What belongs together is one topic with tabs:
+| Who | What | Turn it off |
+| --- | --- | --- |
+| Players who use BetterEbon | your version number, through a hidden chat channel, your guild and your group; and when you look for somebody by "My name", a number made from that name | Options: "New versions" |
+| Everybody on your list of friends | a hidden question whether they are online, and whether you are in their list, too | take them off the list |
+| Linked friends | your "My name", the names, classes and levels of your characters, and your zone | "End the link", or hide a character on the page "Characters" |
+| Somebody you add as a friend | your "My name", and the character you ask from with class and level | |
+| Whoever types exactly your "My name" | the character you play, with class and level | "Others find me by "My name"" on the page "Friends" |
+| The chat | what you post with a click, and what was reset if you turn on "Reset: tell the group" | |
+| Whoever gets a code from you | what you have checked for it; with the action bars your macros with all of their text, with the waystones your notes on them | |
 
-| Group | Topics and their tabs |
+Your nicknames for others, your notes about friends, players and characters, and the name of your account are never sent. More about it under [Friends](#friends).
+
+## Commands
+
+`/be` opens or closes the window, `/betterebon` does the same.
+
+| Quests | |
 | --- | --- |
-| Quests | Quest Summary, AutoHeroBoard (Rules, Custom List), Mass Abandon |
-| Character | Twink Helper, Talents, Echoes (Echo Build, Echo Draws), Affixes (To Learn, Affix Plan, Copy Affixes), Action Bars, Clean Up Bags (Sell, Destroy), Waystones (Toolbelt, Raids) |
-| Account | Characters, Statistics, Friends, Node Ranks |
-| BetterEbon | Options (General, Windows, Colors), Info Bar (Values, Quick Buttons), Export / Import (Export, Import) |
-
-Under "Options" you turn the bars, the lists beside other windows, the marks on the map and the lines in the chat on or off,
-each with a line that says what it does. The gear at the top of every window, list and bar leads there, too.
-
-A right click on the minimap button opens a small menu, a shift click turns AutoHeroBoard on or off, and you can drag it.
-
-The same icon is beside the cross of every window BetterEbon adds something to: auction house, merchant, bank, profession
-window, Call Board, Enchanted Anvil, Echoes, talents, skill tree and friends. A click shows or hides our list there, or opens the
-page that belongs to it.
-
-Tooltips say in green what a click does.
-
-| Command | Opens |
-| --- | --- |
-| `/be` | the BetterEbon window, or closes it |
-| `/be settings` | AutoHeroBoard |
-| `/be list` | Custom List |
-| `/be contract` | turns the contract bar on or off |
-| `/be dungeons` | turns the dungeon limit on or off |
-| `/be portals` | turns the bar with the nearest Demonic Portal on or off |
-| `/be abandon` | Mass Abandon |
 | `/be mats` | Quest Summary; `/be summary` does the same |
-| `/be craft` | turns the craft list beside the profession window on or off |
-| `/be vendor` | turns the shopping list beside a merchant on or off |
-| `/be auction` | turns the auction list beside the auction house on or off |
-| `/be bank` | turns the bank list beside the bank on or off |
-| `/be affixes` | Affixes |
+| `/be settings` | the rules of AutoHeroBoard |
+| `/be list` | its Custom List |
+| `/be toggle` | turns AutoHeroBoard on or off |
+| `/be board` | the Hero's Call Board |
+| `/be abandon` | Mass Abandon |
+
+| Character | |
+| --- | --- |
+| `/be new` | the setup for a new character: takes over the builds of another one |
+| `/be talents` | Talents |
+| `/be always` | turns "Always on" for your talents on or off |
+| `/be echoes` | Echo Build |
+| `/be draws` | Echo Draws |
+| `/be affixes` | Affixes: to learn |
 | `/be plan` | Affix Plan |
 | `/be copy` | Copy Affixes |
+| `/be bars` | Action Bars |
+| `/be load` | brings your action bars up to date with your template |
 | `/be clean` | Clean Up Bags, to sell; `/be sell` does the same |
 | `/be destroy` | Clean Up Bags, to destroy |
-| `/be talents` | Talents |
-| `/be bars` | Action Bars |
-| `/be echoes` | Echo Build |
-| `/be share` | Export; `/be export` does the same |
-| `/be import` | Import |
-| `/be side` | shows or hides the side window for this character |
-| `/be twink` | the same, on the tab "Twink" |
-| `/be new` | the setup for a new character: takes over the builds of another one |
-| `/be load` | brings your action bars up to date with your template |
-| `/be waystones` | the same, on the tab "Waystones"; `/be ways` does the same |
-| `/be messages` | the same, on the tab "Messages": messages for your runs, and notes about the players |
-| `/be always` | turns "Always on" for your talents on or off |
-| `/be draws` | Echo Draws |
-| `/be ranks` | Node Ranks |
-| `/be friends` | Friends |
+| `/be tree` | the skill tree |
+
+| Account | |
+| --- | --- |
 | `/be chars` | Characters; `/be characters` does the same |
 | `/be stats` | Statistics |
-| `/be bar` | turns the info bar on or off |
-| `/be info` | Info Bar: what it shows |
-| `/be quick` | Quick Buttons: which icons are on the info bar |
+| `/be friends` | Friends |
+| `/be ranks` | Node Ranks |
+| `/be share` | Export; `/be export` does the same |
+| `/be import` | Import |
+
+| Side window | |
+| --- | --- |
+| `/be side` | shows or hides it for this character |
+| `/be twink` | the same, on the tab "Twink" |
+| `/be waystones` | the same, on the tab "Waystones"; `/be ways` does the same |
+| `/be messages` | the same, on the tab "Messages" |
+
+| Turn on or off | |
+| --- | --- |
+| `/be bar` | the info bar |
+| `/be contract` | the contract bar |
+| `/be dungeons` | the bar with the dungeon limit |
+| `/be portals` | the bar with the nearest Demonic Portal |
+| `/be craft` | the craft list beside the profession window |
+| `/be vendor` | the shopping list beside a merchant |
+| `/be auction` | the list beside the auction house |
+| `/be bank` | the list beside the bank |
+
+| The addon | |
+| --- | --- |
+| `/be options` | Options |
+| `/be colors` | Colors |
+| `/be info` | which values are on the info bar |
+| `/be quick` | which quick buttons are on it |
 | `/be setup` | the setup of the first start |
-| `/be options` | Options: bars, lists, map, chat, tooltips, skill tree and echoes |
-| `/be colors` | Colors: what is marked, and in which color |
-| `/be board` | the Hero's Call Board |
-| `/be tree` | the skill tree |
-| `/be toggle` | turns AutoHeroBoard on or off |
 | `/be update` | the download page |
 
 ## Problems and ideas
 
-Open an [issue](https://github.com/b0ykoe/BetterEbon/issues). The version is shown in the lower left corner
-of every BetterEbon window.
+Open an [issue](https://github.com/b0ykoe/BetterEbon/issues). The version is shown in the lower left corner of every BetterEbon
+window.

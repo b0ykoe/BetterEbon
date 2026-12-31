@@ -1239,6 +1239,7 @@ end
 -- name: Escape closes it. closeTip: see UI.Close. onClose: what the cross does, if it is not only to hide the window.
 function UI.Window(name, title, width, height, closeTip, onClose)
   local window = CreateFrame("Frame", name, UIParent)
+  window.ours = "window"                 -- for Dev.lua, like that of a bar
   window:SetSize(width, height)
   window.inner = width - 2 * PAD
   window:SetPoint("CENTER")
@@ -1395,6 +1396,7 @@ end
 -- onMoved: called after it was dragged. What is in it starts 8 from the left and ends 44 from the right.
 function UI.Bar(height, saved, fill, onClose, closeTip, onMoved)
   local bar = CreateFrame("Frame", nil, UIParent)
+  bar.ours = "bar"
   bar:Hide()
   bar:SetSize(BAR_WIDTH, height)
   bar:SetFrameStrata("MEDIUM")

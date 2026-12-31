@@ -7,6 +7,8 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 ## Rules
 
 - Everything in the addon, the changelog and the releases is written in English.
+- What the addon aims for (the maintainer, 2026-12-31): a clean, simple structure. Every feature is made easier and simpler to use,
+  and can still be configured to the bone: a default that fits most players, and the options for the rest.
 - No lag. Nothing polls: work starts from a game event or a click. Use the helpers in `Core.lua`:
   `BE.On` for events, `BE.OnServer` for messages of the server to its own UI, `BE.Once` / `BE.After` for timers,
   `BE.Work` for anything long. There are three exceptions, each only while it is on screen: the arrow of `Portals.lua`,
@@ -118,6 +120,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `BoardDock.lua` | pages inside the Hero's Call Board |
 | `Setup.lua` | one window with two routes (`ROUTES`): the first start on an account (presets, bars, lists, the name for friends), and a new character (takes over builds, and what goes on by itself). It uses the cards of `BE.Options` and has no settings of its own |
 | `Panel.lua` | `/be` window with its topics and their pages (`TOPICS`), the options (`BE.Options`), minimap button and menu, slash commands, our icon in windows that have a page here |
+| `Dev.lua` | `/bedev`, only in a build with a suffix like `-dev`: pictures for the readme of every page, of the side window, of the skill tree and other windows and bars we add something to (`SCENES`), and with `/bedev watch` of those only the player can open, like a merchant (`WATCHED`; it looks twice a second for them, only while it runs). Everything else is black, and names and notes are replaced on the screen (`known`). It never buys, sells, rolls or travels, and puts settings back. For an echo choice it shows labels of our choosing (`pose`). A new page goes into its `PAGES`, a new window into `SCENES` and `WINDOWS` or `WATCHED`, and a new place where names are saved into `known` |
 
 A new Lua file has to be added to `BetterEbon.toc` as well.
 
@@ -131,6 +134,24 @@ A new Lua file has to be added to `BetterEbon.toc` as well.
 `README.md`, in English, tells players what the addon can do. Keep it up to date: a new, changed or removed
 feature, setting or slash command changes the readme in the same commit. It describes the current state;
 what is new in a version belongs in the changelog.
+
+It is made to be skimmed (the maintainer, 2026-12-31). At the top stand, in this order: "Quick info", "Quickstart", "Could this
+count as automation?", how the friends list works with what happens to the data, and the other addons that do the same. After that "I want to ..." leads to a feature,
+"Where is what" says where everything is, and each feature has a short part that is always visible and the rest under "All
+details". So a new feature needs
+
+- a row in "I want to ...", and one in the tables of "Where is what" that it shows up in
+- its own section under "Features": how to open it, two or three sentences, and the details folded
+- a row in "What goes on by itself" if it does anything without a click, and in "What leaves your computer" if it sends anything
+- a row in "Could this count as automation?" if it does several steps without a click for each. The maintainer is going to have
+  the Ebonhold team check all of these (2026-12-31); once there is an answer, that section and the tooltips have to say it
+- a second look at "Your data never leaves the Ebonhold server" if it sends anything: that has to stay true
+- its slash command under "Commands"
+
+`docs/where-is-what.svg` is drawn by `docs/where-is-what.js` (`node docs/where-is-what.js`); its list of topics has to match
+`TOPICS`. Pictures from the game go into `docs` as well, cut out, and only after somebody has looked at each of them for names of
+players, notes and chat. Few pictures are better than many (the maintainer, 2026-12-31): one at the top, and one for a feature that
+needs to be seen. `docs` is not a part of the zip.
 
 ## Versions
 

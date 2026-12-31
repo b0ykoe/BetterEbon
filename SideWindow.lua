@@ -91,6 +91,8 @@ end
 
 function D.IsShown() return own().shown == true end
 
+function D.Window() return window end         -- for the pictures of Dev.lua; nil before it was open
+
 -- key: the tab to open, without one it is the last one.
 function D.SetShown(on, key)
   own().shown = on and true or false

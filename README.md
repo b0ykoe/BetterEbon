@@ -549,6 +549,8 @@ side window has the same two, `/be waystones` opens it there.
 - Each raid has the words it goes by, for example "naxx" or "ulda", and you can change them. A word counts on its own or with a
   number, so "icc" is also in "ICC25". Links in a message do not count.
 - The page also has the boxes for the chats it looks at: channels with say and yell, party, raid, guild.
+- In the chat of your party or raid only what the leader writes is highlighted, and the same goes for raid warnings. Uncheck "Party,
+  raid: leader only" on the page if everybody there should count.
 
 </details>
 

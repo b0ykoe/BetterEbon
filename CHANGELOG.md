@@ -3,6 +3,12 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.29.0 - 2026-12-31
+
+### Added
+- Waystones, tab "Raids": "Party, raid: leader only". In the chat of your party or raid a raid is only highlighted if the leader
+  names it. It is on from the start; uncheck it if everybody there should count, as before.
+
 ## 1.28.1 - 2026-12-31
 
 ### Changed

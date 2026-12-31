@@ -7,6 +7,9 @@
 -- Each raid has the words players write for it, like "ICC" or "Ulda", and the player can change them. A word counts only on its
 -- own: "icc" is in "ICC25" and "icc 10", but not in "piccolo". What is in a link does not count.
 --
+-- In a party or a raid only the leader says where it goes, so only what the leader writes counts there, unless the player turns
+-- that off.
+--
 -- It runs with each message of the chats that are checked, and only changes how it looks: nothing is sent or answered, and
 -- nobody travels without a click.
 
@@ -121,10 +124,19 @@ local function colorCode()
   return format("|cff%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255)
 end
 
+-- Whether this is in a party or a raid and not from its leader, while only the leader counts. A raid warning can be from an
+-- assistant as well.
+local function notLeader(event, author)
+  local chat = EVENTS[event]
+  return cfg().leader and (chat == "party" or chat == "raid") and not find(event, "LEADER", 1, true)
+    and not UnitIsPartyLeader(author)
+end
+
 -- A link in the message keeps its own color.
 local function filter(_, event, text, author, ...)
   if not wanted then listWanted() end
   if #wanted == 0 or not text or not cfg()[EVENTS[event]] or author == UnitName("player") then return false end
+  if notLeader(event, author) then return false end
   if text ~= lastText then
     lastText, lastMaps = text, mapsIn(text)
     if lastMaps then
@@ -273,6 +285,9 @@ function H.BuildPage(parent, top)
     refresh()
   end))
   UI.Tip(words, "Default words", "Takes back what you have changed in the words of all raids.", "Click: take it back")
+  page:Put(UI.Check(page, "Party, raid: leader only", function() return cfg().leader end, function(on) cfg().leader = on end,
+    "In the chat of your party or raid a raid is only highlighted if the leader names it. Unchecked: whoever names it. The "
+    .. "other chats are not affected."))
   page:Break()
 
   local heads, name, state = page.y, 200, 110

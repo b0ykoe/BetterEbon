@@ -2,6 +2,7 @@
 -- which can go. They sit on the icons of its left side, the echoes you have:
 --   green check   the build wants it, in whatever quality
 --   red cross     the build does not want it
+--   star          the build wants it, and the player has marked it as mandatory
 --   red "-2"      the build wants it, but two stacks less
 -- Both can be turned off and have another color, on the page "Colors".
 --
@@ -16,12 +17,13 @@ BE.Marks = K
 local ipairs, format = ipairs, string.format
 
 local grid                  -- the server's frame with the icons; it exists once the window was open
-local marks = {}            -- icon -> { fits, gone, less, echo }; echo = its entry of E.Compare(), nil without a mark
+local marks = {}            -- icon -> { fits, must, gone, less, echo }; echo = its entry of E.Compare(), nil without a mark
 
 local function showTip(button)
   local echo = marks[button].echo
   if not echo then return end
   GameTooltip:AddLine(" ")
+  if echo.must then GameTooltip:AddLine("Mandatory", 1, 0.82, 0) end
   if echo.extra == 0 then
     GameTooltip:AddLine(format("Fits your build: you have %d of %d", echo.have, echo.want), 0.25, 1, 0.25)
   elseif echo.want == 0 then
@@ -48,12 +50,13 @@ local function newMark(button)
   local top = button.overlayFrame           -- above the rings of the icons beside it
   local function icon(texture)
     local region = top:CreateTexture(nil, "OVERLAY", nil, 7)
-    region:SetTexture("Interface\\RaidFrame\\" .. texture)
+    region:SetTexture(texture)
     region:SetSize(18, 18)
     region:SetPoint("CENTER", button, "TOP", -17, -42)      -- the lower left corner, the only one that is free
     return region
   end
-  local mark = { fits = icon("ReadyCheck-Ready"), gone = icon("ReadyCheck-NotReady") }
+  local mark = { fits = icon("Interface\\RaidFrame\\ReadyCheck-Ready"),
+    gone = icon("Interface\\RaidFrame\\ReadyCheck-NotReady"), must = icon(UI.STAR) }
   mark.less = top:CreateFontString(nil, "OVERLAY")
   mark.less:SetFont("Fonts\\FRIZQT__.TTF", 14, "OUTLINE")
   mark.less:SetPoint("CENTER", button, "TOP", -17, -42)
@@ -82,7 +85,9 @@ local function paint()
       tint(mark.fits, "fits")
       tint(mark.gone, "gone")
       mark.less:SetTextColor(gone[1], gone[2], gone[3])
-      UI.Show(mark.fits, echo and echo.extra == 0 and shown.fits)
+      local fits = echo and echo.extra == 0 and shown.fits
+      UI.Show(mark.fits, fits and not echo.must)
+      UI.Show(mark.must, fits and echo.must)
       UI.Show(mark.gone, echo and echo.want == 0 and shown.gone)
       UI.Show(mark.less, echo and echo.want > 0 and echo.extra > 0 and shown.gone)
       mark.less:SetText(echo and "-" .. echo.extra or "")

@@ -340,11 +340,11 @@ local function rows()
   for i, group in ipairs(order) do
     local offer = group.offer
     local limit = breaks(offer, left)
-    local color = limit and "|cff808080" or "|cffffffff"
+    local color = limit and "|cff909090" or "|cffffffff"
     order[i] = {
       cells = { format("%s%d x %d|r%s", color, group.times, offer.count, offer.mine and "  |cff40ff40yours|r" or ""),
-        limit and gsub(M.Exact(offer.each, true), "^(.*)$", "|cff808080%1|r") or M.Exact(offer.each),
-        limit and gsub(M.Exact(offer.buyout, true), "^(.*)$", "|cff808080%1|r") or M.Exact(offer.buyout) },
+        limit and gsub(M.Exact(offer.each, true), "^(.*)$", "|cff909090%1|r") or M.Exact(offer.each),
+        limit and gsub(M.Exact(offer.buyout, true), "^(.*)$", "|cff909090%1|r") or M.Exact(offer.buyout) },
       share = now and now.count == offer.count and now.buyout == offer.buyout and not offer.mine and 1 or 0,
       click = not limit and function()
         if pending or not deal or deal.waits then return end
@@ -426,7 +426,7 @@ function B.BuildPage(parent, top)
     "Looks at every auction of this item. Do it again when some time has gone by.")
   UI.Tip(page:Put(UI.Button(page, "Next of my quests", 0, startNext)), "Next of my quests",
     "Looks up the next item of the page \"Quests\" that you have not looked for yet, with the amount you miss.")
-  status = page:Status(2)
+  status = page:Status(3)
   button = page:Put(UI.Button(page, "Buy", 0, buy), 2)
   UI.Tip(button, "Buy", "One click buys exactly this auction. Then the next one comes up, the cheapest that is within "
     .. "your limits.")

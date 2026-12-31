@@ -113,7 +113,7 @@ function D.BuildSettings(parent, top)
     status:SetText("Status: " .. BE.Board.Status())
     local n = BE.Board.BlockedCount()
     UI.Show(blocked, n > 0)
-    blocked:SetLabel(format("Allow %d abandoned contract%s again", n, n == 1 and "" or "s"))
+    blocked:SetLabel(format("Allow %s again", BE.Count(n, "abandoned contract")))
   end
   return page
 end
@@ -185,7 +185,7 @@ local function updateListRow(row, quest)
   if (quest.cost or 0) > 0 then
     info = "|cffff6060costs gold, never automatic|r  " .. info
   elseif BE.Board.IsBlocked(quest.questId) then
-    info = "|cffffa040abandoned by you|r  " .. info
+    info = "|cffff9040abandoned by you|r  " .. info
   elseif quest.state == 1 then
     info = "|cff40ff40accepted|r  " .. info
   elseif quest.state == 2 then
@@ -448,9 +448,9 @@ local function enterCheck(self)
   GameTooltip:AddLine(self.isGroup and "Check or uncheck every contract of this group."
     or "Checked contracts are accepted and turned in automatically.", 1, 1, 1, true)
   if cfg().mode ~= "custom" and not cfg().alsoCustom then
-    GameTooltip:AddLine("Set the mode to Custom in the settings to use the list.", 1, 0.5, 0.25, true)
+    GameTooltip:AddLine("Set the mode to Custom in the settings to use the list.", 1, 0.56, 0.25, true)
   elseif not BE.Board.IsEnabled() then
-    GameTooltip:AddLine("AutoHeroBoard is off.", 1, 0.5, 0.25, true)
+    GameTooltip:AddLine("AutoHeroBoard is off.", 1, 0.56, 0.25, true)
   end
   GameTooltip:Show()
 end

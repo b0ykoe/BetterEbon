@@ -1330,8 +1330,8 @@ local function buildAuctions()
       local names = {}
       for name in pairs(trades) do names[name:lower()] = name end
       for _, row in ipairs(T.List(terms)) do put(row, names[row.key] or row.name) end
-      facts = format("%d %s with a price. More come in whenever you search or scan at the auction house.", #rows,
-        #rows == 1 and "item" or "items")
+      facts = format("%s with a price. More come in whenever you search or scan at the auction house.",
+        BE.Count(#rows, "item"))
       return
     end
     local paid, got, bought, sold, deposits, profit = 0, 0, 0, 0, 0, 0
@@ -1370,7 +1370,7 @@ local function buildAuctions()
   local function addTrade(tip, row)
     local c = row.c
     local function line(label, text) tip:AddDoubleLine(label, text, 0.7, 0.7, 0.7, 1, 1, 1) end
-    local function auctions(count) return count == 1 and "1 auction" or count .. " auctions" end
+    local function auctions(count) return BE.Count(count, "auction") end
     if c.ba then line("Bought", format("%s, %d for %s", auctions(c.ba), c.bn or 0, S.Money(c.bg or 0))) end
     if c.pa then line("Posted", format("%s, %d in all", auctions(c.pa), c.pn or 0)) end
     if c.sa then
@@ -1416,8 +1416,7 @@ local function buildAuctions()
       tip:SetText(date("%A, %b %d", T.TimeOf(days, i)), 1, 0.82, 0)
       if prices[i] then line("Lowest price", S.Money(prices[i])) end
       if prices[i] and old[i] > 0 then
-        tip:AddLine(format("Not looked up on this day: it is from %d %s before.", old[i],
-          old[i] == 1 and "day" or "days"), 0.7, 0.7, 0.7, true)
+        tip:AddLine(format("Not looked up on this day: it is from %s before.", BE.Count(old[i], "day")), 0.7, 0.7, 0.7, true)
       end
       if paid[i] then line("You paid", format("%s each for %d", S.Money(paid[i]), c.bn)) end
       if got[i] then line("You got", format("%s each for %d", S.Money(got[i]), c.sn)) end
@@ -1428,7 +1427,7 @@ local function buildAuctions()
 
   local function seen(row)
     if not row.ago then return "-" end
-    return row.ago == 0 and "today" or row.ago == 1 and "1 day" or row.ago .. " days"
+    return row.ago == 0 and "today" or BE.Count(row.ago, "day")
   end
 
   local function paint(keep)
@@ -1509,7 +1508,7 @@ local function buildRaids()
 
   local function stateOf(one)
     if one.left == 0 then return LOOTED end
-    if one.left == one.total then return "|cff707070-|r" end
+    if one.left == one.total then return "|cff909090-|r" end
     local looted = one.total - one.left
     return "|cffffd100" .. (width < NARROW and looted or looted .. "/" .. one.total) .. "|r"
   end
@@ -1641,9 +1640,9 @@ local function buildRaids()
     end
     local reset = C.Reset()
     local left = reset - time()
-    return format("|cff909090This week:|r %d of %d bosses looted, by %d of %d %s.   |cff909090All of them are back:|r "
+    return format("|cff909090This week:|r %d of %d bosses looted, by %d of %s.   |cff909090All of them are back:|r "
       .. "%s, in %s\n|cff909090A check mark: every boss is looted. A number: how many of them are. A dash: none yet.%s|r",
-      looted, total, active, #items, #items == 1 and "character" or "characters", date("%A, %H:%M", reset),
+      looted, total, active, BE.Count(#items, "character"), date("%A, %H:%M", reset),
       left >= 86400 and format("%d d %d h", floor(left / 86400), floor(left % 86400 / 3600)) or S.Time(left),
       low > 0 and format(" %d below level %d %s left out.", low, R.LEVEL, low == 1 and "is" or "are") or "")
   end

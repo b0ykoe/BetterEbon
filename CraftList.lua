@@ -16,7 +16,7 @@
 -- what the window lists. Only a click looks for the recipe there, and crafts what it has found in that moment.
 -- The search knows Recipes.lua and every recipe that was in a profession window in this session.
 --
--- Opening another profession casts a spell, and only buttons of the game's secure kind may do that. They can not be
+-- Opening another profession casts a spell, and only buttons of the game's secure kind may do that. They cannot be
 -- changed in combat: the list stays as it is until the fight is over.
 
 local _, BE = ...
@@ -74,11 +74,11 @@ function C.Has(skill)
 end
 
 -- Whether the character can make an item, as far as we know: not without the profession, and not if its whole list was
--- seen without the recipe.
+-- seen without the recipe. An enchantment has no id: there we do not know about the recipe.
 function C.Able(skill, id)
   if not professions then readProfessions() end
-  if not next(professions) then return true end           -- the server has not told us yet
-  return professions[skill] ~= nil and not (whole[skill] and not learned[id])
+  if not ProjectEbonhold.ProfessionBook then return true end      -- nobody tells us which ones there are
+  return professions[skill] ~= nil and not (id and whole[skill] and not learned[id])
 end
 
 -- The profession in the window, nil if it is somebody else's. Afterwards, professions is filled.
@@ -236,7 +236,7 @@ local function jobsFor(skill, wishes)
   for i = #items, 1, -1 do                  -- from the materials to what is made of them
     local item = items[i]
     local recipe = item.recipe
-    local job = jobOf(baseOf(item.name, recipe), item.crafts, skill)
+    local job = jobOf(baseOf(item.name or "...", recipe), item.crafts, skill)      -- the game does not know every name yet
     job.uses, job.step, job.wishes = item.uses, item.mat or false, wishes
     job.parts = hasParts(job, ready)
     if job.id and not job.missing and (job.possible > 0 or job.parts) then ready[job.id] = true end
@@ -403,7 +403,7 @@ end
 
 -- ---------------------------------------------------------- one recipe --
 
--- The list can not change in combat.
+-- The list cannot change in combat.
 local function inCombat()
   if not InCombatLockdown() then return false end
   UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1)
@@ -602,10 +602,7 @@ local function showTip(row)
       end
     end
   end
-  if job.uses then
-    GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
-    for _, use in ipairs(job.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
-  end
+  if job.uses then UI.UseLines(job) end
   local far, holders = BE.Chars.Elsewhere(job.id)
   if far > 0 then
     GameTooltip:AddLine("Finished ones on your other characters:", 1, 0.82, 0)
@@ -741,8 +738,8 @@ end
 
 local function listRows(skill)
   local help = "Click: craft, right click: materials"
-  local rows = { { header = "For your quests", note = bought > 0 and format("%d %s cheaper to buy, see Quest Summary",
-    bought, bought == 1 and "item is" or "items are") or #quests > 0 and help or "Nothing left to craft" } }
+  local rows = { { header = "For your quests", note = bought > 0 and BE.Count(bought, "item is", "items are")
+    .. " cheaper to buy, see Quest Summary" or #quests > 0 and help or "Nothing left to craft" } }
   for _, job in ipairs(quests) do rows[#rows + 1] = job end
   rows[#rows + 1] = { header = "Wishlist",
     note = #wishlist > 0 and help or "Search a recipe, or add the selected one" }
@@ -780,9 +777,7 @@ function paint()
   list:SetData(rows, not moved)
   moved = false
   paintFooter()
-  for _, row in ipairs(list.rows) do
-    if row.item and GameTooltip:IsOwned(row) then showTip(row) end
-  end
+  list:RefreshTip(showTip)
 end
 
 local function refreshSoon()
@@ -868,11 +863,11 @@ local function buildFooters()
   listFooter = footer()
   local add = UI.Button(listFooter, "Add selected recipe", 138, onAdd)
   add:SetPoint("LEFT")
-  UI.Tip(add, "Wishlist", "Puts the recipe you have selected on your wishlist, with the number beside \"Create\". "
+  UI.Tip(add, "Add selected recipe", "Puts the recipe you have selected on your wishlist, with the number beside \"Create\". "
     .. "A click there crafts that many. Add it again to change the number. Every character has a list of its own.")
   local needs = UI.Button(listFooter, "Its materials", 112, onMaterials)
   needs:SetPoint("RIGHT")
-  UI.Tip(needs, "Materials", "What the recipe you have selected needs, for the number beside \"Create\": what you have, "
+  UI.Tip(needs, "Its materials", "What the recipe you have selected needs, for the number beside \"Create\": what you have, "
     .. "what is in your bank, and what you have to buy.")
 
   viewFooter = footer()
@@ -889,6 +884,7 @@ local function buildFooters()
   amountBox:SetMaxLetters(3)
   amountBox:SetJustifyH("CENTER")
   amountBox:SetTextInsets(2, 2, 0, 0)
+  amountBox:SetScript("OnEscapePressed", amountBox.ClearFocus)
   amountBox:SetScript("OnEditFocusLost", refreshSoon)     -- what was typed becomes the number that counts
   amountBox:SetPoint("LEFT", less, "RIGHT", 2, 0)
   local more = UI.Button(viewFooter, "+", 20, function() step(1) end)
@@ -896,6 +892,7 @@ local function buildFooters()
   for _, button in ipairs({ less, more }) do
     UI.Tip(button, "How often to craft it", "Hold Shift for ten at once.")
   end
+  UI.Tip(amountBox, "How often to craft it", "The materials above are for that many.")
   wishButton = UI.Button(viewFooter, "", 118, onWishButton)
   wishButton:SetPoint("RIGHT")
   UI.Tip(wishButton, "Wishlist", "What is on your wishlist counts in the Quest Summary: \"Pull from bank\" takes its "
@@ -968,7 +965,7 @@ end
 
 BE.OnReady(function()
   cfg = BE.db.craft
-  local character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  local character = BE.me
   if type(cfg.wish[character]) ~= "table" then cfg.wish[character] = {} end
   wishlist = cfg.wish[character]
 

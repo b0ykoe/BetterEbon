@@ -123,26 +123,10 @@ StaticPopupDialogs[REQUEST] = {
 -- ---------------------------------------------------------------- menu --
 
 local function openMenu(person)
-  if not menu then
-    menu = UI.Menu("BetterEbonFriendMenu", "", 180)
-    menu.buttons = {}
-  end
+  menu = menu or UI.Menu("BetterEbonFriendMenu", "", 180)
   menu:Hide()
-  local count = 0
-  local function add(label, run)
-    count = count + 1
-    local button = menu.buttons[count]
-    if not button then
-      button = menu:Put(UI.Button(menu, "", 0, function(self)
-        menu:Hide()
-        self.run()
-      end))
-      menu.buttons[count] = button
-    end
-    button.run = run
-    button:SetLabel(label)
-    button:Show()
-  end
+  local entries = {}
+  local function add(label, run) entries[#entries + 1] = { label, run } end
 
   if F.Online(person) then
     add("Whisper", function() whisper(person) end)
@@ -170,10 +154,8 @@ local function openMenu(person)
         or "", person)
     end)
   end
-  for i = count + 1, #menu.buttons do menu.buttons[i]:Hide() end
-
+  menu:Fill(entries)
   menu.title:SetText(F.NameOf(person))
-  menu:SetHeight(33 + count * 25)
   local x, y = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
   menu:ClearAllPoints()
@@ -270,7 +252,7 @@ local function describe(person)
     parts[#parts + 1] = state.zone
     return #parts > 0 and concat(parts, ", ") or "online"
   end
-  if F.IsBarred(person) then return "can not be reached from this character, most likely of the other faction" end
+  if F.IsBarred(person) then return "cannot be reached from this character, most likely of the other faction" end
   local name, seen = lastSeen(person)
   if seen == 0 then return "not seen yet" end
   return format("last seen %s%s", ago(seen), name ~= F.NameOf(person) and " as " .. name or "")
@@ -281,7 +263,7 @@ local function describeSent(person)
   if person.heard then return "has your request and can accept or decline it" end
   if F.IsHidden() then return "not asked from this character, because it is hidden from your friends" end
   if F.IsLooking(person) or F.Online(person) then return "asking ..." end
-  if F.IsBarred(person) then return "can not be reached from this character, most likely of the other faction" end
+  if F.IsBarred(person) then return "cannot be reached from this character, most likely of the other faction" end
   return "not reached yet, asked again whenever you open this page"
 end
 
@@ -347,7 +329,7 @@ local function showTip(self)
     GameTooltip:SetText(item.name, 1, 0.82, 0)
     GameTooltip:AddLine("Accept: you are in each other's list and see each other on every character, with level, class "
       .. "and zone. Either of you can end it at any time, for both.", 1, 1, 1, true)
-    GameTooltip:AddLine("Decline: they are told so and learn nothing else about you. This character can not ask again.",
+    GameTooltip:AddLine("Decline: they are told so and learn nothing else about you. This character cannot ask again.",
       1, 1, 1, true)
     UI.Hint("Click: accept or decline")
     return GameTooltip:Show()
@@ -553,7 +535,7 @@ function G.BuildPage(parent, top)
     look:SetActive(not looking and #F.People() > 0)
     look:SetLabel(looking and "Looking ..." or "Look again")
     status:SetText(all == 0 and "No friends yet. Type a name above, or add everybody from this character's friends list."
-      or format("%d %s%s. All your characters on this realm share this list.", all, all == 1 and "friend" or "friends",
+      or format("%s%s. All your characters on this realm share this list.", BE.Count(all, "friend"),
       #terms == 0 and format(", %d online", on) or ""))
   end
 
@@ -621,7 +603,7 @@ local function paintSide()
     return
   end
   if not side then
-    side = UI.Side("Friends of all characters", createSmall, updateSmall, function() G.SetBeside(false) end,
+    side = UI.Side("Friends list", createSmall, updateSmall, function() G.SetBeside(false) end,
       "Turns the list off. Our icon beside the cross of the friends window brings it back.")
     local all = UI.Button(side, "Whole list", 80, function() BE.OpenPage("friends") end)
     all:SetHeight(18)
@@ -634,9 +616,7 @@ local function paintSide()
   put(rows, "Online", online)
   put(rows, "Offline", offline)
   side:Open(FriendsFrame, rows, "Nobody yet. \"Whole list\" is where you add friends.")
-  for _, row in ipairs(side.list.rows) do
-    if row.item and GameTooltip:IsOwned(row) then showTip(row) end
-  end
+  side.list:RefreshTip(showTip)
 end
 
 local function paintSideSoon()
@@ -653,8 +633,7 @@ end
 BE.OnReady(function()
   local tab = FriendsListFrame
   if not FriendsFrame or not tab then return end
-  dock = UI.Dock(FriendsFrame, "Friends of all characters", "The friends list of BetterEbon, beside that of this "
-    .. "character.", "Click: turn the list on or off", function() G.SetBeside(not (side and side:IsShown())) end, tab)
+  dock = UI.Dock(FriendsFrame, "Friends list", "The friends of all your characters, beside those of this one.", "Click: turn the list on or off", function() G.SetBeside(not (side and side:IsShown())) end, tab)
   dock:SetSelected(BE.db.friends.side)
   tab:HookScript("OnShow", function()
     besides = true

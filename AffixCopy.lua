@@ -108,7 +108,7 @@ local function byRank(a, b)
   return a.family.name < b.family.name
 end
 
-local function items(count) return format("%d %s", count, count == 1 and "item" or "items") end
+local function items(count) return BE.Count(count, "item") end
 
 -- Rows for the list, two lines that sum them up, the row that comes next, and how many copies are missing.
 -- A row has a family and with it a piece to engrave or a copy that is done, or only a piece left out.
@@ -364,7 +364,7 @@ function C.BuildPage(parent, top)
     button:SetLabel(job and "Engraving ..." or "Engrave next")
     button:SetActive(first ~= nil and not job and not binds)
     if binds then
-      step:SetText("|cffff6060Engraving has bound an item to you, so copies can not be traded.|r")
+      step:SetText("|cffff6060Engraving has bound an item to you, so copies cannot be traded.|r")
     elseif job then
       step:SetText(format("Engraving |cff40ff40%s|r on %s ...", job.name, job.link))
     elseif first then
@@ -396,7 +396,7 @@ end
 
 BE.OnReady(function()
   cfg = BE.db.copy
-  local character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  local character = BE.me
   if type(BE.db.copyOut[character]) ~= "table" then BE.db.copyOut[character] = {} end
   out = BE.db.copyOut[character]
   -- the server's UI calls these for every answer to an engraving

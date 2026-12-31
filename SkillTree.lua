@@ -756,7 +756,7 @@ refreshPanel = function(keep)
   end
   if not panel then buildPanel() end
   panel.page:Sync()
-  local text = format("%d result%s", #results, #results == 1 and "" or "s")
+  local text = BE.Count(#results, "result")
   if cfg.descriptions and not textsDone then
     text = text .. format("  |cff909090(reading descriptions: %d%%)|r", (nodeAt - 1) * 100 / max(1, #index))
   elseif not keptOnly then
@@ -768,7 +768,7 @@ refreshPanel = function(keep)
   end
   panel.title:SetText(text)
   panel:Show()
-  panel.list:SetData(results, keep, "Nothing found")
+  panel.list:SetData(results, keep, "Nothing found.")
 end
 
 -- ------------------------------------------------------------ search box --

@@ -15,12 +15,19 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.26.0"
+BE.version = "1.27.0"
 
 -- ------------------------------------------------------------- settings --
 
 local DEFAULTS = {
-  setup = { open = false, step = 1 },          -- the window of Setup.lua: still to be answered, and where it is
+  setup = { open = false, step = 1,            -- the window of Setup.lua: still to be answered, and where it is
+    twinks = true,           -- it also comes up for each new character
+    new = {} },              -- [character - realm] = true: a new one that has not answered yet
+  side = {                   -- SideWindow.lua
+    x = 20, top = 240,       -- its upper left corner from the middle of the left edge: below the player's portrait
+    scale = 0.9,             -- the same as UI.ASIDE
+    names = true,            -- on its tabs; false = only icons
+    chars = {} },            -- [character - realm] = { shown = nil as long as nothing is decided, tab = the last one }
   minimap = { hide = false, angle = 200 },
   board = {
     enabled = false,         -- master switch: nothing is accepted before the player turns it on
@@ -64,11 +71,16 @@ local DEFAULTS = {
     found = true, foundKept = true, flash = true, dim = true, pulse = true,       -- what a search does to the tree
     ranks = true,            -- the tooltip of a node says what more ranks bring
     rank = 25,               -- the rank asked for in NodeRanks.lua
+    below = "ranks",         -- what stands below the node there: "ranks" | "raids", see RaidPay.lua
+    torment = 30,            -- the Torment of these raids
     order = "match",         -- of the results: "match" | "ready" | "cheap" | "dear" | "name"
     marks = {} },            -- [node id] = true: marked by the player
   marks = { fits = true, gone = true },        -- the marks of EchoMarks.lua
   match = { x = 0, y = -2,   -- the bar of EchoMatch.lua: its place from the top, above the cards of an echo choice,
-    orbs = 5, rerolls = 5 }, -- and what its auto mode may spend each time it is started
+    orbs = 5, rerolls = 5,   -- and what its auto mode may spend each time it is started
+    stray = false },         -- whether that mode takes the best card of a choice where nothing fits
+  loot = { x = 0, y = -180,  -- the bar of LootCards.lua
+    mode = {} },             -- [character - realm] = the server's "Card Loot Setting" to go back to, while it runs
   colors = {},               -- [key of BE.COLORS] = { r, g, b }: only what the player has chosen
   summary = {
     source = "log",          -- "log" | "custom" (+ checked contracts) | "all" (+ every craft contract)
@@ -102,12 +114,36 @@ local DEFAULTS = {
     epic = false,            -- epic gear may be used for copies too
   },
   copyOut = {},              -- [character - realm][affix family or "item:" .. id] = true: left out of the copies
-  echoBuild = {},            -- [character - realm] = the pasted build code or link
-  echoChanges = {},          -- [character - realm][that code][spellId] = stacks the player wants instead, 0 = none
+  talents = {},              -- [character - realm][specialization, 1 to 5] = { code = the ranks of a pasted link, first = the
+                             -- tree that comes first }, see TalentBuild.lua
+  bars = {                   -- see ActionBars.lua
+    list = {},               -- the templates: { name, class, from, at, slots = { [slot] = what lies there }, pasted }
+    mine = {} },             -- [character - realm - specialization] = what waits for its spell, and what "Undo" brings back
+  share = {                  -- what "Export" of ShareBuild.lua takes
+    echoes = true, bans = true, talents = true, affixes = true, ways = true, bars = true,
+    list = {},               -- the templates: { name, class, code, at }
+    taken = {} },            -- [character - realm] = { name, at }: the one it has loaded last
+  raidChat = {               -- the chats RaidWays.lua looks at
+    channels = true, party = true, raid = true, guild = true,
+    on = {},                 -- [map of a raid] = true: its messages are highlighted
+    words = {} },            -- [map of a raid] = what the player has written instead of the usual words
+  messages = {               -- Messages.lua; texts = its messages, once they are there: { name, to, text, ask, vars, at }
+    channel = "world",       -- where the ads go, in small letters
+    players = {} },          -- { name, class, paid = when that was marked, note }
+  runTimer = { x = 0, y = -206,                -- the bar of RunTimer.lua
+    list = {} },             -- the timers that run: { name, ends = when }
+  ways = {                   -- see Waystones.lua
+    notes = {},              -- [waystone] = the note of the player
+    places = {} },           -- [character - realm][place in the Toolbelt, 0 to 9] = the waystone there
+  always = {},               -- [character - realm] = { talents = true }: what AlwaysOn.lua does by itself
+  echoBuild = {},            -- ["class:" .. class, or character - realm] = the pasted build code or link
+  echoChanges = {},          -- [the same][that code][spellId] = stacks the player wants instead, 0 = none
+  echoMust = {},             -- [the same][that code][spellId] = true: mandatory for the player, in any quality
+  echoOwn = {},              -- [character - realm] = true: it has a build of its own, false: the one of its class
   draws = {                  -- EchoDraws.lua
     span = "now",            -- "now" = this run | "all" = all runs
     show = "all",            -- "all" | "out" = not in the build | "build" | "banished"
-    chars = {} },            -- [character - realm] = how often it was offered each echo
+    chars = {} },            -- [character - realm] = how often it was offered each echo, and its "Auto banish"
   friends = {
     notify = true,           -- say in the chat who is online; name = what the player wants to be called, if set
     findable = true,         -- others can add the player by that name
@@ -128,15 +164,15 @@ local DEFAULTS = {
     order = {},              -- the keys of all values, once the player has moved one
     values = { fps = true, ms = true, memory = true, clock = false,
       ashes = true, freeAshes = true, rate = false, shards = true, freeShards = false, artisan = true,
-      essence = false, orbs = true, marks = false, watched = false, bonus = true, offerings = true, rerolls = false,
+      essence = false, orbs = true, marks = false, watched = false, bonus = true, offerings = true, rerolls = false, musts = true,
       quests = true, dungeons = true, raids = true, portals = false, session = true,
       friends = false, gameFriends = false,
       gold = false, bags = false, durability = false, level = false, xp = false },
     buttons = {              -- the icons of QuickButtons.lua
       waystones = true, bank = true, guild = false, mail = true, auction = true, vendor = true, repair = true,
       sell = false, anvil = true, forge = false,
-      window = true, characters = false, stats = false, board = true, tree = true, echoes = false, finder = false,
-      reset = true, portal = false, auto = false, reload = false },
+      window = true, side = true, characters = false, stats = false, board = true, tree = true, echoes = false,
+      finder = false, always = true, bars = true, reset = true, portal = false, auto = false, reload = false },
   },
   update = { enabled = true, version = "", at = 0, shown = "" },   -- newest version heard of, when,
                                                                   -- and the last one the window came up for
@@ -148,6 +184,9 @@ local DEFAULTS = {
       span = "days", metric = "a", rate = "total", lines = "one", levels = "until", weekMetric = "t",
       weekRate = "total", log = "all", auctions = "traded" },
   },
+  raidPay = {},              -- [map of a raid][Torment, at most 10] = the Soul Shards its clear pays, where the server
+                             -- has said something else than RaidPay.lua expects; raidPayFull = whether what it says
+                             -- has the multiplier of the character in it
   prices = {},               -- [realm][lower case item name or "affix:" .. enchantId]
                              --   = { copper each, time seen, all seen, amount = how many are for sale, steps = for how
                              --   much, both if known }, see QuestSummary.lua
@@ -200,6 +239,7 @@ BE.COLORS = {
   fits = { 0.25, 1, 0.25 }, gone = { 1, 0.25, 0.25 },                -- the Echoes window
   portal = { 0.30, 1, 0.30 },                                        -- the picked portal on the world map
   short = { 1, 0.55, 0.10 },                                         -- too few of it in the auction house
+  raidchat = { 0.30, 0.95, 1 },                                      -- a message that names a picked raid
 }
 
 local colorWatchers = {}
@@ -229,6 +269,25 @@ function BE.Trim(text)
   return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- The first letters of a text: letters, not bytes, so that none is cut in half.
+function BE.Cut(text, letters)
+  local count = 0
+  for at in text:gmatch("()[%z\1-\127\194-\244]") do
+    count = count + 1
+    if count > letters then return text:sub(1, at - 1) end
+  end
+  return text
+end
+
+-- "1 button", "3 buttons". many: the plural, if it is not just an s more.
+function BE.Count(n, one, many) return n == 1 and "1 " .. one or n .. " " .. (many or one .. "s") end
+
+-- "4:12"
+function BE.Clock(seconds)
+  seconds = math.ceil(seconds)
+  return format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
 -- 950, 16.1k, 218k, 1.2M
 function BE.Short(n)
   local unit, size = "", 1
@@ -254,7 +313,7 @@ function BE.ItemName(id)
   return nil, true
 end
 
-local BOUND = {}              -- lines of a tooltip that say an item can not be traded
+local BOUND = {}              -- lines of a tooltip that say an item cannot be traded
 for _, name in ipairs({ "ITEM_SOULBOUND", "ITEM_ACCOUNTBOUND", "ITEM_BIND_TO_ACCOUNT", "ITEM_BIND_QUEST", "ITEM_CONJURED" }) do
   if _G[name] then BOUND[_G[name]] = true end
 end
@@ -262,7 +321,7 @@ end
 local bagTip
 local seenBound = {}          -- place in the bags -> { link, bound }
 
--- Only the tooltip knows whether an item in the bags is bound. One that can not be read counts as bound.
+-- Only the tooltip knows whether an item in the bags is bound. One that cannot be read counts as bound.
 -- link: what was seen before will do, as long as it is still this item, until BE.ForgetBound().
 function BE.IsBound(bag, slot, link)
   local key = bag * 100 + slot
@@ -492,7 +551,8 @@ end
 
 local starters = {}
 
--- fn runs once the saved settings are loaded and every other addon is in place.
+-- fn runs once the saved settings are loaded and every other addon is in place. From then on there is also BE.me, the name
+-- under which the settings of this character are kept: "Name - Realm".
 function BE.OnReady(fn) starters[#starters + 1] = fn end
 
 local function onLoaded(name)
@@ -510,6 +570,9 @@ local function onLogin()
     BE.Print("Project Ebonhold was not found - this addon only works on Ebonhold.")
     return
   end
+  BE.me = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  -- one that was never played with BetterEbon before, see Setup.lua
+  if not (BE.db.characters.list[BE.me] or BE.db.stats.chars[BE.me]) then BE.db.setup.new[BE.me] = true end
   for i = 1, #starters do BE.Safe(starters[i]) end
 end
 

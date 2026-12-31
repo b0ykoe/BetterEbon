@@ -1,6 +1,7 @@
 -- BetterEbon - the window with every page (/be), the minimap button with its small menu, the slash commands, and our
 -- icon in the windows of the game and the server that one of the pages belongs to.
--- PAGES lists the pages and what builds them. Each is reached by its name at the left side and by a slash command.
+-- TOPICS lists what is at the left side, and the pages of each topic with what builds them. More than one page is a row of
+-- tabs above them. Every page is reached by a slash command as well.
 
 local _, BE = ...
 local UI = BE.UI
@@ -8,10 +9,11 @@ local UI = BE.UI
 local ipairs, pairs = ipairs, pairs
 local lower = string.lower
 
-local WIDTH, HEIGHT = 976, 644     -- as high as the page "Options" needs
-local NAV = 150                   -- the pages at the left side
-local HEAD = 52                   -- of a page: its name and what it is for
-local window, area, nav           -- area: what is right of the pages
+local WIDTH, HEIGHT = 976, 712     -- as high as the cards for the info bar need
+local NAV = 150                   -- the topics at the left side
+local HEAD = 52                   -- of a page: the name of its topic and what it is for
+local TABS = UI.LINE + 6          -- the tabs below that, if its topic has more than one page
+local window, area, nav           -- area: what is right of the topics
 local pages, currentPage = {}, nil
 local minimapButton, menu
 
@@ -81,7 +83,7 @@ local function listOptions()
     auction = { "Auction list", "Auction house: what you need, buying, selling and prices.", BE.Summary.IsEnabled,
       BE.Summary.SetEnabled, "What your quests need, affixes and tomes beside the auction house. \"Buy\" shops up to an "
         .. "amount or a gold limit, \"Sell\" fills in stacks and prices, \"Scan prices\" looks many items up. Every purchase "
-        .. "and every item you post takes a click." },
+        .. "and every item you post takes a click. /be auction turns it on or off." },
     bank = { "Bank list", "Bank: what your quests need from it, taken out with a click.", BE.Pull.IsEnabled, BE.Pull.SetEnabled,
       "Comes up when there is something in the bank that your quests or your wishlist need. \"Pull from bank\" takes everything. /be bank turns it on or off." },
     social = { "Friends list", "Friends window: those of all your characters beside it.", BE.FriendsPage.IsBeside,
@@ -93,26 +95,75 @@ local function listOptions()
     results = { "Result list", "Lists what was found. Off: it is only marked in the tree.", listGet, listSet },
     ranks = { "Higher ranks", "The tooltip of a node says what more ranks bring and cost.", ranksGet, ranksSet,
       "The page \"Node Ranks\" (/be ranks) shows it for any rank you type in. That rank is in the tooltips, too." },
+    side = { "Side window", "Twink helper, waystones, raids, setups and messages.", BE.Side.IsShown,
+      function(on) BE.Side.SetShown(on) end, "A small window with tabs: what is left to do for this character, the waystones of "
+        .. "your Toolbelt with your notes, the way to each raid, setups to load again, and messages with notes about players. It "
+        .. "comes up by itself for every character below level 80, until you close it there. /be side shows and hides it." },
+    sideNames = { "Names on its tabs", "Off: icons only, with the names in their tooltips.", BE.Side.HasNames, BE.Side.SetNames,
+      "The button \"Aa\" beside the tabs of the side window does the same." },
+    asks = { "Ask on a new character", "The setup comes up when you log in with one.", function() return BE.db.setup.twinks end,
+      function(on) BE.db.setup.twinks = on end, "Takes over the builds of another character, and asks what shall go on by itself. "
+        .. "Once for each character. /be new opens it at any time." },
+    always = { "Always on: talents", "Every new point goes into your talent build.", BE.Always.IsOn, BE.Always.SetAll,
+      BE.Always.TEXT .. " /be always does the same." .. BE.Always.RISK },
+    bans = { "Auto banish", "Bans echoes that come up often and are not in your build.", BE.Draws.BansItself,
+      BE.Draws.SetBansItself, BE.Draws.BAN_TEXT .. BE.Always.RISK },
+    stray = { "Auto: best card when nothing fits", "\"Match run\" takes a card your build does not need, too.",
+      BE.Match.TakesStray, BE.Match.SetTakesStray, "For leveling: \"Auto\" does not wait for you "
+        .. "when your build needs none of the cards, but takes the one of the highest quality. The bar has the same box." },
     early = { "Prepare it after the login", "So the tree is not empty when you open it for the first time.", earlyGet, earlySet,
       "Builds the tree in the background. Used at the next login." },
   }
 end
 BE.Options = listOptions()
 
-local function buildOptionsPage()
-  local page, o = UI.Page(area, HEAD, 2), BE.Options
-  cards(page, 1, {
+local function buildOptionsPage(top)
+  local page, o = UI.Page(area, top, 2), BE.Options
+  local bottom = cards(page, 1, {
     { "Bars on the screen", o.contract, o.limit, o.check, o.tell, o.portals, o.info },
-    { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.friends, o.updates },
   })
-  local bottom = cards(page, 2, {
-    { "Lists beside other windows", o.craft, o.vendor, o.auction, o.bank, o.social },
-    { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early },
+  cards(page, 2, {
+    { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.friends, o.updates },
+    { "While you level", o.always },
   })
   local setup = UI.Button(page, "Open the setup", 130, function() BE.Setup.Open() end)
-  setup:SetPoint("TOPLEFT", page.cell + UI.GAP, bottom - 4)
-  UI.Tip(setup, "Setup", "The questions BetterEbon asks when it runs on an account for the first time. /be setup opens "
+  setup:SetPoint("TOPLEFT", 0, bottom - 4)
+  UI.Tip(setup, "Open the setup", "The questions BetterEbon asks when it runs on an account for the first time. /be setup opens "
     .. "them, too.")
+  page.Refresh = page.Sync
+  return page
+end
+
+local function buildWindowsPage(top)
+  local page, o = UI.Page(area, top, 2), BE.Options
+  cards(page, 1, {
+    { "Lists beside other windows", o.craft, o.vendor, o.auction, o.bank, o.social },
+    { "At the side of the screen", o.side, o.sideNames },
+  })
+  cards(page, 2, { { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early } })
+  page.Refresh = page.Sync
+  return page
+end
+
+local function buildTwinkPage(top)
+  local page, o = UI.Page(area, top, 2), BE.Options
+  local left = cards(page, 1, {
+    { "At the side of the screen", o.side },
+    { "A new character", o.asks },
+  })
+  local right = cards(page, 2, {
+    { "By itself, for this character", o.always },
+    { "Echo choices", o.bans, o.stray },
+  })
+  local setup = UI.Button(page, "Set up this character", 180, function() BE.Setup.Open("twink") end)
+  setup:SetPoint("TOPLEFT", 0, left - 4)
+  UI.Tip(setup, "Set up this character", "Takes over echoes, banish list, talents, affix wishes, waystones and bars from "
+    .. "another character of yours, a template or a code. It shows first what each part does. /be new opens it, too.")
+  local load = UI.Button(page, "Load action bars", 180, function() BE.Bars.Load() end)
+  load:SetPoint("LEFT", setup, "RIGHT", UI.GAP, 0)
+  UI.Tip(load, "Load action bars", BE.Bars.LOAD_TEXT)
+  remark(page, right, "The rules of the server forbid automation, and nobody has said yet that following a build by itself is "
+    .. "allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.", 2)
   page.Refresh = page.Sync
   return page
 end
@@ -129,15 +180,15 @@ local function groupOf(part, list, name)
   return group
 end
 
-local function buildQuickPage()
-  local page = UI.Page(area, HEAD, 3)
+local function buildQuickPage(top)
+  local page = UI.Page(area, top, 3)
   local function group(name) return groupOf(BE.Quick, BE.Quick.ACTIONS, name) end
   cards(page, 1, { group("Toolbelt") })
   cards(page, 2, { group("Windows") })
   local bottom = cards(page, 3, {
     { "Info bar",
       { "Show the info bar", "The buttons are at its left end.", BE.Info.IsEnabled, BE.Info.SetEnabled,
-        "The buttons are a part of the info bar. What else it shows is on the page \"Info Bar\"." } },
+        "The buttons are a part of the info bar. What else it shows is on the tab \"Values\"." } },
     group("Actions"),
   })
   remark(page, bottom, "What sells or resets something asks first: the first click makes its icon yellow, a second one "
@@ -146,8 +197,8 @@ local function buildQuickPage()
   return page
 end
 
-local function buildInfoPage()
-  local page = UI.Page(area, HEAD, 3)
+local function buildInfoPage(top)
+  local page = UI.Page(area, top, 3)
   local function group(name) return groupOf(BE.Info, BE.Info.ITEMS, name) end
   cards(page, 1, {
     { "Info bar",
@@ -166,8 +217,8 @@ local function buildInfoPage()
 end
 
 -- { name, what it does in one short line, get, set, the rest for the tooltip, key of the color }
-local function buildColorsPage()
-  local page = UI.Page(area, HEAD, 2)
+local function buildColorsPage(top)
+  local page = UI.Page(area, top, 2)
 
   local function treeCard(key, name, text, more)
     local get, set = tree(key)
@@ -213,6 +264,7 @@ local function buildColorsPage()
       { "Our windows", "Buttons, lines and graphs. Complete after a /reload.", nil, nil, nil, "accent" },
       { "Picked portal", "The Demonic Portal on the world map the arrow points to.", nil, nil, nil, "portal" },
       { "Too few for sale", "Items the auction house has fewer of than you miss.", nil, nil, nil, "short" },
+      { "Raids in the chat", "Messages that name a raid you have picked, and that raid in the list of the waystones.", nil, nil, nil, "raidchat" },
     },
   })
 
@@ -229,62 +281,87 @@ end
 
 -- -------------------------------------------------------------- window --
 
--- { key, name, group, what it is for, build }; a group only with its first page
-local PAGES = {
-  { "options", "Options", "BetterEbon",
-    "Click a card to turn it on or off, point at it to read more. Marks are on the page \"Colors\", the rules for contracts on \"AutoHeroBoard\".",
-    buildOptionsPage },
-  { "colors", "Colors", nil,
-    "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
-    buildColorsPage },
-  { "info", "Info Bar", nil,
-    "Click a card to choose what the bar shows. Drag a value along the bar to move it, right click the bar to come here.",
-    buildInfoPage },
-  { "quick", "Quick Buttons", nil,
-    "Icons at the left end of the info bar, one click for each. Click a card to choose what is there.",
-    buildQuickPage },
-  { "settings", "AutoHeroBoard", "Hero's Call Board",
-    "Accepts contracts and turns them in, by the rules you set here.",
-    function() return BE.Dock.BuildSettings(area, HEAD) end },
-  { "custom", "Custom List", nil,
-    "Check the contracts AutoHeroBoard should take while its mode is Custom.",
-    function() return BE.Dock.BuildCustom(area, HEAD) end },
-  { "summary", "Quest Summary", "Quests",
-    "The items and materials your quests still need, and where to get them.",
-    function() return BE.Summary.BuildPage(area, HEAD) end },
-  { "abandon", "Mass Abandon", nil,
-    "Check single quests, or the box of an area for all of its quests, and abandon them together.",
-    function() return BE.Abandon.BuildPage(area, HEAD) end },
-  { "affixes", "Affixes", "Character",
-    "The affixes you have not learned yet. Click one to search the auction house for it.",
-    function() return BE.Affixes.BuildPage(area, HEAD) end },
-  { "plan", "Affix Plan", nil,
-    "Which piece of your gear should carry which affix, and what to learn next.",
-    function() return BE.Plan.BuildPage(area, HEAD) end },
-  { "copy", "Copy Affixes", nil,
-    "Puts affixes you have learned on spare gear in your bags, to trade it.",
-    function() return BE.Copy.BuildPage(area, HEAD) end },
-  { "echoes", "Echo Build", nil,
-    "Paste an echo build, and see what your run and your tomes still miss.",
-    function() return BE.Echoes.BuildPage(area, HEAD) end },
-  { "draws", "Echo Draws", nil,
-    "How often you were offered each echo, to know what is worth a banish.",
-    function() return BE.Draws.BuildPage(area, HEAD) end },
-  { "ranks", "Node Ranks", nil,
-    "What a node of the skill tree brings at any rank, and what it costs to get there.",
-    function() return BE.Ranks.BuildPage(area, HEAD) end },
-  { "characters", "Characters", "Account",
-    "All your characters: gear, gold, offerings, raids, bags and banks, and your own notes.",
-    function() return BE.CharactersPage.BuildPage(area, HEAD) end },
-  { "stats", "Statistics", nil,
-    "What you earn, how long it takes, and what is worth your time.",
-    function() return BE.StatsPage.BuildPage(area, HEAD) end },
-  { "friends", "Friends", nil,
-    "One friends list for all your characters. Click a friend to whisper.",
-    function() return BE.FriendsPage.BuildPage(area, HEAD) end },
+local function from(part, build)
+  return function(top) return BE[part][build or "BuildPage"](area, top) end
+end
+
+local ICONS = "Interface\\Icons\\"
+
+-- The topics: a name, an icon, a group only with its first topic, and the pages. A page: { key, what it is for, build(top), the
+-- name of its tab where a topic has more than one }.
+local TOPICS = {
+  { name = "Quest Summary", icon = UI.ICON, group = "Quests",
+    { "summary", "The items and materials your quests still need, and where to get them.", from("Summary") } },
+  { name = "AutoHeroBoard", icon = ICONS .. "INV_Misc_StoneTablet_05",
+    { "settings", "Accepts contracts and turns them in, by the rules you set here.", from("Dock", "BuildSettings"), "Rules" },
+    { "custom", "Check the contracts AutoHeroBoard should take while its mode is Custom.", from("Dock", "BuildCustom"),
+      "Custom List" } },
+  { name = "Mass Abandon", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady",
+    { "abandon", "Check single quests, or the box of an area for all of its quests, and abandon them together.",
+      from("Abandon") } },
+
+  { name = "Twink Helper", icon = ICONS .. "XP_Icon", group = "Character",
+    { "twink", "Everything for a character that levels: its builds, its bars, and what goes on by itself.", buildTwinkPage } },
+  { name = "Talents", icon = ICONS .. "Ability_Marksmanship",
+    { "talents", "Paste a link of the talent calculator, and learn your talents by it.", from("Talents") } },
+  { name = "Echoes", icon = ICONS .. "INV_Misc_Rune_01",
+    { "echoes", "Paste an echo build, and see what your run and your tomes still miss.", from("Echoes"), "Echo Build" },
+    { "draws", "How often you were offered each echo, to know what is worth a banish.", from("Draws"), "Echo Draws" } },
+  { name = "Affixes", icon = ICONS .. "Trade_Engraving",
+    { "affixes", "The affixes you have not learned yet. Click one to search the auction house for it.", from("Affixes"),
+      "To Learn" },
+    { "plan", "Which piece of your gear should carry which affix, and what to learn next.", from("Plan"), "Affix Plan" },
+    { "copy", "Puts affixes you have learned on spare gear in your bags, to trade it.", from("Copy"), "Copy Affixes" } },
+  { name = "Action Bars", icon = ICONS .. "INV_Misc_Book_09",
+    { "bars", "Keep your bars as a template and put it on another character. What you have not learned yet follows by itself.",
+      from("Bars") } },
+  { name = "Waystones", icon = ICONS .. "Spell_Arcane_PortalDalaran",
+    { "ways", "The places of your Toolbelt. Click one to travel there, and note what it is good for.", from("Ways"), "Toolbelt" },
+    { "raids", "One click to each raid. Pick some, and messages that name them stand out in the chat.", from("RaidWays"),
+      "Raids" } },
+
+  { name = "Characters", icon = ICONS .. "INV_Misc_GroupLooking", group = "Account",
+    { "characters", "All your characters: gear, gold, offerings, raids, bags and banks, and your own notes.",
+      from("CharactersPage") } },
+  { name = "Statistics", icon = ICONS .. "INV_Misc_Spyglass_03",
+    { "stats", "What you earn, how long it takes, and what is worth your time.", from("StatsPage") } },
+  { name = "Friends", icon = ICONS .. "INV_ValentinesCard01",
+    { "friends", "One friends list for all your characters. Click a friend to whisper.", from("FriendsPage") } },
+  { name = "Node Ranks", icon = ICONS .. "inv_soulash",
+    { "ranks", "What a node of the skill tree brings at any rank, what it costs to get there, and how many raids pay for it.",
+      from("Ranks") } },
+  { name = "Messages & Notes", icon = ICONS .. "INV_Misc_Note_01",
+    { "messages", "Messages for the chat, one click each: ads for a channel, and what your raid or party has to know.",
+      from("Messages"), "Messages" },
+    { "notes", "The players you take along: a note for each, and who has paid. Click a name to whisper.",
+      from("Messages", "BuildNotes"), "Player Notes" } },
+
+  { name = "Options", icon = ICONS .. "INV_Misc_Gear_01", group = "BetterEbon",
+    { "options", "Click a card to turn it on or off, point at it to read more.", buildOptionsPage, "General" },
+    { "windows", "What BetterEbon adds to other windows. Click a card to turn it on or off, point at it to read more.",
+      buildWindowsPage, "Windows" },
+    { "colors", "What is marked, and in which color. Click a card to turn it on or off, and its square to choose the color.",
+      buildColorsPage, "Colors" } },
+  { name = "Info Bar", icon = ICONS .. "INV_Misc_PocketWatch_01",
+    { "info", "Click a card to choose what the bar shows. Drag a value along the bar to move it, right click the bar to come here.",
+      buildInfoPage, "Values" },
+    { "quick", "Icons at the left end of the info bar, one click for each. Click a card to choose what is there.",
+      buildQuickPage, "Quick Buttons" } },
+  { name = "Export / Import", icon = ICONS .. "INV_Scroll_03",
+    { "share", "Your setup as one code or as a template: echoes, banish list, talents, affix wishes, waystones and bars.",
+      from("Share"), "Export" },
+    { "import", "From a code, a template or another character of yours. You see what each part will do before anything changes.",
+      from("Share", "BuildImport"), "Import" } },
 }
-local byKey = {}
-for _, info in ipairs(PAGES) do byKey[info[1]] = info end
+
+local byKey, byName = {}, {}       -- the pages, the topics
+for _, topic in ipairs(TOPICS) do
+  byName[topic.name] = topic
+  for number, info in ipairs(topic) do
+    byKey[info[1]] = info
+    info.topic, info.number = topic, number
+  end
+end
 
 local function closePage()
   local page = currentPage and pages[currentPage]
@@ -295,21 +372,48 @@ local function closePage()
   end
 end
 
-local function openPage(key)
+local openPage
+
+-- Shows the tabs of this page's topic, if it has any, and hides those of the others.
+local function showTabs(info)
+  local topic = info.topic
+  for _, other in ipairs(TOPICS) do
+    if other.strip then UI.Show(other.strip, other == topic) end
+  end
+  if #topic == 1 then return end
+  if not topic.strip then
+    local labels = {}
+    for i, page in ipairs(topic) do labels[i] = page[4] end
+    topic.strip = CreateFrame("Frame", nil, area)
+    topic.strip:SetAllPoints()
+    topic.tabs = UI.Tabs(topic.strip, HEAD, area.inner, labels, function(number) openPage(topic[number][1]) end)
+  end
+  topic.tabs:Select(info.number)
+end
+
+function openPage(key)
   if currentPage == key then return end
   closePage()
   local info = byKey[key]
-  if not pages[key] then pages[key] = info[5]() end
+  local topic = info.topic
+  if not pages[key] then pages[key] = info[3](#topic > 1 and HEAD + TABS or HEAD) end
   currentPage = key
-  window.last = key
-  nav:Select(key)
-  window.options:SetSelected(key == "options")
-  area.name:SetText(info[2])
-  area.about:SetText(info[4])
+  window.last, topic.last = key, key
+  nav:Select(topic.name)
+  window.options:SetSelected(topic.name == "Options")
+  showTabs(info)
+  area.name:SetText(topic.name)
+  area.about:SetText(info[2])
   local page = pages[key]
   page:Show()
   if page.OnOpen then page:OnOpen() end
   page:Refresh()
+end
+
+-- A topic comes up with the tab it had last.
+local function openTopic(name)
+  local topic = byName[name]
+  openPage(topic.last or topic[1][1])
 end
 
 local function buildWindow()
@@ -329,7 +433,9 @@ local function buildWindow()
   UI.Tip(options, "Options", "Everything BetterEbon can show or do, to turn on and off.", "Click: open the options")
   window.options = options
   window.gear:Hide()
-  nav = UI.Nav(window, NAV, 29, PAGES, openPage)
+  local names = {}
+  for i, topic in ipairs(TOPICS) do names[i] = { topic.name, topic.name, topic.group, topic.icon } end
+  nav = UI.Nav(window, NAV, 29, names, openTopic)
   window.version:SetFrameLevel(nav:GetFrameLevel() + 2)
   area = CreateFrame("Frame", "BetterEbonPageArea", window)
   area:SetPoint("TOPLEFT", NAV + 2, -29)
@@ -340,7 +446,7 @@ local function buildWindow()
   area.about = UI.Text(area, "GameFontHighlightSmall")
   area.about:SetPoint("TOPLEFT", UI.PAD, -30)
   area.about:SetTextColor(0.68, 0.68, 0.72)
-  window:SetScript("OnShow", function(self) openPage(self.last or "options") end)
+  window:SetScript("OnShow", function(self) openPage(self.last or "summary") end)
   window:SetScript("OnHide", closePage)
 end
 
@@ -352,7 +458,14 @@ local function toggleWindow(key)
   if window:IsShown() then openPage(key) else window:Show() end
 end
 
-BE.OpenPage = toggleWindow
+BE.TogglePage = toggleWindow           -- for icons: a second click closes it again
+
+function BE.OpenPage(key)
+  if not window then buildWindow() end
+  window.last = key
+  if not window:IsShown() then window:Show() elseif key ~= currentPage then openPage(key) end
+  window:Raise()
+end
 
 -- For /be <key>, and for our icon in a window that has a page of its own here.
 local function opener(key) return function() toggleWindow(key) end end
@@ -380,14 +493,31 @@ local function buildMenu()
     function() return BE.db.board.mode end,
     function(value) BE.db.board.mode = value; BE.Board.Changed() end,
     "What is accepted automatically: contracts of the place you are in, or the ones you checked."))
+  menu.always = menu:Put(UI.Button(menu, "", 0, function()
+    BE.Always.Toggle()
+    menu:Update()
+  end))
+  UI.Tip(menu.always, "Always on", BE.Always.TEXT .. BE.Always.RISK, "Click: turn it on or off")
+  function menu.always:tipMore()
+    GameTooltip:AddLine(" ")
+    BE.Always.Fill(GameTooltip)
+  end
+  menu.side = menu:Put(UI.Button(menu, "", 0, function()
+    BE.Side.SetShown(not BE.Side.IsShown())
+    menu:Update()
+  end))
+  UI.Tip(menu.side, "Side window", "A small window with tabs: what is left to do for this character, your waystones, the raids, "
+    .. "setups to load again, and messages with notes about players.", "Click: show or hide it")
+  menu.bottom = menu.bottom - 6
+  entry("Load action bars", BE.Bars.LOAD_TEXT, function() BE.Bars.Load() end)
+  entry("Open the Call Board", "The Hero's Call Board. Check contracts or whole areas right in its list.",
+    function() BE.Dock.Open() end)
+  entry("Open the skill tree", "The Soul Ash skill tree. Its search box also finds descriptions.", openTree)
   menu.bottom = menu.bottom - 6
   entry("Open BetterEbon", "The window with all pages.", function()
     if not (window and window:IsShown()) then toggleWindow() end
   end)
   entry("Options", "Everything BetterEbon can show or do, to turn on and off.", opener("options"))
-  entry("Open the Call Board", "The Hero's Call Board. Check contracts or whole areas right in its list.",
-    function() BE.Dock.Open() end)
-  entry("Open the skill tree", "The Soul Ash skill tree. Its search box also finds descriptions.", openTree)
 
   menu.status = UI.Text(menu, "GameFontDisableSmall")
   menu.status:SetPoint("TOPLEFT", 10, menu.bottom - 2)
@@ -401,6 +531,12 @@ local function buildMenu()
     self.auto:SetLabel("AutoHeroBoard: " .. (on and "|cff40ff40ON|r" or "|cffff6060OFF|r"))
     self.auto:SetSelected(on)
     self.mode:Sync()
+    local always = BE.Always.IsOn()
+    self.always:SetLabel("Always on: " .. (always and "|cff40ff40ON|r" or "|cffff6060OFF|r"))
+    self.always:SetSelected(always)
+    local shown = BE.Side.IsShown()
+    self.side:SetLabel("Side window: " .. (shown and "|cff40ff40ON|r" or "|cffff6060OFF|r"))
+    self.side:SetSelected(shown)
     self.status:SetText(BE.Board.Status())
   end
 
@@ -498,11 +634,13 @@ local function dockWindows()
   end
   dock(EbonholdExtractionFrame, "plan", "Affix Plan",
     "Which piece of your gear should carry which affix. \"Engrave now\" engraves the plan here at the anvil.")
+  dock(EbonholdTalentFrame, "talents", "Talents",
+    "Learns your talents by a link of the talent calculator on project-ebonhold.com.")
 
   if skillTreeFrame then
     dock(CollectionsJournal, "ranks", "Node Ranks",
       "What a node of the tree brings at any rank, and what it costs to get "
-      .. "there. The page \"Colors\" of the same window is for the marks in the tree.", skillTreeFrame)
+      .. "there. The colors of the marks in the tree are under \"Options\".", skillTreeFrame)
   end
 
   -- the server builds this one when it is opened for the first time
@@ -530,6 +668,18 @@ local COMMANDS = {
   affixes = opener("affixes"),
   plan = opener("plan"),
   copy = opener("copy"),
+  talents = opener("talents"),
+  bars = opener("bars"),
+  share = opener("share"),
+  export = opener("share"),
+  import = opener("import"),
+  always = function() BE.Always.Toggle() end,
+  side = function() BE.Side.Toggle() end,
+  twink = function() BE.Side.Toggle("twink") end,
+  load = function() BE.Bars.Load() end,
+  waystones = function() BE.Side.Toggle("ways") end,
+  ways = function() BE.Side.Toggle("ways") end,
+  messages = function() BE.Side.Toggle("messages") end,
   echoes = opener("echoes"),
   draws = opener("draws"),
   friends = opener("friends"),
@@ -544,10 +694,12 @@ local COMMANDS = {
   portals = function() BE.Portals.Toggle() end,
   craft = function() BE.Craft.Toggle() end,
   vendor = function() BE.Vendor.Toggle() end,
+  auction = function() BE.Summary.Toggle() end,
   bank = function() BE.Pull.Toggle() end,
   tree = openTree,
   options = opener("options"),
   setup = function() BE.Setup.Open() end,
+  new = function() BE.Setup.Open("twink") end,
   colors = opener("colors"),
   ranks = opener("ranks"),
   update = function() BE.Update.ShowLink() end,

@@ -118,7 +118,7 @@ local function stop(reason)
     if entry.left > 0 then left = left + 1 end
   end
   local text = done.moved == 0 and "Took nothing out of the bank."
-    or format("Took %d item%s out of the bank.", done.moved, done.moved == 1 and "" or "s")
+    or "Took " .. BE.Count(done.moved, "item") .. " out of the bank."
   if left > 0 then
     text = format("%s %d of %d kinds are not complete: %s", text, left, #done.list, reason)
   end
@@ -253,16 +253,9 @@ local asked = false         -- opened by hand: it stays, even if there is nothin
 local function showRowTip(row)
   local item = row.item
   if not item then return end
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  if item.id then
-    GameTooltip:SetHyperlink("item:" .. item.id)
-  else
-    GameTooltip:SetText(item.name or "...", 1, 0.82, 0)
-  end
-  GameTooltip:AddLine(" ")
+  UI.ItemTip(row, item)
   GameTooltip:AddLine(format("You need %d and have %d in your bags.", item.need, item.have), 0.7, 0.7, 0.7)
-  GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
-  for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
+  UI.UseLines(item)
   if not run then UI.Hint(format("Click: take %d out", item.fetch)) end
   GameTooltip:Show()
 end
@@ -304,17 +297,15 @@ local function paintList()
     return
   end
   if not side then
-    side = UI.Side("Take out of the bank", createRow, updateRow, function() P.SetEnabled(false) end,
+    side = UI.Side("Bank list", createRow, updateRow, function() P.SetEnabled(false) end,
       "Turns the list off. Our icon beside the cross of the bank brings it back.")
   end
-  side:Open(frame, rows, "Nothing in here that you need.")
-  for _, row in ipairs(side.list.rows) do
-    if row.item and GameTooltip:IsOwned(row) then showRowTip(row) end
-  end
+  side:Open(frame, rows, "Nothing here that you still need.")
+  side.list:RefreshTip(showRowTip)
 end
 
 local function buildDock(name, frame)
-  docks[name] = UI.Dock(frame, "Take out of the bank", "What your quests and your wishlist need and only your banks "
+  docks[name] = UI.Dock(frame, "Bank list", "What your quests and your wishlist need and only your banks "
     .. "have. It comes up by itself when there is something.", "Click: turn the list on or off", function()
       asked = not (side and side:IsShown())
       P.SetEnabled(asked)
@@ -331,7 +322,7 @@ end
 
 function P.Toggle()
   P.SetEnabled(not P.IsEnabled())
-  BE.PrintState("The list at the bank", P.IsEnabled(), "/be bank",
+  BE.PrintState("The bank list", P.IsEnabled(), "/be bank",
     not (side and side:IsShown()) and "It comes up beside the bank when something in it is needed." or nil)
 end
 

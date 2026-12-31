@@ -1123,21 +1123,14 @@ local function createRow(row)
     local item = self.item
     if not item or item.header then return end
     self.priced = not item.fetch and not item.ask
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if item.id then
-      GameTooltip:SetHyperlink("item:" .. item.id)
-    else
-      GameTooltip:SetText(item.name or "?", 1, 0.82, 0)
-    end
-    GameTooltip:AddLine(" ")
+    UI.ItemTip(self, item)
     if item.recipe then
       GameTooltip:AddLine(item.recipe.skill .. ", for each craft:", 1, 0.82, 0)
       for _, reagent in ipairs(item.recipe.reagents) do
         GameTooltip:AddLine(format("%dx %s", reagent[2], BE.ItemName(reagent[1]) or "..."), 1, 1, 1)
       end
     end
-    GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
-    for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
+    UI.UseLines(item)
     GameTooltip:AddLine(format("You have %d in your bags%s.", item.bags, item.stored > 0 and ", " .. item.where or ""),
       0.7, 0.7, 0.7, true)
     if item.holders and #item.holders > 0 then
@@ -1300,6 +1293,12 @@ function S.SetEnabled(on)
   dock:SetSelected(cfg.auction)
 end
 
+function S.Toggle()
+  S.SetEnabled(not cfg.auction)
+  BE.PrintState("The auction list", cfg.auction, "/be auction",
+    not (pane and pane:IsVisible()) and "It comes up beside the auction house." or nil)
+end
+
 local function buildPane()
   pane = CreateFrame("Frame", "BetterEbonAuctionPane", AuctionFrame)
   pane:Hide()
@@ -1309,7 +1308,7 @@ local function buildPane()
   pane:SetClampedToScreen(true)
   pane:EnableMouse(true)
   UI.Skin(pane)
-  UI.Head(pane, "BetterEbon", function() S.SetEnabled(false) end,
+  UI.Head(pane, "Auction list", function() S.SetEnabled(false) end,
     "Turns the list off. Our icon beside the cross of the auction house brings it back.")
   UI.Version(pane).short = true               -- it shares the line with the scan
   UI.PaintVersions()
@@ -1328,7 +1327,7 @@ local function buildPane()
   end
   tabs = UI.Tabs(pane, UI.TOP, pane.inner, labels, function(number) pane:Select(TABS[number][1]) end)
 
-  dock = UI.Dock(AuctionFrame, "Shopping at the auction house", "Lists what your quests need, the affixes you miss and "
+  dock = UI.Dock(AuctionFrame, "Auction list", "Lists what your quests need, the affixes you miss and "
     .. "the tomes of your echo build. Buys up to a limit, helps to sell, and scans prices.",
     "Click: turn the list on or off", function() S.SetEnabled(not cfg.auction) end)
 end

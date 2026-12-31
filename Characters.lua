@@ -179,7 +179,7 @@ local RARE, HEIRLOOM = 3, 7 -- qualities: from rare on something is worth a look
 local names, ids = {}, {}   -- [item id] = its lower case name, as far as the client knows it; [name] = its id
 local namedAt
 local nameless, asked = 0, 0        -- how many names are missing, and how many were asked for just now
-local bound = {}            -- [item id] = it can not be given to another character
+local bound = {}            -- [item id] = it cannot be given to another character
 
 local function eachPlace(fn)
   for key, char in pairs(saved.list) do

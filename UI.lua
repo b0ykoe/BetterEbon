@@ -2,17 +2,19 @@
 --
 -- What every window, list and bar of ours has in common comes from here, so that they all look and work alike:
 --   UI.Window, UI.Head   the title strip with the cross; UI.Version in the lower left corner
---   UI.Nav, UI.Tabs      the pages of a window at its side, or a row of them where there is no room for that
+--   UI.Nav, UI.Tabs      the topics of a window at its side, and a row of tabs for what belongs to one topic
 --   UI.Page              one page. page:Put() fills it line by line in equal columns, so that everything lines up;
 --                        nothing on a page is placed by hand
 --   UI.Swatch            a color to choose, see BE.COLORS in Core.lua
 --   UI.Option, UI.Cards  an option with its explanation, and a column of them; UI.Gear in every title strip and bar leads to all of them
 --   UI.Bar, UI.Menu      a bar on the screen, a menu
+--   UI.Aside             a small window that stays at the side of the screen while the player plays
 --   UI.Dock, UI.Side     our icon beside the cross of a window of the game or the server, and a list beside such a window
 --   UI.Button            in our own windows; UI.GameButton in those of the game and the server
 --   UI.Choice            one of several: a button that opens the list of them
---   UI.EditBox           one line to type into; UI.TextBox for many lines, to paste a text
---   UI.List, UI.Table    rows of any number, and the same with columns that can be sorted by
+--   UI.EditBox           one line to type into; UI.PasteBox to paste a text into it, UI.TextBox for many lines
+--   UI.List, UI.Table    rows of any number, and the same with columns that can be sorted by; UI.ItemRow for a row with an
+--                        icon and two lines, UI.RowStar for one that can be marked
 --   UI.Tip, UI.Hint      tooltips: what it is in white, what a click does in green ("Click: ...", "Right click: ...")
 
 local _, BE = ...
@@ -34,11 +36,15 @@ UI.GAP = 6          -- between two buttons
 UI.LINE = 28        -- from one line of buttons to the next
 UI.TOP = 36         -- from the upper edge of a window to the first line below its title
 UI.FOOT = 26        -- the strip at the bottom with the version
+UI.ASIDE = 0.9      -- the scale of a window at the side, until the player changes it
 local PAD, GAP, FOOT = UI.PAD, UI.GAP, UI.FOOT
 local BAR_WIDTH = 330
 UI.ICON = "Interface\\Icons\\INV_Misc_Note_01"       -- on the minimap and in every window we add something to
+UI.STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"
 local GEAR = "Interface\\Icons\\INV_Misc_Gear_01"
 local COLUMN = 150        -- the least width of a column of a page
+local TAB_ROOM = 28       -- around the label of a tab, at most
+local SMALLEST, LARGEST = 0.6, 1.4       -- how far the player can scale a window at the side
 
 function UI.Show(widget, shown)
   if shown then widget:Show() else widget:Hide() end
@@ -207,7 +213,7 @@ function UI.Close(parent, size, onClick, tip)
   return close
 end
 
--- The way to the options, in every title strip and bar.
+-- The way to the options, in every title strip and bar, or to another page of ours with gear:LeadTo(its key, its name).
 function UI.Gear(parent, size)
   local gear = CreateFrame("Button", nil, parent)
   gear:SetSize(size, size)
@@ -220,13 +226,18 @@ function UI.Gear(parent, size)
     art:SetAlpha(hover and 1 or 0.7)
   end
   paint(false)
+  local page = "options"
   UI.Tip(gear, "Options", "Everything BetterEbon can show or do, to turn on and off.", "Click: open the options")
+  function gear:LeadTo(key, name)
+    page = key
+    UI.Tip(self, name, "The page of BetterEbon that belongs to this window.", "Click: open that page")
+  end
   gear:SetScript("OnEnter", function(self) paint(true); showTip(self) end)
   gear:SetScript("OnLeave", function() paint(false); hideTip() end)
   gear:SetScript("OnClick", function()
     PlaySound("igMainMenuOptionCheckBoxOn")
     hideTip()
-    BE.OpenPage("options")
+    BE.OpenPage(page)
   end)
   return gear
 end
@@ -537,27 +548,37 @@ BE.OnColor(takeAccent)
 
 -- -------------------------------------------------------------- edit box --
 
--- label: what stands before the text, for a box that is never empty. UI.Tip() gives it a tooltip.
+-- label: what stands before the text, for a box that holds a setting; box:SetLabel() changes it. Escape leaves such a one as
+-- it is, and empties one without a label, a search. UI.Tip() gives it a tooltip.
 function UI.EditBox(parent, width, placeholder, onChanged, label)
   local box = CreateFrame("EditBox", nil, parent)
   box:SetSize(width, 22)
   UI.Skin(box, 0.03, 0.03, 0.04, 1, 0.30)
   box:SetFontObject("GameFontHighlightSmall")
-  local from = 8
-  if label then
-    local name = UI.Text(box, "GameFontHighlightSmall")
-    name:SetPoint("LEFT", 8, 0)
-    name:SetText(label)
-    from = 12 + name:GetStringWidth()
-  end
-  box:SetTextInsets(from, 8, 0, 0)
   box:SetAutoFocus(false)
   box:SetMaxLetters(60)
   local hint = UI.Text(box, "GameFontDisableSmall")
-  hint:SetPoint("LEFT", from, 0)
   hint:SetText(placeholder or "")
   box.hint = hint
-  box:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  local name
+  if label then
+    name = UI.Text(box, "GameFontHighlightSmall")
+    name:SetPoint("LEFT", 8, 0)
+  end
+  function box:SetLabel(value)
+    local from = 8
+    if name then
+      name:SetText(value)
+      from = 12 + name:GetStringWidth()
+    end
+    self:SetTextInsets(from, 8, 0, 0)
+    hint:SetPoint("LEFT", from, 0)
+  end
+  box:SetLabel(label)
+  box:SetScript("OnEscapePressed", function(self)
+    if not label then self:SetText("") end
+    self:ClearFocus()
+  end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   box:SetScript("OnEnter", showTip)
   box:SetScript("OnLeave", hideTip)
@@ -570,6 +591,17 @@ function UI.EditBox(parent, width, placeholder, onChanged, label)
     end
   end)
   box.last = ""
+  return box
+end
+
+-- A line to paste a text into. key: a name for its timer. onText(text) runs a moment later, because the game may put a long
+-- text in piece by piece.
+function UI.PasteBox(parent, placeholder, key, onText)
+  local box
+  box = UI.EditBox(parent, 0, placeholder, function()
+    BE.After(key, 0.2, function() onText(BE.Trim(box:GetText())) end)
+  end)
+  box:SetMaxLetters(0)
   return box
 end
 
@@ -665,7 +697,14 @@ function UI.List(parent, rowHeight, create, update, template)
   list.empty = empty
 
   local function visibleRows()
-    return max(0, floor(((list:GetHeight() or 0) - 4) / rowHeight))
+    return max(0, floor(((list:GetHeight() or 0) - 4) / rowHeight + 0.05))      -- the game may say 25.999 for 26
+  end
+
+  -- Writes the tooltip of the row under the mouse once more, after its item has changed. showTip(row) is what does it.
+  function list:RefreshTip(showTip)
+    for _, row in ipairs(self.rows) do
+      if row.item and row:IsShown() and GameTooltip:IsOwned(row) then showTip(row) end
+    end
   end
 
   function list:Refresh()
@@ -829,6 +868,67 @@ function UI.ItemRow(row)
   row.note:SetHeight(12)
 end
 
+-- The head of the tooltip of such a row: the item, or its name as long as the game does not know it.
+function UI.ItemTip(row, item)
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  if item.id then
+    GameTooltip:SetHyperlink("item:" .. item.id)
+  else
+    GameTooltip:SetText(item.name or "...", 1, 0.82, 0)
+  end
+  GameTooltip:AddLine(" ")
+end
+
+-- The lines in it about what the item is for.
+function UI.UseLines(item)
+  GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
+  for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
+end
+
+-- A star at the right end of such a row, to mark what it is for; its two values stand left of it. toggle(item) is a click on
+-- it. row:SetStar(on) with true, false, or nil for a row without one.
+function UI.RowStar(row, toggle, title, text, hintOn, hintOff)
+  local star = CreateFrame("Button", nil, row)
+  star:SetSize(22, 22)
+  star:SetPoint("RIGHT", -5, 0)
+  local picture = star:CreateTexture(nil, "ARTWORK")
+  picture:SetTexture(UI.STAR)
+  picture:SetSize(16, 16)
+  picture:SetPoint("CENTER")
+  row.count:ClearAllPoints()
+  row.count:SetPoint("TOPRIGHT", -32, -3)
+  row.price:ClearAllPoints()
+  row.price:SetPoint("TOPRIGHT", -32, -19)
+  local marked = false
+  local function paint(hover)
+    picture:SetDesaturated(not marked)
+    picture:SetAlpha(marked and 1 or hover and 0.8 or 0.25)
+  end
+  star:SetScript("OnClick", function(self)
+    if not row.item then return end
+    PlaySound("igMainMenuOptionCheckBoxOn")
+    toggle(row.item)
+    self:GetScript("OnEnter")(self)
+  end)
+  star:SetScript("OnEnter", function(self)
+    paint(true)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(title, 1, 0.82, 0)
+    GameTooltip:AddLine(text, 1, 1, 1, true)
+    UI.Hint(marked and hintOn or hintOff)
+    GameTooltip:Show()
+  end)
+  star:SetScript("OnLeave", function()
+    paint(false)
+    GameTooltip:Hide()
+  end)
+  function row:SetStar(on)
+    marked = on and true or false
+    UI.Show(star, on ~= nil)
+    paint(star:IsMouseOver())
+  end
+end
+
 -- Fills what every such row has in common. Returns true for a header, which has nothing else.
 function UI.FillItemRow(row, item)
   local x = item.header and 6 or 38
@@ -954,7 +1054,11 @@ function UI.Cards(page, column, groups, y)
     title:SetText(group[1])
     y = y - 20
     for i = 2, #group do
-      local card = UI.Option(page, unpack(group[i], 1, 6))
+      local name, text, get, set, more, color = unpack(group[i], 1, 6)
+      local card = UI.Option(page, name, text, get, set and function(on)
+        set(on)
+        page:Sync()                 -- one can turn on another
+      end, more, color)
       card:SetWidth(page.cell)
       card:SetPoint("TOPLEFT", x, y)
       page.widgets[#page.widgets + 1] = card
@@ -965,10 +1069,10 @@ function UI.Cards(page, column, groups, y)
   return y
 end
 
--- The pages at the side of a window: { key, name, group }, a group only with its first page. open(key) is what a click
--- does, nav:Select(key) marks the open one.
+-- The topics at the side of a window: { key, name, group, icon }, a group only with its first topic. open(key) is what a
+-- click does, nav:Select(key) marks the open one.
 function UI.Nav(window, width, top, entries, open)
-  local nav, y, rows = CreateFrame("Frame", nil, window), -4, {}
+  local nav, y, rows = CreateFrame("Frame", nil, window), 0, {}
   nav:SetPoint("TOPLEFT", 1, -top)
   nav:SetPoint("BOTTOMLEFT", 1, 1)
   nav:SetWidth(width)
@@ -983,13 +1087,13 @@ function UI.Nav(window, width, top, entries, open)
   for _, entry in ipairs(entries) do
     if entry[3] then
       local group = UI.Text(nav, "GameFontDisableSmall")
-      group:SetPoint("TOPLEFT", PAD, y - 10)
+      group:SetPoint("TOPLEFT", PAD, y - 14)
       group:SetText(entry[3])
-      y = y - 26
+      y = y - 32
     end
     local row = CreateFrame("Button", nil, nav)
     row:SetPoint("TOPLEFT", 0, y)
-    row:SetSize(width - 1, 24)
+    row:SetSize(width - 1, 26)
     row:SetHighlightTexture(WHITE)
     row:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.07)
     row.ground = row:CreateTexture(nil, "BACKGROUND")
@@ -1000,15 +1104,20 @@ function UI.Nav(window, width, top, entries, open)
     row.mark:SetPoint("TOPLEFT")
     row.mark:SetPoint("BOTTOMLEFT")
     row.mark:SetWidth(3)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("LEFT", PAD, 0)
+    row.icon:SetTexture(entry[4])
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row.text = UI.Text(row, "GameFontHighlight")
-    row.text:SetPoint("LEFT", PAD + 4, 0)
+    row.text:SetPoint("LEFT", PAD + 24, 0)
     row.text:SetText(entry[2])
     row:SetScript("OnClick", function()
       PlaySound("igMainMenuOptionCheckBoxOn")
       open(entry[1])
     end)
     rows[entry[1]] = row
-    y = y - 24
+    y = y - 26
   end
   function nav:Select(key)
     for name, row in pairs(rows) do
@@ -1019,23 +1128,83 @@ function UI.Nav(window, width, top, entries, open)
   return nav
 end
 
--- A row of tabs that fills the width: each is as wide as its label asks for. open(number) is what a click does,
--- row:Select(number) marks the open one.
-function UI.Tabs(parent, top, width, labels, open)
-  local row, free = {}, width - GAP * (#labels - 1)
+-- A row of tabs on a thin line, the open one underlined. Each is as wide as its label asks for; where there is room to spare
+-- they stay together at the left. open(number) is what a click does, row:Select(number) marks the open one.
+function UI.Tabs(parent, top, width, labels, open, icons)
+  local row, selected, pictures = {}, nil, false
+  local function paint(tab, hover)
+    local on = tab == row[selected]
+    local light = (on or hover) and 1 or 0.62
+    tab.text:SetTextColor(light, light, light)
+    if tab.icon then tab.icon:SetVertexColor(light, light, light) end
+    UI.Show(tab.mark, on)
+  end
   for i, label in ipairs(labels) do
-    row[i] = UI.Button(parent, label, 20, function() open(i) end)
-    free = free - ceil(row[i].text:GetStringWidth())
+    local tab = CreateFrame("Button", nil, parent)
+    row[i] = tab
+    tab.text = UI.Text(tab, "GameFontHighlight", "CENTER")
+    tab.text:SetPoint("CENTER")
+    tab.text:SetText(label)
+    if icons then
+      tab.icon = tab:CreateTexture(nil, "ARTWORK")
+      tab.icon:SetSize(17, 17)
+      tab.icon:SetPoint("TOP")
+      tab.icon:SetTexture(icons[i])
+      tab.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    end
+    UI.Tip(tab, label, nil, "Click: open this tab")
+    tab.mark = tab:CreateTexture(nil, "ARTWORK")
+    tab.mark:SetTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    tab.mark:SetPoint("BOTTOMLEFT")
+    tab.mark:SetPoint("BOTTOMRIGHT")
+    tab.mark:SetHeight(2)
+    tab:SetScript("OnEnter", function(self)
+      paint(self, true)
+      if pictures then showTip(self) end
+    end)
+    tab:SetScript("OnLeave", function(self)
+      paint(self)
+      hideTip()
+    end)
+    tab:SetScript("OnClick", function()
+      PlaySound("igMainMenuOptionCheckBoxOn")
+      open(i)
+    end)
   end
-  local each, x = floor(free / #labels), PAD
-  for i, button in ipairs(row) do
-    local own = i < #row and ceil(button.text:GetStringWidth()) + each or PAD + width - x
-    button:SetWidth(own)
-    button:SetPoint("TOPLEFT", x, -top)
-    x = x + own + GAP
+  -- the room each label can have around it
+  local function room()
+    local free = width
+    for _, tab in ipairs(row) do free = free - ceil(tab.text:GetStringWidth()) end
+    return floor(free / #row)
   end
+  local around = room()
+  if around < 12 then
+    for _, tab in ipairs(row) do tab.text:SetFontObject(GameFontHighlightSmall) end
+    around = room()
+  end
+  around = min(around, TAB_ROOM)
+  -- on: only the icons, their names are in the tooltips
+  function row:SetPictures(on)
+    pictures = on and true or false
+    local x = PAD
+    for _, tab in ipairs(self) do
+      local own = pictures and 34 or ceil(tab.text:GetStringWidth()) + around
+      tab:SetSize(own, 22)
+      tab:SetPoint("TOPLEFT", x, -top)
+      x = x + own
+      UI.Show(tab.text, not pictures)
+      if tab.icon then UI.Show(tab.icon, pictures) end
+      paint(tab)
+    end
+  end
+  row:SetPictures(false)
+  local line = parent:CreateTexture(nil, "BORDER")
+  line:SetTexture(1, 1, 1, 0.12)
+  line:SetSize(width, 1)
+  line:SetPoint("TOPLEFT", PAD, -top - 22)
   function row:Select(number)
-    for i, button in ipairs(self) do button:SetSelected(i == number) end
+    selected = number
+    for _, tab in ipairs(self) do paint(tab) end
   end
   return row
 end
@@ -1085,10 +1254,59 @@ function UI.Window(name, title, width, height, closeTip, onClose)
   head:RegisterForDrag("LeftButton")
   head:SetScript("OnDragStart", function() window:StartMoving() end)
   head:SetScript("OnDragStop", function() window:StopMovingOrSizing() end)
+  window.head = head
   window.version = UI.Version(window)
 
   if name then UISpecialFrames[#UISpecialFrames + 1] = name end
   window:Hide()
+  return window
+end
+
+-- A small window that stays on the screen, below all others. saved: the settings that keep its place, x and top, from the
+-- middle of the left edge to its upper left corner, and its scale. The player drags its lower right corner to change that.
+function UI.Aside(title, width, height, saved, onClose, closeTip)
+  local window = UI.Window(nil, title, width, height, closeTip, onClose)
+  window:SetFrameStrata("LOW")
+  window:SetToplevel(false)
+  local function place()
+    window:SetScale(saved.scale)
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "LEFT", saved.x / saved.scale, saved.top / saved.scale)
+  end
+  window.head:SetScript("OnDragStop", function()
+    window:StopMovingOrSizing()
+    local _, middle = UIParent:GetCenter()
+    saved.x = window:GetLeft() * saved.scale - UIParent:GetLeft()
+    saved.top = window:GetTop() * saved.scale - middle
+    place()
+  end)
+
+  local grip = CreateFrame("Button", nil, window)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -2, 2)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  UI.Tip(grip, "Size", nil, "Drag: make it smaller or larger\nRight click: its first size")
+  local function follow()                -- only while the corner is held
+    local x = GetCursorPosition() / UIParent:GetEffectiveScale() - UIParent:GetLeft()
+    saved.scale = max(SMALLEST, min(LARGEST, (x - saved.x) / width))
+    place()
+  end
+  local function stop(self) self:SetScript("OnUpdate", nil) end
+  grip:SetScript("OnMouseDown", function(self, mouse)
+    hideTip()
+    if mouse == "LeftButton" then
+      self:SetScript("OnUpdate", follow)
+    else
+      saved.scale = UI.ASIDE
+      place()
+    end
+  end)
+  grip:SetScript("OnMouseUp", stop)
+  grip:SetScript("OnHide", stop)
+  grip:SetScript("OnEnter", showTip)
+  grip:SetScript("OnLeave", hideTip)
+  place()
   return window
 end
 
@@ -1232,9 +1450,30 @@ function UI.Menu(name, title, width)
   menu.bottom = -28
   function menu:Put(button)
     button:SetWidth(width - 16)
+    button.text:SetWidth(width - 26)         -- a longer text ends in dots
+    button.text:SetHeight(12)
     button:SetPoint("TOPLEFT", 8, self.bottom)
     self.bottom = self.bottom - 25
     return button
+  end
+  -- Buttons for these entries in the place of those before: { { label, run }, ... }.
+  local filled = {}
+  function menu:Fill(entries)
+    for i, entry in ipairs(entries) do
+      local button = filled[i]
+      if not button then
+        button = self:Put(UI.Button(self, "", 0, function(one)
+          menu:Hide()
+          one.run()
+        end))
+        filled[i] = button
+      end
+      button.run = entry[2]
+      button:SetLabel(entry[1])
+      button:Show()
+    end
+    for i = #entries + 1, #filled do filled[i]:Hide() end
+    self:SetHeight(33 + #entries * 25)
   end
   menu:SetScript("OnShow", function(self) self.away = nil end)
   menu:SetScript("OnUpdate", function(self, elapsed)

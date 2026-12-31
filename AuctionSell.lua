@@ -547,6 +547,8 @@ local function createRow(row)
     PlaySound("igMainMenuOptionCheckBoxOn")
     if row.item then pick(row.item.key, self:GetChecked() and true or false) end
   end)
+  row.check:SetScript("OnEnter", function() row:GetScript("OnEnter")(row) end)          -- the tooltip of the row says what it does
+  row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row:SetScript("OnClick", function(self)
     if not self.item then return end
     PlaySound("igMainMenuOptionCheckBoxOn")
@@ -667,7 +669,7 @@ function L.BuildPage(parent, top)
   page:Put(UI.Choice(page, "Time: ", 0, TIMES, function() return AuctionFrameAuctions.duration end, setTime,
     "How long the auctions run. It is remembered. The longer, the higher the deposit."), 2)
   if AuctionFrameAuctions.duration ~= cfg.time then setTime(cfg.time) end
-  status = page:Status(4)
+  status = page:Status(5)
   button = page:Put(UI.Button(page, "Post", 0, post), 3)
   UI.Tip(button, "Post", "Creates the auctions the way the form on the left says. You can still change everything there: "
     .. "stacks, prices and how long. Of several picked items the next one comes up after that, for a click of its own.")

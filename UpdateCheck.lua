@@ -20,6 +20,7 @@ local time, GetTime, random = time, GetTime, math.random
 
 local PREFIX = "BetterEbon"
 local NET = "betterebon"       -- the chat channel
+N.NET = NET                    -- for Messages.lua, which lists the channels of the player
 local PAGE = "https://github.com/b0ykoe/BetterEbon/releases/latest"
 local ADDON_CHANNELS = { GUILD = true, PARTY = true, RAID = true }
 local LOGIN_DELAY = 12         -- seconds; the game's own channels come first and keep their numbers
@@ -206,7 +207,7 @@ local function buildWindow()
     window:Hide()
   end)
   window.open:SetPoint("TOPLEFT", UI.PAD, -64)
-  UI.Tip(window.open, "Download", "Opens the newest release on GitHub in your browser.")
+  UI.Tip(window.open, "Open the download page", "Opens the newest release on GitHub in your browser.")
   local box
   box = UI.EditBox(window, 376, "", function(text)
     if text ~= PAGE then

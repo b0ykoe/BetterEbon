@@ -358,7 +358,7 @@ local function fillPlace(line, tip)
   end
   local open = (place.slots or 0) - #place.bags
   if open > 0 then
-    tip:AddLine(format("%d %s without a bag", open, open == 1 and "bag slot" or "bag slots"), 1, 0.82, 0)
+    tip:AddLine(BE.Count(open, "bag slot") .. " without a bag", 1, 0.82, 0)
   end
   if place.gold then tip:AddDoubleLine("Gold in the Warband Bank", C.Gold(place.gold), 0.7, 0.7, 0.7, 1, 1, 1) end
   tip:AddLine("As of " .. agoText(place) .. ".", 0.7, 0.7, 0.7)
@@ -554,7 +554,7 @@ local function createDetail(parent)
     part:SetPoint("BOTTOMRIGHT", -UI.PAD, 38)
   end
 
-  box.note = UI.EditBox(box, 380, "Your note, for example: needs gear", function(text)
+  box.note = UI.EditBox(box, 380, "Your note, e.g. needs gear", function(text)
     local char = chosen()
     if not char then return end
     text = BE.Trim(text)
@@ -716,8 +716,8 @@ local function paintResults()
     if a.name ~= b.name then return a.name < b.name end
     return a.id < b.id
   end)
-  page.status:SetText(format("%d %s found, as of the last look at each of your bags and banks.%s", #found,
-    #found == 1 and "item" or "items", asked > 0 and format(" %d names are still loading.", unknown) or ""))
+  page.status:SetText(format("%s found, as of the last look at each of your bags and banks.%s", BE.Count(#found, "item"),
+    asked > 0 and format(" %d names are still loading.", unknown) or ""))
   fillResults(found, asked, "None of your characters has that.")
 end
 
@@ -732,10 +732,9 @@ local function paintValuables()
   for _, char in pairs(C.All()) do
     if char.realm == realm and not char.bank then closed = closed + 1 end
   end
-  page.status:SetText(format("%d %s for %s together, at the lowest prices seen.", priced,
-    priced == 1 and "thing" or "things", C.Gold(sum)) .. (closed > 0 and format(
-    " |cffffd100%d %s not opened %s bank yet:|r what is in there is missing.", closed,
-    closed == 1 and "character has" or "characters have", closed == 1 and "its" or "their") or ""))
+  page.status:SetText(format("%s for %s together, at the lowest prices seen.", BE.Count(priced, "thing"), C.Gold(sum))
+    .. (closed > 0 and format(" |cffffd100%s not opened %s bank yet:|r what is in there is missing.",
+    BE.Count(closed, "character has", "characters have"), closed == 1 and "its" or "their") or ""))
   fillResults(found, asked, #terms > 0 and "Nothing like that is worth selling."
     or "No prices yet. Open the auction house and click \"Scan prices\" in the list beside it.")
 end
@@ -781,10 +780,10 @@ local function sumOf(chars)
     gold, left = gold + (one.char.gold or 0), left + (C.Offerings(one.char) or 0)
   end
   local warband = C.Warband()
-  return format("%d %s with %s together%s, %d %s left this week. Click one to see what it has.",
-    #chars, #chars == 1 and "character" or "characters", C.Gold(gold),
+  return format("%s with %s together%s, %s left this week. Click one to see what it has.",
+    BE.Count(#chars, "character"), C.Gold(gold),
     warband and (warband.gold or 0) > 0 and format(", %s in the Warband Bank", C.Gold(warband.gold)) or "",
-    left, left == 1 and "offering" or "offerings")
+    BE.Count(left, "offering"))
 end
 
 function G.Refresh()

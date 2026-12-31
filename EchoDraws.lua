@@ -10,7 +10,10 @@
 -- Every quality of an echo is an echo of its own to the server, and nobody says whether a banish takes all of them. So
 -- they are counted one by one; the page shows them as one echo and names the qualities.
 --
--- The page shows it, and the tooltip of the server's own "Banish" button for its card. Nothing here banishes anything.
+-- The page shows it, and the tooltip of the server's own "Banish" button for its card. It also makes the list of "Auto
+-- banish": what came up most and is not in the build. Nothing here banishes anything, EchoMatch.lua does that in its auto
+-- mode if the player has turned it on for this character. The numbers can be exported (ShareBuild.lua), so that another
+-- character of the class does not begin at nothing; imported ones are kept apart from those that were counted here.
 
 local _, BE = ...
 local UI, E = BE.UI, BE.Echoes
@@ -24,9 +27,12 @@ local CARDS = 6             -- so many card frames has the server's UI at most
 local HEAD = 18             -- the heads of the columns
 local BEST = 3              -- so many echoes the page names as the best to banish
 local OFTEN = 2             -- how often one must have come up for that
+local TOPS = { 5, 10, 20, 40 }      -- so many echoes the list of "Auto banish" can have, the second until the player chooses
+local EXPORTED = 60         -- so many echoes of the statistics are exported, those that came up most
 
 local data                  -- of this character: { run, now, all, last }. run = when the run began, now and all are the
-                            -- counters of the run and of all runs, last = the spellIds of the last choice, by place
+                            -- counters of the run and of all runs, last = the spellIds of the last choice, by place,
+                            -- given = a counter that was imported, ban = { on, top } for "Auto banish"
 local shown                 -- the choice that was read last, as the table of the server's UI
 local hooked = {}           -- the "Banish" buttons that have our lines in their tooltip
 local page, list
@@ -130,8 +136,116 @@ local function addLines(tip, key, state)
     tip:AddDoubleLine(part[1], often, 1, 0.82, 0, 1, 1, 1)
     if count > 0 then tip:AddDoubleLine(" ", E.ListQualities(stacks), 1, 1, 1, 1, 1, 1) end
   end
+  local given = data.given and countOf(data.given, key) or 0
+  if given > 0 then tip:AddDoubleLine("Imported numbers", given .. "x", 1, 0.82, 0, 1, 1, 1) end
   if state then tip:AddDoubleLine("Your build", (standingOf(state.byKey[key])), 1, 0.82, 0, 1, 1, 1) end
 end
+
+-- -------------------------------------------------------- auto banish --
+
+local function ban()
+  if not data.ban then data.ban = { on = false, top = TOPS[2] } end
+  return data.ban
+end
+
+-- The echoes that came up most, of a counter and an imported one together: { key, id, count }, the most frequent first.
+-- from: the data of another character, else that of this one.
+local function mostOffered(skip, from)
+  local byKey, sorted = {}, {}
+  from = from or data
+  for _, counter in ipairs({ from.all, from.given }) do
+    for id, times in pairs(counter.seen) do
+      local key = E.KeyOf(id)
+      if not skip(key) then
+        local entry = byKey[key]
+        if not entry then
+          entry = { key = key, id = id, count = 0 }
+          byKey[key], sorted[#sorted + 1] = entry, entry
+        end
+        if E.QualityOf(id) > E.QualityOf(entry.id) then entry.id = id end
+        entry.count = entry.count + times
+      end
+    end
+  end
+  sort(sorted, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    return a.key < b.key
+  end)
+  return sorted
+end
+
+-- The list of "Auto banish" for the build: state is what E.Compare() says.
+local function banList(state)
+  local sorted = mostOffered(function(key)
+    local echo = state.byKey[key]
+    return echo ~= nil and echo.want > 0
+  end)
+  for i = #sorted, 1, -1 do
+    if i > ban().top or sorted[i].count < OFTEN then sorted[i] = nil end
+  end
+  return sorted
+end
+
+-- For EchoMatch.lua: whether it banishes by itself, and where an echo is on that list, with how often it came up.
+function D.BansItself() return data ~= nil and ban().on end
+function D.SetBansItself(on)
+  ban().on = on
+  D.Refresh()
+  BE.Match.Refresh()
+end
+function D.PlaceOf(id, state)
+  local key = E.KeyOf(id)
+  for i, entry in ipairs(banList(state)) do
+    if entry.key == key then return i, entry.count end
+  end
+end
+D.BAN_TEXT = "Banishes an echo as soon as it is offered, if it is one of those that came up most for this character and your "
+  .. "build has none of it. Another card comes in its place, and that echo stays away for the rest of the run. It uses the "
+  .. "banishes of the run until there are none left, and leaves frozen cards, souvenirs and the choice of your specialization "
+  .. "alone.\n\nIt works while \"Auto\" of \"Match run\" runs. It is turned on for each character. The page "
+  .. "\"Echo Draws\" shows the list."
+
+-- who: another character of this class, nil for the one that is played.
+local function export(who)
+  local from = who and settings().chars[who] or not who and data
+  local sorted = from and mostOffered(function() return false end, from) or {}
+  if #sorted == 0 then return nil, "nothing is counted yet." end
+  local pieces, count = {}, math.min(#sorted, EXPORTED)
+  for i = 1, count do pieces[i] = sorted[i].id .. "," .. sorted[i].count end
+  local choices, set = from.all.choices + (from.given and from.given.choices or 0), from.ban or { top = TOPS[2] }
+  return format("%d;%d;%d;%s", choices, set.on and 1 or 0, set.top, concat(pieces, ";")),
+    format("the %d echoes that came up most, in %d choices, auto banish is %s", count, choices, set.on and "on" or "off")
+end
+
+local function import(piece, class)
+  if class ~= select(2, UnitClass("player")) then return nil, BE.Share.OtherClass(class) end
+  local choices, on, top, rest = piece:match("^(%d+);([01]);(%d+);(.+)$")
+  if not choices then return nil, "This part cannot be read." end
+  local seen, count = {}, 0
+  for id, times in rest:gmatch("(%d+),(%d+)") do
+    id, times = tonumber(id), tonumber(times)
+    if count < EXPORTED and GetSpellInfo(id) then seen[id], count = math.min(times, 99999), count + 1 end
+  end
+  if count == 0 then return nil, "This part cannot be read." end
+  local size = TOPS[2]
+  for _, number in ipairs(TOPS) do
+    if number == tonumber(top) then size = number end
+  end
+  return { given = { choices = tonumber(choices), cards = 0, seen = seen }, on = on == "1",
+    top = size,
+    text = format("%d echoes that came up most, in %s choices", count, choices),
+    effect = format("Counts for the list of \"Auto banish\", beside your own numbers%s. %s", data.given and
+      " and instead of those you have imported before" or "", on == "1" and "Turns \"Auto banish\" on for this character."
+      or "\"Auto banish\" stays on or off as it is.") }
+end
+
+BE.Share.Add({ key = "bans", name = "Banish list", icon = "Interface\\Icons\\Spell_Shadow_Teleport", write = export,
+  read = import, tip = "Which echoes this character was offered most, and the setting of \"Auto banish\", which goes by it.",
+  take = function(new)
+    data.given, data.ban = new.given, { on = new.on or ban().on, top = new.top }
+    D.Refresh()
+    BE.Match.Refresh()
+  end })
 
 -- ------------------------------------------------------------- tooltip --
 
@@ -176,7 +290,8 @@ local COLUMNS = {
   { "Your build", key = "standing", x = 570, width = 120,
     tip = "What the build of the page \"Echo Build\" makes of it. \"Upgradeable\" fits already, but can be offered in a "
       .. "better quality." },
-  { "Banished", key = "banished", x = 700, width = 82, tip = "The quality you have banished in this run." },
+  { "Banished", key = "banished", x = 700, width = 82, tip = "The quality you have banished in this run, or that it is on "
+      .. "the list of \"Auto banish\"." },
 }
 
 local SHOWN = {
@@ -256,16 +371,27 @@ local function adviceOf(rows, state)
   return "Best to banish: " .. concat(names, ", ") .. ". They came up most and are not in your build."
 end
 
+-- The same while "Auto banish" is on.
+local function planOf(state)
+  if not state then return "\"Auto banish\" needs a build for your class: paste one on the page \"Echo Build\"." end
+  local listed, names = banList(state), {}
+  if #listed == 0 then return "Auto banish: no echo outside your build has come up twice yet." end
+  for i = 1, math.min(BEST, #listed) do names[i] = format("%s (%dx)", E.NameOf(listed[i].id), listed[i].count) end
+  local more = #listed - #names
+  return format("Auto banish: %s%s.%s", concat(names, ", "), more > 0 and " and " .. more .. " more" or "",
+    BE.Match.RunsItself() and "" or " |cffff6060It waits for \"Auto\" on the bar of \"Match run\".|r")
+end
+
 local function banishesLeft()
   local run = ProjectEbonhold.PlayerRunService
   local left = run and run.GetCurrentData and (run.GetCurrentData() or {}).remainingBanishes
-  return left and format(", %d %s left", left, left == 1 and "banish" or "banishes") or ""
+  return left and ", " .. BE.Count(left, "banish", "banishes") .. " left" or ""
 end
 
 local function paint()
   if not page or not page:IsShown() then return end
   checkRun()
-  page:Sync()
+  page:Sync()                 -- the box is on the bar of "Match run" as well
   local counter, state = data[settings().span] or data.now, compareRun()
   local all, rows, most = collect(counter, state), {}, 1
   for _, row in ipairs(all) do
@@ -273,11 +399,14 @@ local function paint()
     if row.count > most then most = row.count end
   end
   sortRows(rows)
-  local items = {}
+  local items, listed = {}, {}
+  if state and ban().on then
+    for _, entry in ipairs(banList(state)) do listed[entry.key] = "|cffffd100on the list|r" end
+  end
   for i, row in ipairs(rows) do
     items[i] = {
       cells = { E.NameOf(row.id), row.count, onceIn(counter, row.count), row.count > 0 and E.ListQualities(row.stacks) or "",
-        row.text, row.gone or "" },
+        row.text, row.gone or listed[row.key] or "" },
       share = row.count / most,
       tip = function(tip)
         tip:SetText(E.NameOf(row.id), 1, 1, 1)
@@ -293,9 +422,9 @@ local function paint()
     local active = COLUMNS[i].key == sortBy
     head.text:SetTextColor(1, active and 1 or 0.82, active and 1 or 0)
   end
-  page.status:SetText(format("|cffffd100%s|r: %d %s with %d new %s counted%s\n%s",
-    settings().span == "all" and "All runs" or "This run", counter.choices, counter.choices == 1 and "choice" or "choices",
-    counter.cards, counter.cards == 1 and "card" or "cards", banishesLeft(), adviceOf(all, state)))
+  page.status:SetText(format("|cffffd100%s|r: %s with %s counted%s\n%s",
+    settings().span == "all" and "All runs" or "This run", BE.Count(counter.choices, "choice"),
+    BE.Count(counter.cards, "new card"), banishesLeft(), ban().on and planOf(state) or adviceOf(all, state)))
   local show = settings().show
   local empty = counter.cards == 0 and "Nothing counted yet. From now on, every echo you are offered is counted here."
     or not state and (show == "out" or show == "build")
@@ -304,8 +433,34 @@ local function paint()
   list:SetData(items, true, empty)
 end
 
+-- For Twink.lua.
+local function lookShort()
+  if not E.KnowsRun() then return { text = "Waiting for the server", more = "The server has not said yet which echoes you have." } end
+  local state = compareRun()
+  if not state then return { text = "Needs an echo build", more = planOf() } end
+  local listed, names, step = banList(state), {}, BE.Match.Banishable()
+  for i = 1, math.min(5, #listed) do names[i] = format("%s (%dx)", E.NameOf(listed[i].id), listed[i].count) end
+  local item = { text = format("%d listed%s", #listed, banishesLeft()), label = "Show list", hint = "open the page with it",
+    run = function() BE.OpenPage("draws") end,
+    more = #names == 0 and "No echo outside your build has come up twice yet. The list fills up while you play, or with the "
+      .. "numbers of another character." or "Came up most and not in your build: " .. concat(names, ", ") .. "." }
+  if ban().on and not BE.Match.RunsItself() then
+    item.more = item.more .. "\n\n|cffff6060It only banishes by itself while \"Auto\" of \"Match run\" runs.|r"
+  end
+  if step then
+    item.text, item.more, item.now = "One of the cards is on it", step, true
+    item.label, item.hint, item.run = "Banish", "banish it for this run", BE.Match.Banish
+  end
+  return item
+end
+
+BE.Twink.Add({ key = "bans", name = "Ban echoes", icon = "Interface\\Icons\\Spell_Shadow_Teleport", page = "draws",
+  about = "Echoes that come up often and are not in your build, to keep them out of the draw for the rest of the run.",
+  look = lookShort, auto = { get = D.BansItself, set = D.SetBansItself, tip = D.BAN_TEXT } })
+
 -- For every change of the choice, the run or the build.
 function D.Refresh()
+  BE.Twink.Refresh("bans")
   if page and page:IsShown() then BE.Once("draws.page", 0.1, paint) end
 end
 
@@ -331,7 +486,16 @@ function D.BuildPage(parent, top)
     terms = BE.ParseSearch(text)
     BE.Once("draws.page", 0.2, paint)
   end), 2)
-  page.status = page:Status(2)
+  page:Put(UI.Check(page, "Auto banish", D.BansItself, D.SetBansItself, D.BAN_TEXT .. BE.Always.RISK))
+  local sizes = {}
+  for i, number in ipairs(TOPS) do sizes[i] = { number, "the top " .. number } end
+  page:Put(UI.Choice(page, "List: ", 0, sizes, function() return ban().top end, function(value)
+    ban().top = value
+    paint()
+    BE.Match.Refresh()
+  end, "How many echoes \"Auto banish\" takes: those that came up most in all runs of this character and are not in your "
+    .. "build. A short list keeps the banishes for what comes up all the time."))
+  page.status = page:Status(3)
   list = UI.Table(page, COLUMNS, page.y, onHead)
   page.y = page.y - HEAD
   page:Fill(list)
@@ -340,7 +504,7 @@ function D.BuildPage(parent, top)
 end
 
 BE.OnReady(function()
-  local key = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  local key = BE.me
   local chars = settings().chars
   chars[key] = chars[key] or { now = newCounter(), all = newCounter(), last = {} }
   data = chars[key]

@@ -12,6 +12,12 @@
 -- we only ask for another one and read along what it answers. Above Normal the server's UI asks before each search,
 -- because players had overlooked the difficulty. On the bar it stands beside the button, so the bar says yes to it.
 --
+-- Whoever joins and leaves quickly gets ahead of the server and the client, so the bar never takes more than one step at a
+-- time: after a loading screen it waits until the finder knows its dungeons again, a refused step gives the button back at
+-- once with what the game has said about it, and where the client hangs on to an old invitation or search, the button gives
+-- that up. Inside a dungeon such leftovers do not count, and one that is still there on the way out can go at once. One that
+-- does not go away is ignored from then on.
+--
 -- AutoHeroBoard asks Where() and leaves the contracts of other dungeons alone. The second button of the bar
 -- accepts them all the same, for those who stay.
 
@@ -28,13 +34,33 @@ local min, max = math.min, math.max
 local TAKEN, DONE = 1, 2    -- state of a contract
 local ZONE_KILLS = 1        -- kind of a contract; the others are "every boss of" an instance
 local ANSWER = 4            -- seconds a click gets to show an effect
-local ENTERING = 15         -- seconds from the accepted invitation to the loading screen, at most
+local ENTERING = 8          -- seconds from the accepted invitation to the loading screen, at most
+local SETTLE = 2.5          -- seconds after a loading screen until the next step, at most: until the finder is ready
+local READY = 0.3           -- seconds from its answer until then
+local AGAIN = 1.5           -- seconds after a step that did not work until the next one
+local STUCK = 10            -- seconds until the button gives up an accepted invitation that leads nowhere
+local STUCK_LONG = 50       -- the same with others, who get some time to answer, and for a search the server is silent about
 local AUTO_PAUSE = 2        -- seconds before each step of the auto mode: time to look around and to stop it
-local AUTO_TRIES = 2        -- steps in a row without an effect until it gives up
-local ASK_PAUSE = 5         -- seconds between two questions to the server about locked dungeons, at least
+local AUTO_TRIES = 3        -- steps in a row without an effect until it gives up
+local ASK_PAUSE = 2         -- seconds between two questions to the server about locked dungeons, at least
 local GO_WIDTH = 104
 local CONFIRM = "EBONHOLD_LFD_TORMENT_CONFIRM"     -- the server's question before a search above Normal
-local BUSY = { search = "Searching ...", enter = "Entering ...", leave = "Leaving ..." }
+local BUSY = { search = "Searching ...", enter = "Entering ...", again = "Entering ...", leave = "Leaving ...",
+  cancel = "Canceling ..." }
+
+-- What the game says when it refuses a step.
+local REFUSALS = {}
+for _, name in ipairs({ "CANT_USE_BATTLEGROUND", "CANT_USE_DUNGEONS", "DESERTER_PARTY", "DESERTER_PLAYER",
+    "GET_INFO_TIMEOUT", "GROUP_FULL", "INVALID_SLOT", "MEMBERS_NOT_PRESENT", "MISMATCHED_SLOTS", "NO_LFG_OBJECT",
+    "NO_ROLES_SELECTED", "NO_SLOTS_PARTY", "NO_SLOTS_PLAYER", "NO_SLOTS_SELECTED", "PENDING", "RANDOM_COOLDOWN_PARTY",
+    "RANDOM_COOLDOWN_PLAYER", "ROLE_CHECK_FAILED", "ROLE_CHECK_FAILED_NOT_VIABLE", "ROLE_CHECK_FAILED_TIMEOUT",
+    "PARTY_PLAYERS_FROM_DIFFERENT_REALMS", "TOO_MANY_MEMBERS" }) do
+  if _G["ERR_LFG_" .. name] then REFUSALS[_G["ERR_LFG_" .. name]] = true end
+end
+for _, name in ipairs({ "ERR_PARTY_LFG_TELEPORT_IN_COMBAT", "ERR_NOT_WHILE_FALLING", "ERR_INVALID_TELEPORT_LOCATION",
+    "ERR_NOT_WHILE_FATIGUED", "ERR_PLAYER_DEAD", "ERR_NOT_IN_COMBAT" }) do
+  if _G[name] then REFUSALS[_G[name]] = true end
+end
 
 -- The dungeons by the map id a contract carries: the client's own name (Map.dbc) and the entries of the Dungeon
 -- Finder that lead there (LFGDungeons.dbc), one for each wing. Wailing Caverns and the Stockade have a map of
@@ -71,7 +97,21 @@ local RANDOM = { 258, 259, 261 }
 
 local bar
 local enter                 -- lies on the bar's button while there is an invitation
-local waiting               -- the step just done, until it shows an effect: "search", "enter" or "leave"
+local waiting               -- the step just done, until it shows an effect: "search", "enter", "leave", or "again" = in
+                            -- once more, after an invitation that has led nowhere, or "cancel"
+local readyAt = 0           -- when the next step may be done
+local refused               -- what the game has said against the last step
+local blocked               -- until when the finder does not let the player search, if that was the reason
+local ignored               -- what the client hangs on to although the last "cancel" has changed nothing: a mode of the
+                            -- finder that does not count until it is another one
+local open, openSince       -- what the client still has open while the player is outside: "enter" = an accepted
+                            -- invitation, "search" = the queue; and since when
+local leftover = false      -- whether that was there already on the way out of a dungeon of the finder
+local cameOut = false       -- whether the player was in such a dungeon a moment ago
+local cancelledAt = 0       -- when we have given one up
+local joining = false       -- true while a search is sent, and whether the game has got it
+local joined = false
+local stranded = false      -- an invitation was accepted, but the player is still outside
 local auto = false          -- whether the auto mode runs
 local tries = 0             -- its steps in a row without an effect
 local asked                 -- whether the last search has left the server's question to the player
@@ -133,7 +173,8 @@ end
 
 local function isSearching()
   local mode = GetLFGMode()
-  return mode == "queued" or mode == "rolecheck" or mode == "proposal"
+  if mode ~= ignored then ignored = nil end
+  return not ignored and (mode == "queued" or mode == "rolecheck" or mode == "proposal")
 end
 
 -- "outside", "here", "elsewhere", or nil where the bar has no business.
@@ -217,9 +258,9 @@ local function everyEntry()
   return entries
 end
 
-local function good(text) return "|cff80d6a0" .. text .. "|r" end
-local function notYet(text) return "|cffe0a040" .. text .. "|r" end
-local function bad(text) return "|cffe33b3b" .. text .. "|r" end
+local function good(text) return "|cff40ff40" .. text .. "|r" end
+local function notYet(text) return "|cffff9040" .. text .. "|r" end
+local function bad(text) return "|cffff6060" .. text .. "|r" end
 
 -- true or false, a text, and the same in two or three words; nil when the contract is not for a dungeon.
 function C.Chance(contract)
@@ -252,7 +293,7 @@ local function addChance(contract)
   if possible then
     GameTooltip:AddLine(text, 0.50, 0.84, 0.63, true)
   else
-    GameTooltip:AddLine(text, 0.89, 0.23, 0.23, true)
+    GameTooltip:AddLine(text, 1, 0.38, 0.38, true)
     askedLocks = false          -- perhaps no longer: the answer brings the window and the bar up to date
     askLocks()
   end
@@ -316,55 +357,131 @@ local function answer()
   return false
 end
 
+local onError
+
+-- The last step is over: it has worked, or it will not any more.
+local function settle()
+  waiting = nil
+  BE.Cancel("contract.wait")
+  BE.Off("UI_ERROR_MESSAGE", onError)
+  BE.Off("CHAT_MSG_SYSTEM", onError)
+end
+
 local function noEffect()
   if waiting == "search" and question() then      -- the player has not answered it yet
     return BE.After("contract.wait", ANSWER, noEffect)
   end
   local step = waiting
-  waiting = nil
-  if step == "leave" and whereAmI() == "elsewhere" then
-    BE.Print("The server did not take you out. Try the eye at the minimap, or walk out.")
+  settle()
+  readyAt = GetTime() + AGAIN
+  if step == "leave" and whereAmI() == "elsewhere" and not refused then
+    BE.Print("The server did not take you out. Try it once more, use the eye at the minimap, or walk out.")
+  elseif step == "enter" or step == "again" then
+    stranded = IsPartyLFG() and not IsInInstance() and true or false
+  elseif step == "search" then
+    local ends = refused and (GetLFGDeserterExpiration() or GetLFGRandomCooldownExpiration())
+    if ends and ends > GetTime() then blocked = ends end
+  elseif step == "cancel" then
+    ignored = GetLFGMode()
   end
   if auto and step then
     tries = tries + 1
     if step == "search" and asked then
       stopAuto("you did not confirm the search.")
-    elseif step == "enter" then
-      stopAuto("you did not get into the dungeon.")
+    elseif step == "search" and blocked then
+      stopAuto(format("the Dungeon Finder lets you search again in %s.", BE.Clock(blocked - GetTime())))
     elseif tries >= AUTO_TRIES then
-      stopAuto(step == "leave" and "the server does not take you out." or "the search does not start.")
+      stopAuto(refused and "the game says: " .. refused
+        or step == "leave" and "the server does not take you out."
+        or step == "search" and "the search does not start." or "you did not get into the dungeon.")
     end
   end
   C.Refresh()
 end
 
+-- The game refuses the step: no need to wait any longer.
+function onError(text)
+  if not waiting or not REFUSALS[text or ""] then return end
+  refused = text
+  noEffect()
+end
+
 local function await(step, seconds)
-  waiting = step
+  waiting, refused, stranded = step, nil, false
+  BE.On("UI_ERROR_MESSAGE", onError)
+  BE.On("CHAT_MSG_SYSTEM", onError)
   BE.After("contract.wait", seconds, noEffect)
   C.Refresh()
 end
 
+-- Whether the finder is not ready for a step yet.
+local function isSettling() return GetTime() < readyAt end
+
+local canceling = false     -- true while we leave the queue, not the player
+
 local function act(step)
-  if waiting or not step or (step == "search" and wanted) then return end
+  if waiting or not step or isSettling() or (step == "search" and wanted) then return end
   await(step, ANSWER)
   if step == "leave" then
     LFGTeleport(true)
+  elseif step == "again" then
+    LFGTeleport(false)
+  elseif step == "cancel" then
+    canceling, cancelledAt = true, GetTime()
+    LeaveLFG()
+    canceling = false
   elseif step == "search" then
+    blocked, joining, joined = nil, true, false
     LFDQueueFrame_Join()        -- the way of the finder's own button: difficulty, questions and all
     asked = answer()
+    joining = false
+    if not joined and not asked and waiting then
+      -- The server's UI has not even sent it, and only says why. One reason is a locked difficulty on display in the
+      -- finder's window: the answer to this sets it back to the one that counts.
+      ProjectEbonhold.sendToServer(ProjectEbonhold.CS.REQUEST_LFG_TORMENT_DATA, "")
+      noEffect()
+    end
   end
+end
+
+-- Keeps open, leftover and cameOut up to date.
+local function lookOpen(where)
+  local now
+  if where == "outside" then
+    if waiting == "leave" then cameOut = true end
+    local mode, answer = GetLFGMode()
+    now = isSearching() and (mode == "proposal" and answer == "accepted" and "enter" or mode == "queued" and "search") or nil
+  elseif where and IsPartyLFG() then
+    cameOut = true
+  end
+  if now ~= open then open, openSince, leftover = now, GetTime(), now ~= nil and cameOut end
+  if not IsInInstance() then cameOut = false end          -- also without a contract
+end
+
+-- Whether that takes so long that nothing comes of it any more. Looks again when it will be.
+local function isStuck()
+  if not open then return false end
+  if leftover then return true end
+  local alone = open == "enter" and (select(10, GetLFGProposal()) or 1) <= 1
+  local left = openSince + (alone and STUCK or STUCK_LONG) - GetTime()
+  if left > 0 then BE.After("contract.stuck", left + 0.1, C.Refresh) end
+  return left <= 0
 end
 
 local function canSearch() return type(LFD_IsEmpowered) ~= "function" or LFD_IsEmpowered() end
 
 local function autoStep()
-  if not auto or waiting or isSearching() then return end
+  if not auto or waiting then return end
   if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return end
   local where = whereAmI()
   if where == "elsewhere" then
     act("leave")
-  elseif where == "outside" and canSearch() then
-    act("search")
+  elseif where ~= "outside" or not canSearch() then
+    return
+  elseif isStuck() then
+    act("cancel")
+  elseif not isSearching() then
+    act(stranded and "again" or "search")
   end
 end
 
@@ -382,11 +499,11 @@ local function drive(contract, where)
   elseif where == "outside" and isRunning(contract) then
     stopAuto("the time of your contract is running already.")
   elseif C.Chance(contract) == false then
-    stopAuto("the Dungeon Finder can not bring this dungeon.")
+    stopAuto("the Dungeon Finder cannot bring this dungeon.")
   elseif where == "outside" and not isSearching() and BE.Limit.Wait() then
     stopAuto("you had every dungeon of this hour. The next one is free in " .. select(2, BE.Limit.Wait()) .. ".")
-  elseif not waiting and not isSearching() and not UnitAffectingCombat("player") then
-    BE.Once("contract.auto", AUTO_PAUSE, autoStep)
+  elseif not waiting and (where ~= "outside" or isStuck() or not isSearching()) and not UnitAffectingCombat("player") then
+    BE.Once("contract.auto", max(AUTO_PAUSE, readyAt - GetTime()), autoStep)
   end
 end
 
@@ -439,7 +556,7 @@ local function onTierSet(body)
   C.Refresh()
 end
 
--- "Enter" can only be a button of the game's secure kind, and those can not be shown, hidden or moved in combat.
+-- "Enter" can only be a button of the game's secure kind, and those cannot be shown, hidden or moved in combat.
 -- It is not tied to the bar, else that would hold for the bar as well.
 local function buildEnter()
   if not LFDDungeonReadyDialogEnterDungeonButton then return end
@@ -506,7 +623,7 @@ local function build()
   UI.Tip(bar.take, "Accept them anyway",
     "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.")
   bar.tier = UI.Choice(bar, "Tier: ", 136, tiers, function() return wanted or held end, pickTier,
-    "The difficulty of the next dungeon, the same as in the Dungeon Finder. The bar searches at exactly this one, without the question of the finder. It can not be changed while you search or while Auto runs.")
+    "The difficulty of the next dungeon, the same as in the Dungeon Finder. The bar searches at exactly this one, without the question of the finder. It cannot be changed while you search or while Auto runs.")
   bar.tier:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)      -- in the place of the one above, which is only for inside
 end
 
@@ -528,6 +645,9 @@ local function greet(contract)
   BE.Print(text .. ", the dungeon of your contract.")
 end
 
+-- What the game has said against the last step, for a tooltip.
+local function said() return refused and "\n\n|cffff6060The last try: " .. refused .. "|r" or "" end
+
 -- Whether the bar has something to offer; fills it if so. Second value: whether an invitation waits for a click.
 local function paint(contract, where)
   if not where or where == "here" then return false end
@@ -543,8 +663,8 @@ local function paint(contract, where)
   local name = "|cffffd100" .. nameOf(contract) .. "|r"
   local goal = goalOf(contract)
   local possible, chance = C.Chance(contract)
-  if chance then goal = goal .. ".\n\n" .. (possible and "|cff80d6a0" or "|cffe33b3b") .. chance .. "|r" end
-  bar.text:SetText((possible == false and "|cffe33b3bNot in the finder:|r " or outside and "Contract: "
+  if chance then goal = goal .. ".\n\n" .. (possible and good or bad)(chance) end
+  bar.text:SetText((possible == false and "|cffff6060Not in the finder:|r " or outside and "Contract: "
     or "Not your contract: ") .. name)
   local count = outside and 0 or BE.Board.Skipped()
   UI.Show(bar.take, count > 0)
@@ -559,24 +679,48 @@ local function paint(contract, where)
   bar.auto:SetActive(auto or (possible ~= false and canSearch()))
 
   local mode, answer = GetLFGMode()
+  local rest, free = BE.Limit.Wait()
+  if blocked and blocked <= GetTime() then blocked = nil end
+  if blocked then
+    rest = blocked - GetTime()
+    free = BE.Clock(rest)
+  end
   if mode == "proposal" and answer == "unaccepted" then
-    setStep(nil, "Enter", false)           -- the button for it lies on top, except in combat
+    -- the button for it lies on top, except in combat
+    setStep(nil, "Enter", false, "In combat the game does not allow a button for it here. Click \"Enter Dungeon\" in its own "
+      .. "window.")
     return true, true
-  elseif mode == "proposal" then
-    setStep(nil, BUSY.enter, false)
   elseif waiting then
     setStep(nil, BUSY[waiting], false)
-  elseif isSearching() then
-    setStep(nil, BUSY.search, false)
+  elseif isSettling() then
+    setStep(nil, "One moment ...", false, "The Dungeon Finder is not ready again yet.")
+    BE.After("contract.ready", readyAt - GetTime(), C.Refresh)
   elseif not outside then
-    setStep("leave", "Leave", true, "Teleports you out of this dungeon.\n\nYour contract: " .. goal)
+    setStep("leave", "Leave", true, "Teleports you out of this dungeon.\n\nYour contract: " .. goal .. said())
+  elseif isStuck() and canSearch() then
+    setStep("cancel", "Cancel", true, leftover
+        and "The game hangs on to the last dungeon. Gives that up, so that you can search again."
+      or open == "enter" and "You have accepted, but the dungeon does not come: somebody has not answered yet, or the game "
+        .. "hangs on to an old invitation. Gives it up, so that you can search again."
+      or "This takes unusually long. Leaves the queue, so that you can search again.")
+  elseif isSearching() then
+    setStep(nil, mode == "proposal" and BUSY.enter or BUSY.search, false)
   elseif not canSearch() then
-    setStep(nil, "Leader searches", false)
+    setStep(nil, "Leader searches", false, "Only the leader of your group can search.")
+  elseif stranded then
+    setStep("again", "Enter", true, "You have accepted, but you are still outside. Goes in once more. That does not work "
+      .. "while you jump, fall or fight." .. said())
+  elseif rest then
+    -- the limit is our own count, so a click still searches
+    setStep(not blocked and "search" or nil, "Free in " .. free, not blocked, blocked and "The Dungeon Finder does not let you "
+      .. "search before." .. said() or "You had every dungeon of this hour, and this is when the next one is free. A click "
+      .. "searches all the same." .. said())
+    BE.After("contract.ready", 1, C.Refresh)
   elseif wanted then
     setStep(nil, "Setting tier ...", false)      -- a search right now would still take the old one
   else
-    setStep("search", "Search", true, format("Searches a random dungeon at %s.\n\nYour contract: %s",
-      held and "the difficulty " .. tierName(held) or "the difficulty set in the Dungeon Finder", goal))
+    setStep("search", "Search", true, format("Searches a random dungeon at %s.\n\nYour contract: %s%s",
+      held and "the difficulty " .. tierName(held) or "the difficulty set in the Dungeon Finder", goal, said()))
   end
   return true
 end
@@ -592,17 +736,20 @@ local function refresh()
   end
 
   local where = contract and whereAmI()
+  lookOpen(where)
   if where == "here" then
     if settings().bar then greet(contract) end
   elseif where == "elsewhere" or (where == "outside" and not UnitIsDeadOrGhost("player")) then
     greeted = false
   end
   -- "enter" ends with the loading screen
-  if where and ((waiting == "leave" and where ~= "elsewhere") or (waiting == "search" and where ~= "outside")) then
-    waiting, tries = nil, 0
-  end
-  if waiting == "search" and isSearching() then
-    waiting, tries = nil, 0
+  if where and ((waiting == "leave" and where ~= "elsewhere") or (waiting == "search" and where ~= "outside"))
+      or waiting == "search" and isSearching() then
+    settle()
+    tries, refused, blocked = 0, nil, nil
+  elseif waiting == "cancel" and not isSearching() then
+    settle()
+    readyAt = GetTime() + AGAIN
   end
 
   if where and settings().bar then askLocks() end       -- without an answer the first search would fail, too
@@ -640,10 +787,35 @@ end
 -- ------------------------------------------------------------- events --
 
 local function onSpawn()
-  closedHere, waiting, tries, askedLocks = false, nil, 0, false
-  BE.Cancel("contract.wait")
+  if waiting == "leave" then cameOut = true end
+  settle()
+  closedHere, tries, askedLocks, refused, stranded = false, 0, false, nil, false
+  readyAt = GetTime() + SETTLE
   BE.Cancel("contract.auto")
   BE.After("contract.refresh", 0.5, refresh)
+end
+
+-- The server says from time to time how a search is going: it has not forgotten it. If it has no invitation for it yet, an
+-- accepted one that the client still shows is an old one, and only hides the search.
+local function onQueue(body)
+  local proposed = select(5, strsplit("|", body or ""))
+  if open == "search" or open and proposed == "0" then openSince, leftover = GetTime(), false end
+  if ignored then
+    ignored = nil
+    C.Refresh()
+  end
+end
+
+-- The finder knows its dungeons again.
+local function onLocks()
+  if isSettling() and not refused then readyAt = min(readyAt, GetTime() + READY) end
+  C.Refresh()
+end
+
+-- The finder has news. If that comes while a search of ours is out, it is about that one and no leftover.
+local function onUpdate()
+  if waiting == "search" and joined then ignored = nil end
+  C.Refresh()
 end
 
 -- A level or the party has changed, or the Spirit Healer's window was opened: other dungeons may be open now.
@@ -657,12 +829,15 @@ local function onLevel(unit)
   if unit == "player" or match(unit or "", "^party%d$") then onOtherLocks() end
 end
 
--- Everyone has accepted: the loading screen comes next, not another search.
-local function onInvitationTaken() await("enter", ENTERING) end
+-- Everyone has accepted: the loading screen comes next, not another search. It can be over already.
+local function onInvitationTaken()
+  if not IsInInstance() then await("enter", ENTERING) end
+end
 
 local function onInvitationFailed()
+  if waiting == "enter" then settle() end
   C.Refresh()
-  if not auto then return end
+  if not auto or GetTime() - cancelledAt < ANSWER then return end          -- else we have given it up ourselves
   BE.After("contract.failed", 1, function()       -- with others the search may just go on
     if not isSearching() then stopAuto("the invitation was declined or ran out.") end
   end)
@@ -679,14 +854,23 @@ BE.OnReady(function()
   BE.On("PLAYER_REGEN_ENABLED", C.Refresh)
   BE.On("LFG_PROPOSAL_SUCCEEDED", onInvitationTaken)
   BE.On("LFG_PROPOSAL_FAILED", onInvitationFailed)
-  hooksecurefunc("LeaveLFG", function() stopAuto("you left the queue.") end)
+  hooksecurefunc("LeaveLFG", function()
+    if not canceling then stopAuto("you left the queue.") end
+  end)
+  hooksecurefunc("JoinLFG", function() joined = true end)
+  hooksecurefunc(UIErrorsFrame, "AddMessage", function(_, text)
+    if joining and type(text) == "string" then refused = text end
+  end)
+  BE.On("LFG_PROPOSAL_SHOW", function() ignored = nil end)
   BE.On("PLAYER_LEVEL_UP", onOtherLocks)
   BE.On("UNIT_LEVEL", onLevel)
   BE.On("PARTY_MEMBERS_CHANGED", onOtherLocks)
-  BE.On("LFG_LOCK_INFO_RECEIVED", C.Refresh)
+  BE.On("LFG_LOCK_INFO_RECEIVED", onLocks)
   BE.OnServer("SEND_LFG_TORMENT_DATA", onTiers)          -- the finder asks for it after every loading screen
   BE.OnServer("SEND_LFG_TORMENT_RESULT", onTierSet)
-  for _, event in ipairs({ "LFG_UPDATE", "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_LEADER_CHANGED",
+  BE.OnServer("SEND_LFG_QUEUE_STATE", onQueue)
+  BE.On("LFG_UPDATE", onUpdate)
+  for _, event in ipairs({ "LFG_PROPOSAL_SHOW", "LFG_PROPOSAL_UPDATE", "PARTY_LEADER_CHANGED",
       "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }) do
     BE.On(event, C.Refresh)
   end

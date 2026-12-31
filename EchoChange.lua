@@ -98,7 +98,7 @@ local function showTip(self)
   if now ~= before then GameTooltip:AddDoubleLine("As you pasted it", amount(before), 1, 0.82, 0, 1, 1, 1) end
   GameTooltip:AddDoubleLine("In this run", E.ListQualities(E.HeldOf(item.id)), 1, 0.82, 0, 1, 1, 1)
   GameTooltip:AddDoubleLine("At most", E.MostOf(item.id) .. "x", 1, 0.82, 0, 1, 1, 1)
-  if obstacle then GameTooltip:AddLine("It can not be offered now: " .. obstacle .. ".", 1, 0.56, 0.25, true) end
+  if obstacle then GameTooltip:AddLine("It cannot be offered now: " .. obstacle .. ".", 1, 0.56, 0.25, true) end
   UI.Hint(format("Click: one more, with Shift %d", MANY))
   UI.Hint(format("Right click: one less, with Shift %d", MANY))
   GameTooltip:Show()
@@ -106,6 +106,7 @@ end
 
 local function createRow(row)
   UI.ItemRow(row)
+  E.AddStar(row)
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, button)
     local item = self.item
@@ -119,8 +120,10 @@ local function createRow(row)
 end
 
 local function updateRow(row, item)
+  row:SetStar(nil)
   if UI.FillItemRow(row, item) then return end
   local now, before = E.StacksWanted(item.id)
+  if now > 0 then row:SetStar(E.IsMust(item.id)) end
   local obstacle = E.ObstacleOf(item.id)
   row.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
   row.name:SetText(E.NameOf(item.id))
@@ -140,7 +143,7 @@ end
 function C.Status()
   local now, before, changed = E.CountWanted()
   local text = format("|cffffd100%s|r: %d echoes, %d as pasted, %d changed\n"
-    .. "Click an echo for one more, right click for one less.\n"
+    .. "Click: one more, right click: one less, star: mandatory.\n"
     .. "\"Match run\" forgets what is not in the build.", E.Title(), now, before, changed)
   if now > before then
     text = format("%s\n|cffff9040%d more than pasted: your run may have no room for all.|r", text, now - before)

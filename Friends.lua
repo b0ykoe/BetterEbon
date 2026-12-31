@@ -55,6 +55,7 @@ local FIND_GAP = 2             -- between two such answers of ours
 local MAX_FOUND = 8
 local MAX_CHARS = 60           -- of one friend
 local MAX_ASKS = 20            -- open requests
+local ASK_AGAIN = 600          -- seconds: who takes a request back and asks again is not announced a second time before
 local DAY = 86400
 local ASK_KEPT, ENDED_KEPT, MINE_KEPT = 30 * DAY, 90 * DAY, 180 * DAY
 
@@ -123,11 +124,17 @@ local function isMine(name)
   return lower(name) == lower(me)
 end
 
--- "bob " -> "Bob", nil for anything that can not be a character's name
+-- "bob " -> "Bob", nil for anything that cannot be a character's name
 local function cleanName(text)
   local name = BE.Trim(text)
   if #name < 2 or #name > 24 or find(name, "[%s%d%c%p]") then return nil end
   return upper(sub(name, 1, 1)) .. lower(sub(name, 2))
+end
+
+-- What others say their level is; nil for anything that cannot be one.
+local function levelOf(text)
+  local level = tonumber(text)
+  return level and level > 0 and level < 256 and level or nil
 end
 
 -- What a player calls themself or a friend: any text, but nothing that could break a message or a line of ours.
@@ -188,8 +195,7 @@ local function fillChar(person, name, class, level)
   local char = person.chars[name]
   if not char then return end
   if class and RAID_CLASS_COLORS[class] then char.class = class end
-  level = tonumber(level)
-  if level and level > 0 and level < 256 then char.level = level end
+  char.level = levelOf(level) or char.level
 end
 
 local function setOnline(person, name, zone, linked)
@@ -504,6 +510,8 @@ local function onOffer(person, sender, key)
   if isWanted(known, sender) then meet(known, sender, key, sayOffer) end
 end
 
+local announced = {}          -- [character] = when the player was told about a request of it
+
 -- A request that was taken back.
 local function dropAsk(key)
   for name, ask in pairs(realm.asks) do
@@ -573,12 +581,15 @@ local function onRequest(person, sender, key, body)
   local asks, count = realm.asks, 0
   for _ in pairs(asks) do count = count + 1 end
   local before = asks[sender]
-  local new = not before               -- a new key alone is not: nobody can fill the chat with it
-  if new and count >= MAX_ASKS then return end
-  asks[sender] = { key = key, class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
-    nick = nick, at = time(), shown = not new and before.shown or nil }
+  if not before and count >= MAX_ASKS then return end
+  -- neither a new key nor asking again and again is new: nobody can fill the chat with it
+  local told = announced[lower(sender)]
+  local new = not before and not (told and GetTime() - told < ASK_AGAIN)
+  asks[sender] = { key = key, class = RAID_CLASS_COLORS[class] and class or nil, level = levelOf(level),
+    nick = nick, at = time(), shown = not new and (not before or before.shown) or nil }
   if not F.IsHidden() then say(sender, "R;1;" .. key) end
   if new then
+    announced[lower(sender)] = GetTime()
     BE.Print(playerLink(sender) .. (nick and " (" .. nick .. ")" or "")
       .. " has added you as a friend. |cffffd100/be friends|r to answer.")
   end
@@ -618,13 +629,14 @@ local function onList(person, body)
   lists[person] = nil
 
   local chars, found = {}, 0
-  for name, class, level in gmatch(concat(list.parts, ","), "([^,]+),(%u+),(%d+)") do
-    local owner = byName[lower(name)]
+  for text, class, level in gmatch(concat(list.parts, ","), "([^,]+),(%u+),(%d+)") do
+    local name = cleanName(text)
+    local owner = name and byName[lower(name)]
     -- a character that is in the list as somebody else moves only once it writes to us itself
-    if cleanName(name) and found < MAX_CHARS and (not owner or owner == person) and not isMine(name) then
+    if name and found < MAX_CHARS and (not owner or owner == person) and not isMine(name) then
       found = found + 1
       realm.asks[name] = nil                     -- the same friend has asked from there as well
-      chars[name] = { class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level),
+      chars[name] = { class = RAID_CLASS_COLORS[class] and class or nil, level = levelOf(level),
         seen = person.chars[name] and person.chars[name].seen }
     end
   end
@@ -665,7 +677,7 @@ local function onFound(sender, body)
   local count = 0
   for _ in pairs(finding.found) do count = count + 1 end
   if count >= MAX_FOUND then return end
-  finding.found[sender] = { nick = nick, class = RAID_CLASS_COLORS[class] and class or nil, level = tonumber(level) }
+  finding.found[sender] = { nick = nick, class = RAID_CLASS_COLORS[class] and class or nil, level = levelOf(level) }
 end
 
 -- ----------------------------------------------------------- receiving --
@@ -926,7 +938,7 @@ function F.Add(text, exact)
     addChar(name)
     return true
   end
-  BE.Print("That can not be the name of a character. To find a friend by \"My name\", \"New versions\" has to be on "
+  BE.Print("That cannot be the name of a character. To find a friend by \"My name\", \"New versions\" has to be on "
     .. "under Options: it uses the same hidden channel, which is joined some seconds after the login.")
   return false
 end
@@ -982,7 +994,7 @@ end
 -- kept: the friend is in the list already, and stays there if the answer is no
 function F.Ask(person, kept)
   if person.key then return end
-  if F.IsHidden() then return BE.Print("This character is hidden from your friends, so it can not ask anybody.") end
+  if F.IsHidden() then return BE.Print("This character is hidden from your friends, so it cannot ask anybody.") end
   for name in pairs(person.chars) do
     if realm.asks[name] then return F.Accept(name) end      -- both want it
   end

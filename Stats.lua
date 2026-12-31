@@ -1060,8 +1060,8 @@ function S.PortalText(zone)
     end
   end
   if n == 0 then return nil end
-  return format("%s: won %d %s so far, on average %s Soul Ashes, %s Soul Shards and loot worth %s.", zone, n,
-    n == 1 and "time" or "times", S.Short((c.a or 0) / n), S.Short((c.s or 0) / n), S.Money((c.v or 0) / n))
+  return format("%s: won %s so far, on average %s Soul Ashes, %s Soul Shards and loot worth %s.", zone,
+    BE.Count(n, "time"), S.Short((c.a or 0) / n), S.Short((c.s or 0) / n), S.Money((c.v or 0) / n))
 end
 
 function S.Forget(key)
@@ -1195,8 +1195,63 @@ local function listenToServer()
   end
 end
 
+-- Once a day: keeps the saved file small. It has every second with all its decimals, so they are cut to one. And what is
+-- too old goes for every character: openHour() only does that for the one that is played. All of it is in one function,
+-- because Lua allows no more than 200 local names in a file, and this one is close to that.
+local function tidy()
+  local seconds = { "t", "co", "afk", "w", "m", "mt" }
+  local oldest = { days = dayOf(S.Midnight(KEEP_DAYS)), hours = hour - KEEP_HOURS }
+  local tierless = dayOf(S.Midnight(65))       -- days from which on the Torment is kept: no view looks further back at that
+
+  local function round(value) return floor(value * 10 + 0.5) / 10 end
+
+  local function roundAll(c)
+    for _, key in ipairs(seconds) do
+      if type(c[key]) == "number" then c[key] = round(c[key]) end
+    end
+  end
+
+  local function shorten(entry)
+    if type(entry.c) == "table" then roundAll(entry.c) end
+    for _, part in ipairs({ "kind", "tier" }) do
+      if type(entry[part]) == "table" then             -- of an entry of the log it is a word or a number
+        for _, c in pairs(entry[part]) do roundAll(c) end
+      end
+    end
+    if type(entry.lv) == "table" then
+      for number, value in pairs(entry.lv) do
+        if type(value) == "number" then entry.lv[number] = round(value) end
+      end
+    end
+  end
+
+  local todo = {}
+  for _, one in pairs(db.chars) do
+    for _, name in ipairs({ "days", "hours", "sessions", "log", "runs" }) do
+      if one[name] then todo[#todo + 1] = { one[name], name } end
+    end
+  end
+  BE.Work("stats.tidy", function()
+    local job = tremove(todo)
+    if not job then
+      db.tidied = day
+      return true
+    end
+    local list, name = job[1], job[2]
+    for key, entry in pairs(list) do
+      if oldest[name] and key < oldest[name] then
+        list[key] = nil
+      else
+        if name == "days" and key < tierless then entry.tier = nil end
+        shorten(entry)
+      end
+    end
+  end)
+end
+
 BE.OnReady(function()
   load()
   listen()
   listenToServer()
+  if db.tidied ~= day then BE.Once("stats.tidy", 20, tidy) end
 end)

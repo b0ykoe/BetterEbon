@@ -18,7 +18,7 @@ BE.Plan = P
 
 local ipairs, pairs, next, select, tonumber, type = ipairs, pairs, next, select, tonumber, type
 local find, gmatch, format, concat = string.find, string.gmatch, string.format, table.concat
-local huge, floor, sort = math.huge, math.floor, table.sort
+local huge, floor, min, sort = math.huge, math.floor, math.min, table.sort
 local GetItemInfo, GetInventoryItemLink = GetItemInfo, GetInventoryItemLink
 
 local STAR = "|TInterface\\AddOns\\BetterEbon\\Textures\\Star:13:13|t "
@@ -221,7 +221,7 @@ local function findBetter(gear, wornOn, families, now, bags)
   return rows
 end
 
--- The plan as rows for the list, two lines that sum it up, and how many pieces are to be engraved.
+-- The plan as rows for the list, two lines that sum it up, how many pieces are to be engraved, and what that costs.
 local function makePlan()
   local gear, wornOn = readGear(), {}
   for number, piece in ipairs(gear) do
@@ -336,10 +336,10 @@ local function makePlan()
   else
     summary = format("|cffffd100%d of your %d useful affixes fit|r", count, #wanted)
   end
-  if free > 0 then summary = format("%s, %d %s still free", summary, free, free == 1 and "piece is" or "pieces are") end
+  if free > 0 then summary = format("%s, %s still free", summary, BE.Count(free, "piece is", "pieces are")) end
   summary = summary .. "\n" .. (changes > 0 and format("%d to engrave, together %s", changes, S.Coins(cost)) or "Nothing to engrave")
   if #better > 0 then summary = format("%s, %d worth getting", summary, #better) end
-  return rows, summary, changes
+  return rows, summary, changes, cost
 end
 
 -- Every affix of the class that fits the search, by kind, to choose the wishes from, and two lines on top.
@@ -392,7 +392,7 @@ local function finish(reason)
   job = nil
   BE.Cancel("plan.engrave")
   if done == all then
-    BE.Print(format("%d %s engraved.", done, done == 1 and "affix" or "affixes"))
+    BE.Print(BE.Count(done, "affix", "affixes") .. " engraved.")
   else
     BE.Print(format("%d of %d affixes engraved. %s", done, all, reason or "The server refused the next one."))
   end
@@ -549,6 +549,46 @@ function P.CountOthers(known)
   return count
 end
 
+-- For ShareBuild.lua: "familyId,rank;familyId,rank ...", without a rank where it is the highest. who: another character, nil
+-- for the one that is played.
+local function write(who)
+  local pieces, ranks = {}, BE.db.planRank[who or character] or {}
+  for id, mark in pairs(BE.db.plan[who or character] or {}) do
+    if mark == 1 then pieces[#pieces + 1] = BE.Share.Escape(tostring(id)) .. "," .. (ranks[id] or "") end
+  end
+  if #pieces == 0 then return nil, "nothing is on your wishlist." end
+  return concat(pieces, ";"), BE.Count(#pieces, "affix", "affixes")
+end
+
+local function read(piece)
+  local families, byId = A.Families(), {}
+  if #families == 0 then
+    A.Ensure()
+    return nil, "The server has not sent its list of affixes yet. Try again in a moment."
+  end
+  for _, family in ipairs(families) do byId[tostring(family.id)] = family end
+  local wishes, names, others = {}, {}, 0
+  for id, rank in piece:gmatch("([^;,]+),(%d*)") do
+    local family = byId[BE.Share.Unescape(id)]
+    if family and A.Mine(family) then
+      rank = tonumber(rank)
+      wishes[#wishes + 1] = { family = family, rank = rank and family.ranks[rank] and rank or nil }
+      names[#names + 1] = family.name
+    else
+      others = others + 1
+    end
+  end
+  if #wishes == 0 then return nil, others > 0 and "Your class can use none of these affixes." or "This part cannot be read." end
+  local more, have = #names - 6, P.CountOthers({})
+  return { wishes = wishes, text = concat(names, ", ", 1, min(6, #names)) .. (more > 0 and " and " .. more .. " more" or ""),
+    effect = format("Becomes your wishlist%s.%s", have > 0 and format(", instead of the %d on it now", have) or "",
+      others > 0 and format(" %d of them are only for other classes and stay out.", others) or "") }
+end
+
+BE.Share.Add({ key = "affixes", name = "Affix wishes", icon = "Interface\\Icons\\INV_Enchant_ShardBrilliantLarge", write = write,
+  read = read, tip = "The affixes on the wishlist of your affix plan, with the ranks you want.",
+  take = function(data) P.SetWishes(data.wishes, true) end })
+
 local function createRow(row)
   UI.ItemRow(row)
   row.engrave = UI.Button(row, "Engrave", 70, function() askToEngrave({ row.item }) end)
@@ -643,7 +683,38 @@ end
 
 function P.Refresh()
   if page and page:IsVisible() then page:Refresh() end
+  BE.Twink.Refresh("affixes")
 end
+
+-- The rating of the affixes goes by the role; the plan begins anew with another one.
+local function readRole()
+  if W.Read(BE.db.planRole[character]) then last = {} end
+end
+
+-- For Twink.lua.
+local function lookShort()
+  if job then
+    return { text = format("Engraving %d of %d", job.done + 1, #job.steps), label = "Stop", run = stopEngraving,
+      hint = "stop after this one" }
+  end
+  if #A.Families() == 0 then
+    A.Ensure()
+    return { text = "Waiting for the server", more = "The server has not sent its list of affixes yet." }
+  end
+  readRole()
+  local rows, summary, changes, cost = makePlan()
+  if summary == "" then return { text = "No gear for it yet", more = "You wear nothing that could carry an affix." } end
+  if changes > 0 then
+    return { text = format("%d to engrave, %s", changes, S.Coins(cost)), more = summary .. ".\n\nWorks next to an Enchanted "
+      .. "Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.", now = true, label = "Engrave " .. changes,
+      hint = "see what it does, it asks before", run = function() askToEngrave((makePlan())) end }
+  end
+  return { text = "Nothing to engrave", more = summary .. ".", done = true }
+end
+
+BE.Twink.Add({ key = "affixes", name = "Affixes", icon = "Interface\\Icons\\Trade_Engraving", page = "plan", calm = true,
+  about = "The learned affixes on your worn gear, by the page \"Affix Plan\": your wishlist first, then what is worth most for "
+    .. "your role.", look = lookShort, events = { "UNIT_INVENTORY_CHANGED", "PLAYER_TALENT_UPDATE" } })
 
 StaticPopupDialogs["BETTEREBON_CLEAR_MARKS"] = {
   text = "Empty your wishlist (%d) and take back in what you left out (%d)?",
@@ -712,7 +783,7 @@ function P.BuildPage(parent, top)
 
   -- reset: back to the top of the list
   function page:Refresh(reset)
-    if W.Read(BE.db.planRole[character]) then last = {} end
+    readRole()
     self:Sync()
     local choosing = browsing or #terms > 0
     local rows, summary, changes
@@ -753,7 +824,7 @@ function P.BuildPage(parent, top)
 end
 
 BE.OnReady(function()
-  character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  character = BE.me
   if type(BE.db.plan[character]) ~= "table" then BE.db.plan[character] = {} end
   marks = BE.db.plan[character]
   if type(BE.db.planRank[character]) ~= "table" then BE.db.planRank[character] = {} end

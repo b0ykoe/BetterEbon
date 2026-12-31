@@ -126,16 +126,9 @@ end
 local function showTip(row)
   local item = row.item
   if not item then return end
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  if item.id then
-    GameTooltip:SetHyperlink("item:" .. item.id)
-  else
-    GameTooltip:SetText(item.name, 1, 0.82, 0)
-  end
-  GameTooltip:AddLine(" ")
+  UI.ItemTip(row, item)
   GameTooltip:AddLine(format("You have %d of %d, the banks included.", item.have, item.need), 0.7, 0.7, 0.7)
-  GameTooltip:AddLine("Needed for:", 1, 0.82, 0)
-  for _, use in ipairs(item.uses) do GameTooltip:AddLine(use, 1, 1, 1) end
+  UI.UseLines(item)
   UI.Hint(format("Click: buy %d for %s", item.pieces, BE.Summary.Coins(item.cost)))
   GameTooltip:Show()
 end
@@ -169,17 +162,15 @@ local function paint()
     return
   end
   if not side then
-    side = UI.Side("Your shopping list", createRow, updateRow, function() V.SetEnabled(false) end,
+    side = UI.Side("Shopping list", createRow, updateRow, function() V.SetEnabled(false) end,
       "Turns the list off. Our icon beside the cross of the merchant's window brings it back.")
   end
   side:Open(MerchantFrame, rows, "Nothing here that you still need.")
-  for _, row in ipairs(side.list.rows) do
-    if row.item and GameTooltip:IsOwned(row) then showTip(row) end
-  end
+  side.list:RefreshTip(showTip)
 end
 
 local function buildDock()
-  dock = UI.Dock(MerchantFrame, "Your shopping list", "What your quests and your wishlist still need and this merchant "
+  dock = UI.Dock(MerchantFrame, "Shopping list", "What your quests and your wishlist still need and this merchant "
     .. "sells. It comes up by itself when there is something.", "Click: turn the list on or off", function()
       asked = not (side and side:IsShown())
       V.SetEnabled(asked)
@@ -252,7 +243,7 @@ end
 
 function V.Toggle()
   V.SetEnabled(not V.IsEnabled())
-  BE.PrintState("The shopping list at merchants", V.IsEnabled(), "/be vendor",
+  BE.PrintState("The shopping list", V.IsEnabled(), "/be vendor",
     not (side and side:IsShown()) and "It comes up beside a merchant who sells something you still need." or nil)
 end
 

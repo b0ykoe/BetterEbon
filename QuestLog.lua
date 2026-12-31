@@ -108,7 +108,7 @@ local function finish()
   Q.Close()
   if gone > 0 then
     PlaySound("igQuestLogAbandonQuest")
-    BE.Print(("%d quest%s abandoned."):format(gone, gone == 1 and "" or "s"))
+    BE.Print(BE.Count(gone, "quest") .. " abandoned.")
   end
   if #left > 0 then BE.Print("Could not abandon: " .. table.concat(left, ", ")) end
   if gone > 0 then BE.Board.RequestBoard() end
@@ -216,8 +216,8 @@ function Q.AskLeave(place, list)
     place = dialog.place .. " / " .. place
   end
   dialog.items, dialog.place = list, place
-  dialog.text:SetText(("|cffffd100%s|r: %d unfinished contract%s.\nAbandon the checked ones?")
-    :format(place, #list, #list == 1 and "" or "s"))
+  dialog.text:SetText(("|cffffd100%s|r: %s.\nAbandon the checked ones?")
+    :format(place, BE.Count(#list, "unfinished contract")))
   dialogCount()
   dialog:Show()
   dialog.list:SetData(list)

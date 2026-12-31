@@ -9,11 +9,15 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 - Everything in the addon, the changelog and the releases is written in English.
 - No lag. Nothing polls: work starts from a game event or a click. Use the helpers in `Core.lua`:
   `BE.On` for events, `BE.OnServer` for messages of the server to its own UI, `BE.Once` / `BE.After` for timers,
-  `BE.Work` for anything long. There are two exceptions, each only while it is on screen: the arrow of `Portals.lua`, and
-  the strip of `InfoBar.lua` (once a second; the maintainer has asked for FPS and latency in it, 2026-12-27).
+  `BE.Work` for anything long. There are three exceptions, each only while it is on screen: the arrow of `Portals.lua`,
+  the strip of `InfoBar.lua` (once a second; the maintainer has asked for FPS and latency in it, 2026-12-27), and the countdown
+  of `RunTimer.lua` (once a second as long as a timer runs; asked for by the maintainer as well, 2026-12-31).
 - The maintainer tests in game. Do not build or run local tests; say that a change is untested.
 - Every window looks and works alike: build it from the parts of `UI.lua`. A window of the game or the server that we add
-  something to gets our icon beside its cross (`UI.Dock`). A new page goes into `PAGES` of `Panel.lua`, not into the menu.
+  something to gets our icon beside its cross (`UI.Dock`). A new page goes into `TOPICS` of `Panel.lua`, not into the menu.
+- The BetterEbon window has one entry at the left side for each topic, in the groups Quests, Character, Account and
+  BetterEbon. What belongs together is one topic with tabs, never two entries, and a page that gets too full is split into
+  tabs as well (the maintainer, 2026-12-31).
 - Controls of a page are placed with its grid (`page:Put`, `page:Break`, `page:Heading`, `page:Fill`), never with
   positions of their own. A new option is a card on the page "Options" that says what it does (`listOptions` in
   `Panel.lua`); if a new player should decide about it, `Setup.lua` shows the same card. A new mark or color gets an
@@ -24,10 +28,27 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
   Dungeon Finder and leaving a wrong dungeon by itself. That covers nothing else. Whatever spends or destroys
   something of the player needs a click for each step and says before what it will do. At the auction house that is one
   click for each auction bought and for each item posted; only the price scan goes on by itself, because it spends
-  nothing (2026-12-27). The only other exception is the auto mode of "Match run" (`EchoMatch.lua`): the maintainer
-  has decided on it (2026-12-29) because other addons have one, too. Nobody has said that Ebonhold allows it, so its
-  tooltip and the readme say that as well. It is started by hand, spends no more Orbs and rerolls than the player has
-  set, leaves souvenirs and the specialization to the player, and stops when the player takes a step.
+  nothing (2026-12-27). There are four other exceptions. Nobody has said that Ebonhold allows them, so their tooltips and
+  the readme say that as well. The first two are started by hand and do not survive a `/reload`, the others are off until
+  the player turns them on:
+  - The auto mode of "Match run" (`EchoMatch.lua`): the maintainer has decided on it (2026-12-29) because other addons
+    have one, too. It spends no more Orbs and rerolls than the player has set, leaves souvenirs and the specialization to
+    the player, and stops when the player takes a step. If the player checks the box for it, it also takes the best card
+    of a choice where nothing fits (2026-12-31).
+  - "Disenchant all" for loot cards (`LootCards.lua`): the maintainer wants it to take all and everything, upgrades and
+    gear caches included (2026-12-31). It asks once before it starts and names both, shows a bar with "Stop" as long as it
+    runs, and leaves a choice to the player if something in it can not be disenchanted.
+  - "Always on" (`AlwaysOn.lua`): the maintainer wants the talents to follow their build while leveling (2026-12-31). It
+    stays as the player has set it for each character, over a `/reload` and a logout. Only free points, on the pasted build;
+    taking points back always needs a click and a question. The echoes had it as well, but the maintainer has taken that out
+    again because it did not work well in combat (2026-12-31): matching them needs a start by hand.
+  - "Auto banish" (`EchoDraws.lua` has the list, `EchoMatch.lua` does it): the maintainer wants the echoes that come up most
+    and are not in the build banished by themselves (2026-12-31). It is a box of its own for each character, only works
+    within that auto mode, and goes by the player's own numbers and imported ones.
+- A code for `ShareBuild.lua` can be from a stranger. Whatever reads a part of it checks every value, says on the page what
+  importing it will do, and changes nothing before the click. Macros in it are named before they are made.
+- `Messages.lua` posts a message once for each click and never again by itself, neither in a channel nor in the group. No timer
+  that repeats an ad.
 - The server tells the client about every open Demonic Portal, but its own map hides those the character has not come
   across. The maintainer has decided (2026-12-27) that `Portals.lua` shows all of them. It never travels by itself.
 - `ReferenceAddons/` holds other people's addons. Read them, never change, commit or ship them.
@@ -38,13 +59,13 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 
 | File | Content |
 | --- | --- |
-| `Core.lua` | version, saved settings and their defaults, the colors the player can change (`BE.COLORS`), events, messages of the server, timers, worker |
-| `UI.lua` | widgets, pages, lists, windows, bars, menus and tooltips, and our icon in the windows of others. Its top says which part to use where, so that every window looks and works alike |
+| `Core.lua` | version, saved settings and their defaults, the colors the player can change (`BE.COLORS`), short texts (`BE.Count`, `BE.Clock`, `BE.Cut`, `BE.Short`), events, messages of the server, timers, worker |
+| `UI.lua` | widgets, pages, lists, windows, bars, small windows at the side (`UI.Aside`), menus and tooltips, and our icon in the windows of others. Its top says which part to use where, so that every window looks and works alike |
 | `UpdateCheck.lua` | notice about new versions, and the hidden chat channel for it, which `Friends.lua` uses to find a player by "My name" |
 | `QuestLog.lua` | reading and abandoning quests |
 | `HeroBoard.lua` | AutoHeroBoard: what to accept and turn in next |
 | `ContractRun.lua` | the Spirit Healer's contract: which dungeon it is for, whether the Dungeon Finder can bring it, and the bar that sets the difficulty, searches, enters and leaves again, by click or with its auto mode |
-| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, says who of the group is still in one (`ZONES`) and can tell the group, and the answer for the auto mode of `ContractRun.lua` |
+| `DungeonLimit.lua` | how many dungeons the account has had this hour and when the next one is free: the bar for it with the button that resets the dungeons, says who of the group is still in one (`ZONES`) and can tell the group, and the answer for the auto mode of `ContractRun.lua` and for `Messages.lua` |
 | `Portals.lua` | open Demonic Portals: the bar with the arrow, travel to the waystone next to one, and the marks on the world map |
 | `Stats.lua` | counts what every character earns, how long it takes and where: totals, days, hours, sessions, runs, and a log of dungeons, portals and contracts. The counters are listed at its top |
 | `Charts.lua` | the charts of that page: lines or bars with a legend, small lines, and a map of squares |
@@ -66,23 +87,35 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
 | `AffixPaste.lua` | the window that reads a pasted list of affixes and makes it the wishlist of that plan: ranks, comments and misspelled names. `guess` only takes a name if a single affix comes closest, the rest is shown as not recognized |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
-| `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua`. Keeps what the player has changed in that build, and counts it in for all the others |
+| `SideWindow.lua` | the small window at the side of the screen, one for everything a player wants at hand (the maintainer, 2026-12-31): its tabs, as names or icons, and for which character it is open. The tabs add themselves with `BE.Side.Add`: `Twink.lua`, `Waystones.lua`, `RaidWays.lua`, `ShareBuild.lua` and `Messages.lua`. No second window like it |
+| `Twink.lua` | the Twink helper, a tab of `SideWindow.lua`: a line and a button for each part of a character that levels. The parts add themselves with `BE.Twink.Add` and say how far they are and what a click does: `TalentBuild.lua`, `EchoMatch.lua`, `EchoDraws.lua`, `AffixPlan.lua` and `ActionBars.lua`. One click is one step, with the same questions as on the pages; it does nothing by itself. |
+| `Waystones.lua` | the ten waystones of the server's Toolbelt with a note for each, as a page and as a tab of `SideWindow.lua`, with the raids beside them (`RaidWays.lua`), and their part of `ShareBuild.lua`. Sets a place only on import, through the server's own `SetWaystone` |
+| `AlwaysOn.lua` | the switch "Always on": keeps for each character whether it is on. What it turns on adds itself with `BE.Always.Add` and does the work: `TalentBuild.lua`, not the echoes |
+| `ShareBuild.lua` | the page "Export / Import": one code for the setup of a character (Base64, made shorter by `pack`), or a template with a name for the account, and `X.BuildImport` for the tab "Import", which `Setup.lua` shows as well. Its parts add themselves with `BE.Share.Add` and write, check and take over their own piece: `EchoBuild.lua`, `EchoDraws.lua`, `TalentBuild.lua`, `AffixPlan.lua`, `Waystones.lua` and `ActionBars.lua`. `X.From` reads the parts of another character of the account without a code. The tab "Setups" of `SideWindow.lua` only loads. Exporting is on the page alone, no other page or window has a button for it (the maintainer, 2026-12-31) |
+| `ActionBars.lua` | templates of the action bars: saving them, putting one on the bars after a question, "Undo", the spells that go to their buttons once they are learned, and `B.Load`, which brings the bars up to date with one click |
+| `TalentBuild.lua` | reads a link of the website's talent calculator and learns the talents by it: all free points with one click, or new ones by itself, and points of other talents taken back through the plan of the server's talent window. One build for each specialization of each character |
+| `EchoBuild.lua` | compares the current run with a pasted echo build, and lists the tomes it still needs; uses the auction house part of `QuestSummary.lua`. Keeps what the player has changed in that build and which echoes are mandatory (`E.IsMust`), and counts it in for all the others. A build belongs to a class or to one character, see `owner()` |
 | `EchoChange.lua` | the list to change the build with, on the same page: one echo more or less for each click |
-| `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs. Its bar has an auto mode that does these steps by itself, up to a limit |
+| `EchoMatch.lua` | brings the run closer to the build, one click for each step: buttons above the cards of an echo choice, and a window that forgets echoes with Orbs. Its bar has an auto mode that does these steps by itself, up to a limit and never in a fight. Banishes for "Auto banish" |
 | `EchoMarks.lua` | marks in the server's Echoes window: which echoes of the run fit the build and which can go |
-| `EchoDraws.lua` | counts how often each echo was offered, in this run and in all, for the page "Echo Draws" and the tooltip of the server's "Banish" button. It never banishes anything itself |
+| `LootCards.lua` | "Disenchant all" for the server's loot card choices: presses the "Disenchant" button of that window for every choice, with a bar to stop it, and is an entry in both menus of the "Card Loot Setting". Sets that to "Always choose" while it runs and back afterwards |
+| `EchoDraws.lua` | counts how often each echo was offered, in this run and in all, for the page "Echo Draws" and the tooltip of the server's "Banish" button. Has the list of "Auto banish", but never banishes anything itself |
 | `Friends.lua` | friends list for all characters: who is in it, who is online, requests, finding somebody by "My name", and the hidden messages between linked friends |
 | `FriendsPage.lua` | the page of the friends list, its menu and its questions, and the list beside the friends window of the game |
 | `Characters.lua` | remembers what every character has: level, gear, gold, run, offerings of the week, bags and banks, and finds an item over all of them, also for `QuestSummary.lua` and `CraftList.lua`. Works out what of it could be sold, with the prices of `QuestSummary.lua` |
 | `Raids.lua` | which raid bosses each character can still loot this week, from the messages of the server, and which raids are open on the realm. `InfoBar.lua`, `CharactersPage.lua` and the view "Raids" of `StatsPage.lua` show it |
+| `RaidWays.lua` | the tab "Raids" of the waystones, on the page and in `SideWindow.lua`: the way to each raid (`STONES`), which raids are highlighted in which chats, the words they go by (`WORDS`), and the message filter that colors them. It only changes how a message looks, and travels only on a click |
+| `Messages.lua` | the topic "Messages & Notes" and the tab "Messages" of `SideWindow.lua`: messages for a channel or the group, the ones everybody begins with (`DEFAULTS`), their variables in curly brackets with a type each (`KINDS`; "runs left" asks `DungeonLimit.lua`), the small window that asks for their values, and the list of players with a note and paid or not |
+| `RunTimer.lua` | the countdown a message of `Messages.lua` starts with a variable of the type "timer": a bar, and a sound at the end, for the player alone |
+| `RaidPay.lua` | the Soul Shards a raid pays for its clear (`BASE`, or what the server has said inside), and how many clears and weeks a rank of the skill tree takes. It is a part of the page of `NodeRanks.lua` |
 | `CharactersPage.lua` | the page that shows it, with a search for items, the list of valuables, a note for each character and whether linked friends see it |
 | `InfoBar.lua` | the strip at the edge of the screen with FPS, latency, Soul Ashes, quests and more. `ITEMS` lists its values, each gets a card on the page "Info Bar" by itself. It moves the upper or lower edge of `UIParent`, so that everything makes room: a position read from the screen needs `UIParent:GetBottom()` taken off before it is set against `UIParent` |
 | `QuickButtons.lua` | the icons at the left end of that strip, one click for one action. `ACTIONS` lists them, each gets a card on the page "Quick Buttons" by itself. No secure buttons: they would lock the strip in combat |
 | `SkillTree.lua` | skill tree search, the rings around nodes (`RINGS`), and the lines in the tooltips of the tree |
-| `NodeRanks.lua` | what a node of the skill tree brings at any rank and what it costs: a page, and lines for those tooltips. Mirrors the formulas of the server's own tooltip |
+| `NodeRanks.lua` | what a node of the skill tree brings at any rank and what it costs, or how many raids pay for it (`RaidPay.lua`): a page, and lines for those tooltips. Mirrors the formulas of the server's own tooltip |
 | `BoardDock.lua` | pages inside the Hero's Call Board |
-| `Setup.lua` | the window of the first start on an account: presets, bars, lists and the name for friends. It uses the cards of `BE.Options` and has no settings of its own |
-| `Panel.lua` | `/be` window with its pages, the options (`BE.Options`), minimap button and menu, slash commands, our icon in windows that have a page here |
+| `Setup.lua` | one window with two routes (`ROUTES`): the first start on an account (presets, bars, lists, the name for friends), and a new character (takes over builds, and what goes on by itself). It uses the cards of `BE.Options` and has no settings of its own |
+| `Panel.lua` | `/be` window with its topics and their pages (`TOPICS`), the options (`BE.Options`), minimap button and menu, slash commands, our icon in windows that have a page here |
 
 A new Lua file has to be added to `BetterEbon.toc` as well.
 

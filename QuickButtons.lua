@@ -15,7 +15,6 @@ local SIZE, STEP, EDGE = 16, 21, 6       -- of an icon, from one to the next, an
 local OK_TIME = 4           -- seconds an icon waits for the second click
 local OK_AFTER = 0.3        -- seconds until that one counts, so that a double click is not an answer
 local ASK_PAUSE = 10        -- seconds between two questions to the server about the Toolbelt
-local WAYSTONES = 10        -- shortcuts of the Toolbelt
 local ICONS = "Interface\\Icons\\"
 
 local strip                 -- the info bar, once it is there
@@ -56,52 +55,19 @@ function Q.ToggleJournal(tab)
   if ToggleCollectionsJournal then ToggleCollectionsJournal(tab) end
 end
 
-local function openBelt()
-  if SlashCmdList.EBONHOLDTOOLBELT then SlashCmdList.EBONHOLDTOOLBELT("") end
-end
-
-local function nameOfWaystone(id)
-  local service = ProjectEbonhold.CheckpointService
-  for _, stone in ipairs(service and service.GetCheckpoints and service.GetCheckpoints() or {}) do
-    if stone.id == id then return stone.name end
-  end
-  return "Waystone " .. id
-end
-
--- The shortcuts the player has chosen in the Toolbelt. A click on one travels there.
+-- The shortcuts the player has chosen in the Toolbelt, with the notes of Waystones.lua. A click on one travels there.
 local function toggleWays(button)
   if ways and ways:IsShown() then return ways:Hide() end
-  if not ways then
-    ways = UI.Menu("BetterEbonWaystones", "Waystones", 200)
-    ways.buttons = {}
+  ways = ways or UI.Menu("BetterEbonWaystones", "Waystones", 300)
+  local entries = {}
+  local function add(label, run) entries[#entries + 1] = { label, run } end
+  for _, stone in ipairs(BE.Ways.List()) do
+    add(stone.note and format("%s |cffffd100%s|r", stone.name:match("^[^,]+"), stone.note) or stone.name,
+      function() BE.Ways.Travel(stone.slot) end)
   end
-  local count = 0
-  local function add(label, run)
-    count = count + 1
-    local row = ways.buttons[count]
-    if not row then
-      row = ways:Put(UI.Button(ways, "", 0, function(self)
-        ways:Hide()
-        self.run()
-      end))
-      ways.buttons[count] = row
-    end
-    row.run = run
-    row:SetLabel(label)
-    row:Show()
-  end
-  for slot = 0, WAYSTONES - 1 do
-    local id = state().waystones and state().waystones[slot]
-    if id then
-      add(nameOfWaystone(id), function()
-        if UnitAffectingCombat("player") then return UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1) end
-        belt().UseWaystone(slot)
-      end)
-    end
-  end
-  add("|cff909090Choose them in the Toolbelt|r", openBelt)
-  for i = count + 1, #ways.buttons do ways.buttons[i]:Hide() end
-  ways:SetHeight(33 + count * 25)
+  add("|cffffd100Write notes|r", function() BE.OpenPage("ways") end)
+  add("|cff909090Choose them in the Toolbelt|r", BE.Ways.OpenBelt)
+  ways:Fill(entries)
   ways:ClearAllPoints()
   if BE.Info.IsBottom() then
     ways:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 4)
@@ -116,14 +82,16 @@ end
 
 local function line(tip, label, value) tip:AddDoubleLine(label, value, 0.7, 0.7, 0.7, 1, 1, 1) end
 
-local function page(key) return function() BE.OpenPage(key) end end
+local function page(key) return function() BE.TogglePage(key) end end
 
 -- key: in the settings; about: for its card and its tooltip; owned: the part of the Toolbelt it needs; click(button);
 -- fill(tooltip); why() -> why it would do nothing right now; ask: it wants a second click; warn(): runs with the first of
 -- them; isOn() -> whether it is turned on, for something that can be.
 local ACTIONS = {
   { key = "waystones", group = "Toolbelt", name = "Waystones", icon = ICONS .. "Spell_Arcane_PortalDalaran",
-    about = "Your shortcuts, to travel there.", hint = "Click: the list of them", click = toggleWays },
+    about = "Your shortcuts, to travel there.", hint = "Click: the list of them", click = toggleWays,
+    more = "The waystones in the places of the server's Toolbelt, with your notes. The list also leads to the page where "
+      .. "you write them." },
   { key = "bank", group = "Toolbelt", name = "Bank", icon = "Interface\\MINIMAP\\TRACKING\\Banker", owned = "bank",
     about = "Opens it wherever you are.", click = use("OpenBank") },
   { key = "guild", group = "Toolbelt", name = "Guild Bank", icon = ICONS .. "INV_Misc_Bag_EnchantedMageweave",
@@ -154,7 +122,7 @@ local ACTIONS = {
     fill = function(tip)
       local count, value = 0, 0
       if belt().GetSellPreview then count, value = belt().GetSellPreview() end
-      if count > 0 then line(tip, count == 1 and "1 item" or count .. " items", BE.Stats.Money(value)) end
+      if count > 0 then line(tip, BE.Count(count, "item"), BE.Stats.Money(value)) end
       tip:AddLine("You find the rules with a right click on \"Vendor\" in the Toolbelt.", 0.7, 0.7, 0.7, true)
     end },
   { key = "anvil", group = "Toolbelt", name = "Affix-Anvil", icon = ICONS .. "Trade_Engraving", owned = "anvil",
@@ -164,7 +132,11 @@ local ACTIONS = {
     about = "A forge and an anvil for five minutes.", hint = "Click: set them up beside you", click = use("PlaceForge") },
 
   { key = "window", group = "Windows", name = "BetterEbon", icon = UI.ICON,
-    about = "This window, on its last page.", click = function() BE.OpenPage() end },
+    about = "This window, on its last page.", click = function() BE.TogglePage() end },
+  { key = "side", group = "Windows", name = "Side window", icon = ICONS .. "XP_Icon",
+    about = "Twink helper, waystones, raids, setups, messages.", hint = "Click: show or hide it",
+    more = "A small window with a tab for each of them, always at hand while you play. Gray while it is hidden.",
+    isOn = function() return BE.Side.IsShown() end, click = function() BE.Side.SetShown(not BE.Side.IsShown()) end },
   { key = "characters", group = "Windows", name = "Characters", icon = ICONS .. "INV_Misc_GroupLooking",
     about = "Gear, gold and bags of all of them.", click = page("characters") },
   { key = "stats", group = "Windows", name = "Statistics", icon = ICONS .. "INV_Misc_Spyglass_03",
@@ -183,6 +155,22 @@ local ACTIONS = {
   { key = "finder", group = "Windows", name = "Dungeon Finder", icon = ICONS .. "INV_Helmet_06",
     about = "Search for a dungeon.", click = function() ToggleLFDParentFrame() end },
 
+  { key = "always", group = "Actions", name = "Always on", icon = ICONS .. "Ability_Hunter_Readiness",
+    about = "New talent points go into your build.", hint = "Click: turn it on or off",
+    more = BE.Always.TEXT .. BE.Always.RISK, isOn = function() return BE.Always.IsOn() end,
+    click = function() BE.Always.Toggle() end,
+    fill = function(tip)
+      BE.Always.Fill(tip)
+      tip:AddLine("New points go into your build without a click. Gray while it is off." .. BE.Always.RISK, 0.7, 0.7, 0.7,
+        true)
+    end },
+  { key = "bars", group = "Actions", name = "Load action bars", icon = ICONS .. "INV_Misc_Book_09",
+    about = "New spells and ranks on their buttons.", hint = "Click: load them",
+    more = BE.Bars.LOAD_TEXT,
+    why = function() return BE.Bars.WhyNot() end, click = function() BE.Bars.Load() end,
+    fill = function(tip)
+      if not BE.Bars.WhyNot() then tip:AddLine(BE.Bars.Look().more, 0.7, 0.7, 0.7, true) end
+    end },
   { key = "reset", group = "Actions", name = "Reset dungeons", icon = ICONS .. "Spell_Nature_TimeStop",
     about = "All bosses are back the next time.", ask = true, hint = "Two clicks: reset them",
     why = function() return BE.Limit.WhyNot() end, warn = function() BE.Limit.Warn() end,
@@ -228,7 +216,7 @@ local function showTip(button)
   GameTooltip:AddLine(action.about, 1, 1, 1)
   if action.fill then action.fill(GameTooltip) end
   if reason then
-    GameTooltip:AddLine(reason, 0.89, 0.23, 0.23, true)
+    GameTooltip:AddLine(reason, 1, 0.38, 0.38, true)
   elseif asking == button then
     GameTooltip:AddLine("OK? Click again: yes, do it now", 1, 0.82, 0)
   else
@@ -260,7 +248,7 @@ local function stopAsking()
 end
 
 local function onClick(self, mouse)
-  if mouse == "RightButton" then return BE.OpenPage("quick") end
+  if mouse == "RightButton" then return BE.TogglePage("quick") end
   local action = self.action
   local reason = action.why and action.why()
   if reason then

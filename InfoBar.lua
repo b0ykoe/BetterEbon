@@ -190,8 +190,8 @@ local function addFriends(tip, on, linked, title)
   end
 end
 
-local function openCharacters() BE.OpenPage("characters") end
-local function openStats() BE.OpenPage("stats") end
+local function openCharacters() BE.TogglePage("characters") end
+local function openStats() BE.TogglePage("stats") end
 
 -- key: in the settings; label: what stands before the value; about: for its card; quick: looked at every second;
 -- text() -> the value, or nil to leave it out for now; fill(tooltip); click and what it does.
@@ -336,6 +336,23 @@ local ITEMS = {
       remark(tip, "One forgets a stack of an echo and brings a new choice for it.")
     end,
     click = function() BE.Quick.ToggleJournal(1) end, hint = "Click: open your echoes" },
+  { key = "musts", group = "Echoes", name = "Mandatory echoes", label = "Mandatory",
+    about = "How many of those in your build you have.",
+    more = "The echoes you have marked with a star on the page \"Echo Build\". It is only on the bar if there are any.",
+    text = function()
+      local musts = BE.Echoes.Musts()
+      if not musts then return nil end
+      return format("|cff%s%d/%d|r", musts.hits == musts.total and "40ff40" or "ffffff", musts.hits, musts.total)
+    end,
+    fill = function(tip)
+      local musts = BE.Echoes.Musts()
+      for _, echo in ipairs(musts and musts.list or {}) do
+        line(tip, BE.Echoes.NameOf(echo.id), echo.missing == 0 and "|cff40ff40hit|r"
+          or format("%s%d of %d|r", echo.have > 0 and "|cffffd100" or RED, echo.have, echo.want))
+      end
+      remark(tip, "Mark them with the star on the page \"Echo Build\".")
+    end,
+    click = function() BE.TogglePage("echoes") end, hint = "Click: open your echo build" },
   { key = "rerolls", group = "Echoes", name = "Rerolls", label = "Rerolls",
     about = "For echo choices, with banishes and freezes.",
     text = function() return leftOf("totalRerolls", "usedRerolls") end,
@@ -359,7 +376,7 @@ local ITEMS = {
       if #done == 0 then remark(tip, "None of them is done yet.") end
       if hidden > 0 then remark(tip, hidden .. " more under closed headings of the quest log.") end
     end,
-    click = function() BE.OpenPage("summary") end, hint = "Click: what your quests still need" },
+    click = function() BE.TogglePage("summary") end, hint = "Click: what your quests still need" },
   { key = "dungeons", group = "Account and world", name = "Dungeons this hour", label = "Dungeons",
     about = "Of your account, from level 80 on.",
     text = function()
@@ -428,7 +445,7 @@ local ITEMS = {
       addFriends(tip, on, false, "Not linked")
       if #on == 0 then remark(tip, "Nobody is online.") end
     end,
-    click = function() BE.OpenPage("friends") end, hint = "Click: open the list of BetterEbon" },
+    click = function() BE.TogglePage("friends") end, hint = "Click: open the list of BetterEbon" },
   { key = "gameFriends", group = "Friends", name = "Friends of the game", label = "Friends",
     about = "Online, of this character's own list.",
     text = function()
@@ -554,7 +571,7 @@ function I.ShowTip(button)
 end
 
 local function onClick(self, mouse)
-  if mouse == "RightButton" then return BE.OpenPage("info") end
+  if mouse == "RightButton" then return BE.TogglePage("info") end
   if self.item.click then self.item.click(self) end
 end
 
@@ -751,7 +768,7 @@ local function build()
   strip:SetHeight(HEIGHT)
   strip:EnableMouse(true)
   strip:SetScript("OnMouseUp", function(_, mouse)
-    if mouse == "RightButton" then BE.OpenPage("info") end
+    if mouse == "RightButton" then BE.TogglePage("info") end
   end)
   strip.middle = CreateFrame("Frame", nil, strip)
   strip.middle:SetSize(1, HEIGHT)

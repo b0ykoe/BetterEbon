@@ -3,7 +3,8 @@
 --
 -- The tree itself only shows the rank you have. A node with a few ranks has a text of the client for each of them. The
 -- endless ones have only one: there the values are computed like the tree does it for its tooltip
--- (addInfiniteSpellTooltip in skillTree.lua of the server's UI). Prices come from the tree.
+-- (addInfiniteSpellTooltip in skillTree.lua of the server's UI). Prices come from the tree. Below the node stand its
+-- ranks, or how many raids it takes to pay for the one that was asked for, see RaidPay.lua.
 
 local _, BE = ...
 local UI, T = BE.UI, BE.Tree
@@ -18,6 +19,7 @@ local concat, sort = table.concat, table.sort
 local STEP = 10             -- the ranks worth a line in a tooltip are multiples of this
 local LONGEST = 1000        -- the highest rank that can be asked for
 local ROWS = 100            -- an endless node lists at least so many ranks
+local HARDEST = 254         -- the last Torment there is
 local GREEN = "|cff40ff40"
 
 local page
@@ -169,6 +171,7 @@ local KINDS = {
   { "endless", "endless" }, { "class", "your class" }, { "classes", "all classes" }, { "ranks", "several ranks" },
   { "all", "all" },
 }
+local BELOW = { { "ranks", "every rank" }, { "raids", "raids for it" } }
 local CLASSES = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, DEATHKNIGHT = 6, SHAMAN = 7, MAGE = 8,
   WARLOCK = 9, DRUID = 11 }
 
@@ -277,6 +280,18 @@ function R.BuildPage(parent, top)
   box:SetMaxLetters(4)
   page:Put(UI.Button(page, "10 ranks less", 0, function() page.SetRank(page.rank - STEP) end))
   page:Put(UI.Button(page, "10 ranks more", 0, function() page.SetRank(page.rank + STEP) end))
+  page:Put(UI.Choice(page, "Show: ", 0, BELOW, function() return BE.db.tree.below end, function(value)
+    BE.db.tree.below = value
+    page:Refresh(true)
+  end, "What stands below the node: all of its ranks, or how many raids it takes to pay for the rank you have typed in. "
+    .. "Raids help with what costs Soul Shards or Soul Essence, for example Endless Harvest."))
+  local torment = page:Put(UI.EditBox(page, 0, "e.g. 30", function(text)
+    local number = tonumber(text)
+    if number then BE.db.tree.torment = max(0, min(HARDEST, floor(number))) end
+    page:Refresh(true)
+  end, "Torment:"))
+  torment:SetMaxLetters(3)
+  UI.Tip(torment, "Torment", "Of the raids in the list. 0 is Normal. Above Torment 30 they pay the same as there.")
   page:Break()
 
   local list = UI.List(page, 24, createNode, updateNode)
@@ -297,9 +312,10 @@ function R.BuildPage(parent, top)
   price:SetHeight(28)
   price:SetJustifyV("TOP")
 
-  local headY = page.y - 128
+  local headY, heads = page.y - 128, {}
   local function head(label, justify, place)
     local one = UI.Text(page, "GameFontNormalSmall", justify)
+    heads[#heads + 1] = one
     one:SetPoint(justify == "RIGHT" and "TOPRIGHT" or "TOPLEFT", place, headY)
     one:SetText(label)
   end
@@ -310,6 +326,9 @@ function R.BuildPage(parent, top)
   local ranks = UI.List(page, 18, createRank, updateRank)
   ranks:SetPoint("TOPLEFT", x, headY - 16)
   ranks:SetPoint("BOTTOMRIGHT", 0, 0)
+  local raids = BE.RaidPay.Build(page)
+  raids:SetPoint("TOPLEFT", x, headY)
+  raids:SetPoint("BOTTOMRIGHT", 0, 0)
 
   function page.SetRank(rank)
     local last = selected and lastRank(selected.node) or LONGEST
@@ -347,6 +366,13 @@ function R.BuildPage(parent, top)
       price:SetText(line)
     end
 
+    local paying = BE.db.tree.below == "raids"
+    for _, one in ipairs(heads) do UI.Show(one, not paying) end
+    UI.Show(ranks, not paying)
+    UI.Show(raids, paying)
+    UI.Show(torment, paying)
+    if paying then return raids:Refresh(costOf(node, own, self.rank), bridge().Currency(node), BE.db.tree.torment) end
+
     local rows, sum = {}, 0
     for rank = 1, last and min(last, LONGEST) or min(LONGEST, max(ROWS, self.rank + STEP, own + STEP)) do
       local cost = rank > own and bridge().Cost(node, rank) or 0
@@ -360,6 +386,7 @@ function R.BuildPage(parent, top)
   end
 
   box:SetText(BE.db.tree.rank)
+  torment:SetText(BE.db.tree.torment)
   return page
 end
 

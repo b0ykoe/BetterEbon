@@ -12,7 +12,8 @@
 -- In a group the first click also says who is still in a dungeon, and what was reset can go into the chat of the group.
 -- Both are options. Nobody is asked and nothing is looked up before the mouse or a click is on the button.
 --
--- ContractRun.lua asks Wait() before its auto mode searches again, InfoBar.lua shows Count().
+-- ContractRun.lua asks Wait() before a search, by click or by its auto mode, InfoBar.lua shows Count(), and Messages.lua writes
+-- how many are left.
 
 local _, BE = ...
 local UI = BE.UI
@@ -70,6 +71,11 @@ end
 -- How many dungeons of the hour are used up, and of how many; nil while there is no limit for this character.
 function L.Count()
   if limited then return used(), cap end
+end
+
+-- Seconds until the next dungeon is an hour ago; nil if there was none.
+function L.Next()
+  if limited and used() > 0 then return slots[1].ends - GetTime() end
 end
 
 -- ----------------------------------------------------------------- bar --
@@ -181,7 +187,7 @@ function L.ShowGroup(tip)
   if settings().check then
     local inside, lost = lookAround()
     if #inside > 0 then
-      tip:AddLine("Still in a dungeon:", 0.89, 0.23, 0.23)
+      tip:AddLine("Still in a dungeon:", 1, 0.38, 0.38)
       for _, member in ipairs(inside) do
         tip:AddDoubleLine(member[1], member[2], 1, 1, 1, 0.7, 0.7, 0.7)
       end
@@ -280,7 +286,7 @@ end
 
 local function showSaved()
   local reason = whyNot()
-  if reason then GameTooltip:AddLine(reason, 0.89, 0.23, 0.23, true) end
+  if reason then GameTooltip:AddLine(reason, 1, 0.38, 0.38, true) end
   for _, dungeon in ipairs(saved) do
     GameTooltip:AddDoubleLine(dungeon[1], dungeon[2], 1, 1, 1, 0.7, 0.7, 0.7)
   end

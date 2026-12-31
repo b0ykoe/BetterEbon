@@ -1,6 +1,10 @@
--- BetterEbon - Setup: the window that comes up by itself when BetterEbon runs on an account for the first time, and asks
--- what shall be shown. STEPS lists its pages. They turn the same things on and off as the page "Options" (BE.Options in
--- Panel.lua) and change nothing before a click. Core.lua sees that the account is new. /be setup opens it again.
+-- BetterEbon - Setup: one window for two things. ROUTES lists the pages of both.
+--   account   comes up by itself when BetterEbon runs on an account for the first time, and asks what shall be shown
+--   twink     comes up once for each character that was never played with BetterEbon, unless the player has turned that off:
+--             takes over the setup of another character, a template or a pasted code (ShareBuild.lua), and asks what shall go on by
+--             itself while it levels
+-- The pages turn the same things on and off as the page "Options" (BE.Options in Panel.lua) and change nothing before a click.
+-- Core.lua sees whether the account or the character is new. /be setup and /be new open them again.
 
 local _, BE = ...
 local UI, F = BE.UI, BE.Friends
@@ -8,7 +12,7 @@ local P = {}
 BE.Setup = P
 
 local ipairs = ipairs
-local format, min = string.format, math.min
+local format, min, max = string.format, math.min, math.max
 
 local WIDTH, HEIGHT = 824, 440
 local HEAD = 86             -- above a page: its name, what it is for, and how far we are
@@ -28,7 +32,8 @@ local PRESETS = {
 }
 
 local window
-local pages, current = {}, nil
+local steps                 -- the route that is open, see ROUTES
+local pages, current = {}, nil         -- pages: [step] = its page
 
 local function state() return BE.db.setup end
 
@@ -73,9 +78,9 @@ end
 local function buildScreen()
   local page, o = UI.Page(window, HEAD, 2), BE.Options
   UI.Cards(page, 1, {
-    { "Bars on the screen", o.contract, o.limit, o.portals, o.info,
+    { "On the screen", o.contract, o.limit, o.portals, o.info,
       { "Info bar at the lower edge", "Off: at the upper edge.", BE.Info.IsBottom, BE.Info.SetBottom,
-        "Everything else on the screen makes room for the info bar, at either edge." } },
+        "Everything else on the screen makes room for the info bar, at either edge." }, o.side },
   })
   UI.Cards(page, 2, { { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.updates } })
   return page
@@ -114,7 +119,7 @@ local function buildFriends()
     .. "you in their list are linked with you: you see each other on every character, with level, class and zone. "
     .. "Nobody else is told about your other characters.")
   local import = page:Put(UI.Button(page, "Add from this character's friends list", 0, F.Import))
-  UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list "
+  UI.Tip(import, "Add from this character's friends list", "Adds everybody on the game's own friends list of this character. That list "
     .. "stays as it is. Those who have BetterEbon and you in their list are linked with you.")
   page:Put(UI.Check(page, "Tell me who is online", F.Notify, F.SetNotify,
     "A line in the chat when a linked friend comes online, and one after your login with everybody who is."))
@@ -140,6 +145,9 @@ local function buildReady()
   page:Heading("Your other characters")
   page:Status(2):SetText("Log in once with each of them and open its bank. Then the page \"Characters\" shows what it "
     .. "has, and the lists for your quests know which materials lie on another character.")
+  page:Heading("Builds")
+  page:Status(2):SetText("BetterEbon can follow a build for talents, echoes, affixes and action bars, on this character and on "
+    .. "every new one. \"Set up this character\" takes one over from a code; each has a page of its own as well.")
   page:Heading("Go on with")
   local function opener(key)
     return function()
@@ -147,24 +155,68 @@ local function buildReady()
       BE.OpenPage(key)
     end
   end
-  page:Put(UI.Button(page, "What the info bar shows", 0, opener("info")))
+  page:Put(UI.Button(page, "Set up this character", 0, function() P.Open("twink") end))
   page:Put(UI.Button(page, "All options", 0, opener("options")))
   return page
 end
 
+-- ---------------------------------------------------- a new character --
+
+local function buildBuilds() return BE.Share.BuildImport(window, HEAD, true) end
+
+local function buildLeveling()
+  local page, o = UI.Page(window, HEAD, 2), BE.Options
+  local left = UI.Cards(page, 1, { { "At the side of the screen", o.side }, { "By itself", o.always } })
+  local right = UI.Cards(page, 2, { { "Echo choices", o.bans, o.stray }, { "Bars", o.contract } })
+  page.y = min(left, right)
+  page:Status(3):SetText("The rules of the server forbid automation, and nobody has said yet that following a build by itself "
+    .. "is allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.")
+  return page
+end
+
+local function buildReadyTwink()
+  local page = UI.Page(window, HEAD, 3)
+  page:Heading("Where to find it")
+  page:Status(4):SetText("The Twink helper in the small window at the side says what is left to do: talents, echoes, banishes, "
+    .. "affixes and bars. Its other tabs have your waystones, the raids and your setups. /be side shows and hides it.\n"
+    .. "\"Load action bars\" fills new spells and ranks into your bars. What waits for a spell comes by itself.")
+  page:Heading("Without a build yet?")
+  page:Status(2):SetText("Paste a link of the talent calculator, or a code of the Echo Journal. An echo build is there for all "
+    .. "of your characters of the class.")
+  for _, part in ipairs({ { "Talents", "talents" }, { "Echo Build", "echoes" }, { "Action Bars", "bars" },
+      { "Affix Plan", "plan" }, { "Export / Import", "share" }, { "All options", "options" } }) do
+    page:Put(UI.Button(page, part[1], 0, function()
+      window:Hide()
+      BE.OpenPage(part[2])
+    end))
+  end
+  page:Heading("The next new character")
+  page:Put(UI.Check(page, "Ask again when I log in with a new character", BE.Options.asks[3], BE.Options.asks[4],
+    BE.Options.asks[5]), 3)
+  return page
+end
+
 -- { name, what it is for, what builds it }
-local STEPS = {
-  { "Welcome to BetterEbon", "A few questions, and it looks the way you want it. Nothing here is final.", buildWelcome },
-  { "On your screen", "What is there while you play. Point at a card to read more about it.", buildScreen },
-  { "Quests and lists", "What comes up beside the windows of the game, and what happens by itself.", buildLists },
-  { "Friends", "One list for all your characters.", buildFriends },
-  { "All set", "That is all. /be setup opens these pages again.", buildReady },
+local ROUTES = {
+  account = {
+    { "Welcome to BetterEbon", "A few questions, and it looks the way you want it. Nothing here is final.", buildWelcome },
+    { "On your screen", "What is there while you play. Point at a card to read more about it.", buildScreen },
+    { "Quests and lists", "What comes up beside the windows of the game, and what happens by itself.", buildLists },
+    { "Friends", "One list for all your characters.", buildFriends },
+    { "All set", "That is all. /be setup opens these pages again.", buildReady },
+  },
+  twink = {
+    { "A new character", "Takes over the builds you have already, so that it can start at once. Nothing changes before a click.",
+      buildBuilds },
+    { "While it levels", "What helps on the way, for this character only. Point at a card to read more about it.", buildLeveling },
+    { "All set", "That is all. /be new opens these pages again.", buildReadyTwink },
+  },
 }
 
 -- -------------------------------------------------------------- window --
 
 local function leave()
-  local page = current and pages[current]
+  local page = current and pages[steps[current]]
   current = nil
   if not page then return end
   if page.OnClose then page:OnClose() end
@@ -173,13 +225,18 @@ end
 
 local function go(number)
   leave()
-  current, state().step = number, number
-  local info = STEPS[number]
-  if not pages[number] then pages[number] = info[3]() end
+  current, steps.last = number, number
+  if steps == ROUTES.account then state().step = number end
+  local info = steps[number]
+  if not pages[info] then pages[info] = info[3]() end
   window.heading:SetText(info[1])
   window.about:SetText(info[2])
-  window.count:SetText(format("Step %d of %d", number, #STEPS))
+  window.count:SetText(format("Step %d of %d", number, #steps))
+  local width = (window.inner - (#steps - 1) * UI.GAP) / #steps
   for i, part in ipairs(window.parts) do
+    UI.Show(part, i <= #steps)
+    part:SetPoint("TOPLEFT", UI.PAD + (i - 1) * (width + UI.GAP), -74)
+    part:SetSize(width, 3)
     if i <= number then
       part:SetTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 1)
     else
@@ -187,23 +244,26 @@ local function go(number)
     end
   end
   window.back:SetLabel(number == 1 and "Skip" or "Back")
-  window.next:SetLabel(number == #STEPS and "Done" or "Next")
-  local page = pages[number]
+  window.next:SetLabel(number == #steps and "Done" or "Next")
+  local page = pages[info]
   page:Show()
   if page.Refresh then page:Refresh() else page:Sync() end
 end
 
 -- Hidden by its cross, by Escape or by a button: it is answered. With the whole screen, by Alt+Z: it is not.
 local function onHide(self)
-  local early = current and current < #STEPS
+  local early, twink = current and current < #steps, steps == ROUTES.twink
   leave()
   if self:IsShown() then return end
-  state().open, state().step = false, early and state().step or 1
-  if early then BE.Print("|cffffd100/be setup|r opens the setup again.") end
+  steps.last = nil
+  state().new[BE.me] = nil             -- who has seen the one for the account knows the way to the other
+  if not twink then state().open, state().step = false, early and state().step or 1 end
+  if early then BE.Print(format("|cffffd100/be %s|r opens the setup again.", twink and "new" or "setup")) end
 end
 
 local function build()
-  window = UI.Window("BetterEbonSetup", "BetterEbon setup", WIDTH, HEIGHT, "/be setup opens it again.")
+  window = UI.Window("BetterEbonSetup", "BetterEbon setup", WIDTH, HEIGHT, "/be setup opens the first questions again, /be new "
+    .. "those for a new character.")
   window.gear:Hide()
   window.foot = UI.FOOT + UI.LINE + 4
   window.heading = UI.Text(window, "GameFontNormalLarge")
@@ -215,16 +275,10 @@ local function build()
   window.count:SetPoint("TOPRIGHT", -UI.PAD, -57)
 
   window.parts = {}
-  local width = (window.inner - (#STEPS - 1) * UI.GAP) / #STEPS
-  for i = 1, #STEPS do
-    local part = window:CreateTexture(nil, "ARTWORK")
-    part:SetPoint("TOPLEFT", UI.PAD + (i - 1) * (width + UI.GAP), -74)
-    part:SetSize(width, 3)
-    window.parts[i] = part
-  end
+  for i = 1, max(#ROUTES.account, #ROUTES.twink) do window.parts[i] = window:CreateTexture(nil, "ARTWORK") end
 
   window.next = UI.Button(window, "", 110, function()
-    if current < #STEPS then go(current + 1) else window:Hide() end
+    if current < #steps then go(current + 1) else window:Hide() end
   end)
   window.next:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT)
   window.next:SetSelected(true)
@@ -233,14 +287,22 @@ local function build()
   end)
   window.back:SetPoint("RIGHT", window.next, "LEFT", -UI.GAP, 0)
 
-  window:SetScript("OnShow", function() go(min(state().step, #STEPS)) end)
+  -- also after Alt+Z, which hides the whole screen: it goes on where it was
+  window:SetScript("OnShow", function() go(min(steps.last or steps == ROUTES.account and state().step or 1, #steps)) end)
   window:SetScript("OnHide", onHide)
 end
 
-function P.Open()
+-- route: "account" | "twink"
+function P.Open(route)
   if BetterEbonWindow then BetterEbonWindow:Hide() end
   if not window then build() end
-  window:Show()
+  leave()
+  -- its last page leads to the other route
+  if window:IsShown() and steps == ROUTES.account then state().open, state().step = false, 1 end
+  steps = ROUTES[route or "account"]
+  steps.last = nil
+  if window:IsShown() then go(1) else window:Show() end
+  window:Raise()
 end
 
 -- --------------------------------------------------------------- start --
@@ -249,9 +311,9 @@ end
 local function start()
   if InCombatLockdown() then return BE.On("PLAYER_REGEN_ENABLED", start) end
   BE.Off("PLAYER_REGEN_ENABLED", start)
-  P.Open()
+  P.Open(state().open and "account" or "twink")
 end
 
 BE.OnReady(function()
-  if state().open then BE.After("setup.open", DELAY, start) end
+  if state().open or state().twinks and state().new[BE.me] then BE.After("setup.open", DELAY, start) end
 end)

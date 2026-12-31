@@ -3,6 +3,118 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.27.0 - 2026-12-31
+
+### Added
+- Side window (`/be side`): one small window at the side of the screen with the tabs Twink, Waystones, Raids, Setups and
+  Messages. The button "Aa" switches between names and icons, and its lower right corner makes it smaller or larger. It comes up by
+  itself for every character below level 80, until you close it there.
+- Twink helper, a tab of that window (`/be twink`) with what is left to do for a character that levels:
+  talents, echoes, banishes, affixes and action bars. Each line says how far it is and has one button for its next step,
+  for example "Put in 3" or "Engrave 2". The box beside talents and banishes lets that go on by itself.
+  - The page "Twink Helper" has everything for it in one place.
+- Setup for a new character (`/be new`): takes over echo build, banish list, talents, affix wishes, waystones and bars from
+  another character of the same class, a template or a code, and asks what shall go on by itself. It shows first what each part
+  will do. It comes up once when you log in with a character that is new; "Ask on a new character" turns that off.
+- Waystones, a new page with the ten places of your Toolbelt, and a tab of the side window with the same list
+  (`/be waystones`). A click travels there, and each waystone has room for a note, for
+  example which boss is near it.
+  The notes are the same for all your characters, and the icon "Waystones" on the info bar shows them, too.
+  - Its tab "Raids" has all raids that are open on the realm. A click travels to the waystone next to one, without a place in
+    the Toolbelt.
+  - "Highlight" makes messages that name a raid stand out, in the channels, party, raid or guild chat, and the raid lights up in
+    the list for a minute. Each raid has the words it goes by, like "naxx" or "ulda", and you can change them.
+- Messages & Notes, a new page and a tab of the side window (`/be messages`), for those who take others along on runs.
+  - Messages to post with one click: ads for the world channel, for gold or for free, and for raid or party the route of a World
+    Tour, where the entrances are, "Starting in 5 minutes", "Waiting for 1 more" and more. All of them can be changed, and you
+    can add your own.
+  - {runs} in a message is by itself what you have left of your 10 dungeons this hour, unless you enter another number.
+  - Variables: anything in curly brackets, like {gold} or {next raid}, has a box, and what you enter there stands in the chat.
+    "Fill out before posting" opens a small window for them with each click; a right click opens it, too.
+  - A variable of the type "timer" also runs as a countdown on your own screen, with a sound at the end.
+  - Player Notes: put your group on the list with one click, write a note beside each name, like "only Naxx", and mark who has
+    paid.
+  - Each click posts one message once. Nothing goes out by itself.
+- Echo Build: mark echoes as mandatory with the star at the end of a row, and see whether this run has them: at the top of the
+  list, on the info bar, in the Twink helper and in the window of "Match run". The chat tells you when one has come.
+  - "Match run" and "Auto" take a mandatory echo before all others, prefer the specialization that has them, and never give
+    one up to get it in a better quality. The button above its card says "Mandatory".
+- "Load action bars", an icon on the info bar, a button of the Twink helper and `/be load`: brings your bars up to date with
+  your template. It fills empty buttons and puts new ranks in the place of old ones, and leaves alone what you have put
+  there yourself.
+- Node Ranks: "Show: raids for it" tells how many raids it takes to pay for a rank, for example of Endless Harvest. It
+  turns Soul Essence into Soul Shards at the price of your next Prestige, and takes off what is banked and what your
+  characters still carry in their runs. It works for the Milestones that cost Soul Shards, too.
+  - For each raid: what its clear pays on the Torment you choose, what that is with your multiplier, how many of your
+    characters can still go this week, and how many clears it takes. Point at a raid for the exact numbers, the Elixir of
+    Shards, your contract bonus, your last clear, and who has looted what.
+  - Above the raids: what is left to earn, what your characters can earn this week and in a whole one, and how many weeks
+    that makes.
+  - The amounts of the raids that are open now are built in. When the server names another one inside a raid, BetterEbon
+    takes that from then on, so new raids fill in by themselves.
+- Loot cards: "Disenchant all" beside "Pass" disenchants all and everything, upgrades and gear caches included: every
+  choice that waits and every new one, one after the other, until you stop it or log out. It asks before it starts.
+  - Of each choice it takes the piece of the highest quality, the others are lost. A choice with something that cannot be
+    disenchanted is left to you.
+  - It is in the server's "Card Loot Setting" as well: right click on your portrait or on the bag, or `/lootmode`.
+  - A bar counts what is done and what is left, and has the button "Stop". Closing the cards stops it, too. Your own
+    "Card Loot Setting" comes back afterwards.
+  - The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+- Talents, a new page (`/be talents`): paste a link of the talent calculator on project-ebonhold.com, and one click
+  learns all your free talent points by it, in an order the trees allow. Our icon in the talent window opens it, too.
+  - "Always on: learn new points by itself" does that with every level, without a click. See "Always on" below.
+  - "First" chooses the tree that gets your points first. The list shows what you have, what can be learned now, and what
+    comes later.
+  - Points in talents the build does not want can be taken back in one go, without a reset. It asks before.
+  - Each of your five specializations has a build of its own.
+- "Always on" keeps your talents on your build while you level. It stays on for the character, also after a reload or a logout,
+  until you turn it off. It is the box on the page "Talents" and in the side window, a button in the menu of the minimap
+  button, a card under Options, an icon of the info bar, and `/be always`. It never takes a talent point back.
+  - The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+- "Auto banish": while "Auto" of "Match run" runs, it banishes the echoes that come up most and are not in your
+  build, by the numbers of the page "Echo Draws". The box is there and on the bar of "Match run", "List" says whether it
+  takes the top 5, 10, 20 or 40. It is off until you check it, for each character. The same rules and the same risk.
+- Action Bars, a new page (`/be bars`): keeps what is on your bars as a template and puts it on the bars of another
+  character: spells, items, macros, mounts and equipment sets, also those of your stances and forms.
+  - A spell you have not learned yet goes to its button by itself once you have learned it, if that is still empty.
+  - It says before what it can do and asks once. "Undo" brings your bars back.
+- Export / Import, a new page (`/be share`): one short code with your echo build, banish list, talents, affix wishes, waystones
+  with their notes and bars, for another character or somebody else. Check what you want in it. "Save as template" keeps the
+  same for all your characters. The tab "Import" takes a code, a template or another character: you see what is in it and what
+  each part will do, and choose what you take. The tab "Setups" of the side window loads one again with one click.
+- Match run: "Take the best card when nothing fits", a box on its bar and on the page "Twink Helper", for leveling. "Auto"
+  then takes the card of the highest quality instead of waiting for you, and goes on up to level 80 even once your build is
+  complete. It is off until you check it.
+
+### Changed
+- The BetterEbon window is sorted anew. At its left side are topics in four groups: Quests, Character, Account and BetterEbon.
+  Pages that belong together are one topic with tabs: Echo Build and Echo Draws, the three pages for affixes, AutoHeroBoard
+  and its Custom List, the info bar and its Quick Buttons. "Options" has tabs, too, and the colors are one of them.
+- Tabs look the same everywhere: a line below the open one, in our windows, the statistics and beside the auction house.
+- Echo Build: a build now counts for all characters of the class, with your changes in it. "For: this character" on that
+  page gives a character its own. Builds you have pasted are kept: the first character of a class that logs in shares its
+  build, and one that has another build keeps that for itself.
+- Match run: "Auto" takes, redraws and forgets nothing in a fight. It waits until that is over and goes on by itself.
+- Contract bar: "Cancel" gives up a search or an invitation that hangs, and "Enter" goes in once more if you have accepted
+  but are still outside. While the Dungeon Finder makes you wait, the button counts down.
+- Gears and buttons that lead to a page always open it now. They no longer close BetterEbon if it shows that page already.
+- The lists beside other windows have one name everywhere: craft list, shopping list, auction list, bank list and friends
+  list. `/be auction` turns the auction list on or off, as the others have it.
+- Colors and texts are the same all over the addon: green is fine, orange needs a look, red does not work.
+- Statistics: the saved file is tidied once a day, so that it grows more slowly.
+
+### Fixed
+- Drop-down lists left out their last entry at some UI scales, and one with a single entry was empty.
+- Contract bar: joining and leaving dungeons quickly no longer leaves it stuck until a timeout. It hears what the game says
+  against a step at once, waits the moment the Dungeon Finder needs after a loading screen, and tells you why something did
+  not work. What is left of the last dungeon can be given up right away.
+- Auction house: Escape no longer deletes the lowest price of an item, the limits of "Buy", or "Stacks", "Size" and "Less".
+- Craft list: an error while the game did not know the name of a material yet, as after its cache was deleted.
+- Quest Summary and craft list: an enchantment on your wishlist no longer counts as not learned, and without any
+  profession what is for sale ready made is bought, not crafted.
+- Friends: somebody who takes back a request and asks again and again is announced once every ten minutes at most.
+- Texts that ran out of their place: long entries in menus, the names below a graph, and the pages "Buy" and "Sell".
+
 ## 1.26.0 - 2026-12-31
 
 ### Added

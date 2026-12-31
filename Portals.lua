@@ -18,7 +18,7 @@ BE.Portals = P
 
 local ipairs, pairs, tonumber, type, GetTime = ipairs, pairs, tonumber, type, GetTime
 local match, gmatch, format = string.match, string.gmatch, string.format
-local floor, ceil, min, sqrt = math.floor, math.ceil, math.min, math.sqrt
+local floor, min, sqrt = math.floor, math.min, math.sqrt
 local sin, cos, atan2 = math.sin, math.cos, math.atan2
 local sort = table.sort
 local GetPlayerFacing = GetPlayerFacing
@@ -76,11 +76,6 @@ local function position()
 end
 
 local function yardsTo(spot, x, y) return sqrt((spot.x - x) ^ 2 + (spot.y - y) ^ 2) end
-
-local function clock(seconds)
-  seconds = ceil(seconds)
-  return format("%d:%02d", floor(seconds / 60), seconds % 60)
-end
 
 -- --------------------------------------------------------------- spots --
 
@@ -179,9 +174,9 @@ local function paintText()
   end
   local left = drainedUntil and drainedUntil - GetTime() or 0
   if left > 0 then
-    bar.note:SetText(format("|cffff6060Drained by the Rift: %s|r", clock(left)))
+    bar.note:SetText(format("|cffff6060Drained by the Rift: %s|r", BE.Clock(left)))
   else
-    bar.note:SetText(format("%s%d open on this continent", chosen and "Your pick, " or "", #spots))
+    bar.note:SetText(format(chosen and "Your pick, %d open here" or "%d open on this continent", #spots))
   end
 end
 

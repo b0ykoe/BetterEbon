@@ -8,8 +8,8 @@
 -- Which raids are open depends on the release of the realm. The server only says that to its Raid Finder, so we ask for
 -- it once after the login.
 --
--- InfoBar.lua shows the raids of this character, CharactersPage.lua those of each one, and the view "Raids" of
--- StatsPage.lua all characters side by side.
+-- InfoBar.lua shows the raids of this character, CharactersPage.lua those of each one, the view "Raids" of
+-- StatsPage.lua all characters side by side, and RaidWays.lua the way to each raid.
 
 local _, BE = ...
 local C = BE.Chars
@@ -46,6 +46,16 @@ local function all()
 end
 
 R.All = all
+
+-- Those that are open on this realm; all of them until the server has said which.
+function R.Open()
+  local release, open = C.Settings().release[C.Mine().realm], {}
+  if not release then return all() end
+  for _, raid in ipairs(all()) do
+    if raid.release and raid.release <= release then open[#open + 1] = raid end
+  end
+  return open
+end
 
 -- Its short name; of a raid the server has added since, the first letters of its words.
 function R.Short(raid) return SHORT[raid.map] or (gsub(gsub(raid.name, "(%a)[%a']*", "%1"), "%s", "")) end
@@ -96,14 +106,19 @@ function R.State(one)
   return format("|cffffd100%d of %d left|r", one.left, one.total)
 end
 
--- The bosses of a raid as a tooltip, and whether the character has looted them. title: instead of the name of the raid.
-function R.FillRaid(tip, char, raid, title)
-  tip:SetText(title or raid.name, 1, 0.82, 0)
+-- The bosses of a raid as lines of a tooltip, and whether the character has looted them.
+function R.FillBosses(tip, char, raid)
   if raid.ilvl then tip:AddLine("Item level " .. raid.ilvl .. " on Normal", 1, 1, 1) end
   for _, boss in ipairs(raid.bosses) do
     tip:AddDoubleLine(boss.name, R.IsLooted(char, boss) and "|cff909090looted|r" or "|cff40ff40free|r", 1, 1, 1, 1, 1, 1)
   end
   tip:AddLine("They are all back on Tuesday, 3:00 UTC.", 0.7, 0.7, 0.7)
+end
+
+-- The same as a tooltip of its own. title: instead of the name of the raid.
+function R.FillRaid(tip, char, raid, title)
+  tip:SetText(title or raid.name, 1, 0.82, 0)
+  R.FillBosses(tip, char, raid)
 end
 
 -- The raids of a character as lines of a tooltip.

@@ -12,6 +12,9 @@
 -- The player can change single echoes of the build. The pasted code stays as it is, the changes are kept beside it, and
 -- everything here and in the other files gets the build with the changes in it. EchoChange.lua is the list for that.
 --
+-- Echoes of the build can be marked as mandatory with a star, in any quality. The page, the info bar and "Match run" say
+-- which of them the run has. "Match run" takes them first, and never gives one up to get it better.
+--
 -- The same page (E.BuildPage) sits in the /be window and beside the auction house. Search, prices and
 -- that place belong to QuestSummary.lua.
 
@@ -33,12 +36,17 @@ local NO_BUILD = "|cffff6060This is neither a build code (EBH1:...) nor a link o
 local EMPTY = "Paste an echo build above: the in-game code or the link from the website's Echo Builder, "
   .. "or the code \"Export\" gives you in the Echo Journal."
 
-local character             -- "name - realm": whose build it is
+local character, class      -- "name - realm", and its class: one of the two has the build, see owner()
 local base                  -- the build as it was pasted, nil without one: { name, class, echoes = { { spellId, quality,
                             -- stacks, avoid } } }
 local pasted = {}           -- spellId -> how many stacks of exactly this echo it wants
 local changes = {}          -- spellId -> how many the player wants instead, 0 = none of it
 local build                 -- the same as base with these changes in it
+local starred = {}          -- spellId -> true: marked as mandatory
+local musts = {}            -- the same by keyOf(): in whatever quality
+local mustState             -- what the run has of them: { hits, total, list = { entries of compare() } }, nil without any
+local seen = {}             -- [keyOf()] = whether the run had it when it was last looked at
+local staying = false       -- true while a star was clicked: more rows above it must not move it away
 local wanted = {}           -- lower case names of the tomes still to be learned
 local database = {}         -- the server's list of every echo, by spellId
 local unread                -- the empty list of this run's echoes the server's UI starts with
@@ -67,8 +75,9 @@ function E.NameOf(id, quality) return colored(GetSpellInfo(id) or "Echo " .. id,
 -- -------------------------------------------------------------- change --
 
 local function applyChanges()
-  pasted, build = {}, nil
+  pasted, build, musts, seen = {}, nil, {}, {}
   if not base then return end
+  for id in pairs(starred) do musts[database[id] and database[id].groupId or -id] = true end
   build = { name = base.name, class = base.class, echoes = {} }
   for _, part in ipairs(base.echoes) do
     local id = part.spellId
@@ -82,19 +91,43 @@ local function applyChanges()
   end
 end
 
--- Reads the code that is saved for this character, and what the player has changed in that build.
+-- Under what the build and the changes in it are saved: all characters of a class share one, unless the player wants an own
+-- one for this character.
+local function owner() return BE.db.echoOwn[character] and character or "class:" .. class end
+
+-- Gives another owner the build of this one, with the changes in it.
+local function copyBuild(from, to)
+  local code = BE.db.echoBuild[from]
+  BE.db.echoBuild[to] = code
+  for _, all in ipairs({ BE.db.echoChanges, BE.db.echoMust }) do
+    local mine = code and all[from] and all[from][code]
+    if mine then
+      local copy = {}
+      for id, value in pairs(mine) do copy[id] = value end
+      all[to] = all[to] or {}
+      all[to][code] = copy
+    end
+  end
+end
+
+-- What is kept beside a build, by its owner and its code; nil for nothing.
+local function keep(all, code, value)
+  all[owner()] = all[owner()] or {}
+  all[owner()][code] = value and next(value) and value or nil
+end
+
+-- Reads the code that is saved, and what the player has changed in that build.
 local function loadBuild()
-  local code, saved = BE.db.echoBuild[character], BE.db.echoChanges[character]
+  local code, saved, stars = BE.db.echoBuild[owner()], BE.db.echoChanges[owner()], BE.db.echoMust[owner()]
   base = type(code) == "string" and parse(code) or nil
   changes = base and saved and saved[code] or {}
+  starred = base and stars and stars[code] or {}
   applyChanges()
 end
 
 -- The changes are kept by the code of the build: they are back when it is pasted again.
 local function saveChanges(reset)
-  local code, saved = BE.db.echoBuild[character], BE.db.echoChanges
-  saved[character] = saved[character] or {}
-  saved[character][code] = next(changes) and changes or nil
+  keep(BE.db.echoChanges, BE.db.echoBuild[owner()], changes)
   applyChanges()
   BE.Match.Stop("You changed the build.")
   E.Refresh(reset)
@@ -153,6 +186,24 @@ end
 local function keyOf(id) return database[id] and database[id].groupId or -id end
 E.KeyOf = keyOf
 
+-- Whether the player has marked this echo as mandatory, in whatever quality.
+function E.IsMust(id) return musts[keyOf(id)] == true end
+
+-- inPlace: the rows of the page must not move under the mouse.
+function E.ToggleMust(id, inPlace)
+  if not base then return end
+  local key, on = keyOf(id), not E.IsMust(id)
+  for other in pairs(starred) do
+    if keyOf(other) == key then starred[other] = nil end
+  end
+  if on then starred[id] = true end
+  musts[key], seen[key] = on or nil, nil
+  keep(BE.db.echoMust, BE.db.echoBuild[owner()], starred)
+  staying = inPlace
+  E.Refresh()
+  staying = false
+end
+
 local groups                -- groupId -> the spellIds in it, put together on first use
 
 local function membersOf(id)
@@ -206,7 +257,7 @@ end
 -- One tome can stand for the echoes of several classes; the server's UI then marks the one it is numbered after.
 local function isLearned(id, entry, learned) return learned[id] or learned[entry.requiredSpell - TOME_OFFSET] end
 
--- Why this echo can not be offered: "gone", "class", "banished", "tome" or "off"; nil if it can.
+-- Why this echo cannot be offered: "gone", "class", "banished", "tome" or "off"; nil if it can.
 local function obstacleOf(id, learned, banished)
   local entry, svc = database[id], service()
   if not entry or entry.disabled or (entry.classMask or 0) == 0 then return "gone" end
@@ -265,7 +316,7 @@ local function compareQuality(echo, kept)
   for i = 1, min(#open, #other) do add(other[i] < open[i] and "lower" or "higher", other[i], 1) end
 end
 
--- The best quality in which the draws can bring an echo, or nil if they can not bring it at all.
+-- The best quality in which the draws can bring an echo, or nil if they cannot bring it at all.
 local function bestOffer(echo, avoided, learned, banished)
   local best
   for _, id in ipairs(membersOf(echo.id)) do
@@ -274,7 +325,7 @@ local function bestOffer(echo, avoided, learned, banished)
   return best
 end
 
--- Finds the stacks that fit the build, but could be better still. A permanent one can not be replaced.
+-- Finds the stacks that fit the build, but could be better still. A permanent one cannot be replaced.
 local function findUpgradeable(echo, kept)
   for quality = 0, (echo.best or 0) - 1 do
     local free = kept[quality] - ((echo.held[quality] or 0) - (echo.free[quality] or 0))
@@ -288,7 +339,7 @@ end
 -- Build and run side by side. echoes: one entry for each echo of either, whatever its quality:
 --   id, want, have, missing, extra   stacks
 --   open                             it is missing, and the draws can still bring it
---   best                             the best quality in which they can, nil if they can not
+--   best                             the best quality in which they can, nil if they cannot
 --   loose, weakest                   stacks an Orb can forget, and the one of the lowest quality: { id, quality }
 --   free                             the same stacks by quality
 --   asked, held, ids                 the qualities of both, and the spellId of each that is held
@@ -296,14 +347,16 @@ end
 --   stacks                           those three and "over", what is too many, by quality
 --   rising                           the draws can bring something better for one of the lower ones
 --   upgradeable                      how many of the same and higher ones the draws can bring better, also in stacks
+--   must                             the player has marked it as mandatory
 -- The sums of all echoes are in state; what is too many is overflow there if the build wants the echo, else wrong.
 -- extra: as many of both as an Orb can forget. rising: as many of the lower ones as the draws can bring better.
+-- musts, hits: how many echoes are mandatory, and of how many of these the run has all stacks.
 local function compare()
   local learned, banished = readLimits()
   local avoided = {}
   local state = { echoes = {}, byKey = {}, avoided = avoided, want = 0, matched = 0, missing = 0, closed = 0,
     extra = 0, same = 0, higher = 0, lower = 0, rising = 0, upgradeable = 0, overflow = 0,
-    wrong = 0 }
+    wrong = 0, musts = 0, hits = 0 }
   local function echoOf(id)
     local key = keyOf(id)
     local echo = state.byKey[key]
@@ -334,6 +387,10 @@ local function compare()
 
   for _, echo in ipairs(state.echoes) do
     echo.missing, echo.extra = max(0, echo.want - echo.have), max(0, echo.have - echo.want)
+    echo.must = echo.want > 0 and musts[keyOf(echo.id)] == true
+    if echo.must then
+      state.musts, state.hits = state.musts + 1, state.hits + (echo.missing == 0 and 1 or 0)
+    end
     local kept, over = splitStacks(echo)
     echo.stacks.over = over
     compareQuality(echo, kept)
@@ -354,6 +411,35 @@ local function compare()
   return state, learned, banished
 end
 E.Compare = compare
+
+-- "3 of 5 mandatory", green once the run has them all; "" without any.
+function E.MustText(state)
+  if state.musts == 0 then return "" end
+  return format("|cff%s%d of %d mandatory|r", state.hits == state.musts and "40ff40" or "ffd100", state.hits, state.musts)
+end
+
+-- What the run has of the mandatory echoes, for the info bar: see mustState.
+function E.Musts() return mustState end
+
+-- Looks at them anew, and says in the chat when one of them has come.
+local function checkMusts()
+  mustState = nil
+  if not (build and next(musts) and E.FitsClass() and E.KnowsRun()) then return end
+  local state = compare()
+  if state.musts == 0 then return end
+  mustState = { hits = state.hits, total = state.musts, list = {} }
+  for _, echo in ipairs(state.echoes) do
+    if echo.must then
+      mustState.list[#mustState.list + 1] = echo
+      local key, hit = keyOf(echo.id), echo.missing == 0
+      if hit and seen[key] == false then
+        BE.Print(format("Mandatory echo: you have %s now. %s", E.NameOf(echo.id), state.hits == state.musts
+          and "|cff40ff40That was the last one.|r" or format("%d of %d.", state.hits, state.musts)))
+      end
+      seen[key] = hit
+    end
+  end
+end
 
 function E.QualityName(quality) return colored(QUALITIES[quality] or "other", quality) end
 
@@ -386,14 +472,16 @@ function E.SpecOf(id)
 end
 
 -- How many stacks from a specialization, or from any without family, the build still misses, as far as the draws can
--- bring them.
+-- bring them. Second value: how many of these are of mandatory echoes.
 function E.MissingOf(state, family)
-  local count = 0
+  local count, must = 0, 0
   for _, echo in ipairs(state.echoes) do
     local _, own = E.SpecOf(echo.id)
-    if echo.open and own and own == (family or own) then count = count + echo.missing end
+    if echo.open and own and own == (family or own) then
+      count, must = count + echo.missing, must + (echo.must and echo.missing or 0)
+    end
   end
-  return count
+  return count, must
 end
 
 -- "8 same, 3 better, 5 missing, 2 overflow, 1 wrong": the run beside the build, in stacks. Missing is what the draws
@@ -442,6 +530,13 @@ local function byQuality(a, b)
   return a.name < b.name
 end
 
+-- What is still missing first.
+local function byHit(a, b)
+  local hitA, hitB = a.echo.missing == 0, b.echo.missing == 0
+  if hitA ~= hitB then return hitB end
+  return byQuality(a, b)
+end
+
 -- echo: its entry of compare(). count: the right side of the row.
 local function newItem(id, echo, note, count)
   local name, _, icon = GetSpellInfo(id)
@@ -458,7 +553,7 @@ local OBSTACLES = {
   off = "its tome is disabled in the Echo Journal",
 }
 
--- Why an echo can not be offered now, or nil if it can.
+-- Why an echo cannot be offered now, or nil if it can.
 function E.ObstacleOf(id) return OBSTACLES[obstacleOf(id, readLimits()) or ""] end
 
 -- "2 rare, 1 common"
@@ -482,14 +577,15 @@ local function addStacks(items, echo, side, note)
   end
 end
 
--- Rows for the list, up to four lines that sum them up, and whether names are still loading.
+-- Rows for the list, up to four lines that sum them up, whether names are still loading, and how many of the rows are for what
+-- is mandatory.
 local function collect()
   local state, learned, banished = compare()
   local locked, off, out = {}, {}, {}
-  local same, better, weaker, upgradeable, missing, overflow, wrong = {}, {}, {}, {}, {}, {}, {}
+  local same, better, weaker, upgradeable, missing, overflow, wrong, must = {}, {}, {}, {}, {}, {}, {}, {}
   local owned, priced, cost, loading = 0, 0, 0, false
   wanted = {}
-  -- what can not be offered, by the quality the build names: each has its own tome
+  -- what cannot be offered, by the quality the build names: each has its own tome
   for _, part in ipairs(build.echoes) do
     local id = part.spellId
     local echo = not part.avoid and state.byKey[keyOf(id)]
@@ -517,6 +613,13 @@ local function collect()
     end
   end
   for _, echo in ipairs(state.echoes) do
+    if echo.must then
+      local obstacle = echo.missing > 0 and not echo.open and obstacleOf(echo.id, learned, banished)
+      must[#must + 1] = newItem(echo.id, echo, format("the build wants %d, you have %d%s", echo.want, echo.have,
+        obstacle and ", " .. OBSTACLES[obstacle] or ""), echo.missing == 0 and "|cff40ff40hit|r"
+        or echo.have > 0 and format("|cffffd100%d of %d|r", echo.have, echo.want) or "|cffff6060missing|r")
+      must[#must].pinned = true
+    end
     if echo.want == 0 then
       addStacks(wrong, echo, "over", "not in the build")
     else
@@ -536,12 +639,15 @@ local function collect()
   end
 
   local rows = {}
-  local function section(title, note, items, stacks)
+  local function section(title, note, items, stacks, order)
     if #items == 0 then return end
-    sort(items, byQuality)
+    sort(items, order or byQuality)
     rows[#rows + 1] = { header = stacks and format("%s (%d)", title, stacks) or title, note = note }
     for _, item in ipairs(items) do rows[#rows + 1] = item end
   end
+  section(format("Mandatory: %d of %d hit", state.hits, state.musts), "what you have marked with a star, listed below as well",
+    must, nil, byHit)
+  local top = #rows
   section("Still locked", "never offered before you use the tome", locked)
   section("Switched off", "enable them in the Echo Journal, at level 1", off)
   section("Not offered", "and no tome changes that", out)
@@ -557,13 +663,13 @@ local function collect()
   if not E.FitsClass() then
     summary = format("%s, |cffff6060made for: %s|r", summary, LOCALIZED_CLASS_NAMES_MALE[build.class] or build.class)
   elseif state.closed > 0 then
-    summary = format("%s, %d can not be offered", summary, state.closed)
+    summary = format("%s, %d cannot be offered", summary, state.closed)
   end
   summary = summary .. "\n" .. E.Numbers(state) .. "\n" .. E.UpgradeLine(state)
   if #locked == 0 then
     summary = summary .. "|cff40ff40You have learned every tome it needs.|r"
   else
-    summary = format("%s|cffff6060%d %s to learn|r", summary, #locked, #locked == 1 and "tome" or "tomes")
+    summary = format("%s|cffff6060%s to learn|r", summary, BE.Count(#locked, "tome"))
     if owned > 0 then summary = format("%s, |cff40ff40you own %d|r", summary, owned) end
     if priced > 0 then
       summary = format("%s, %d for sale: about %s", summary, priced, S.Coins(cost))
@@ -571,7 +677,7 @@ local function collect()
       summary = summary .. ". Click one to search it."
     end
   end
-  return rows, summary, loading
+  return rows, summary, loading, top
 end
 
 -- ---------------------------------------------------------------- page --
@@ -620,9 +726,18 @@ local function showTip(self)
   GameTooltip:Show()
 end
 
+-- The star that marks the echo of a row as mandatory, here and in EchoChange.lua.
+function E.AddStar(row)
+  UI.RowStar(row, function(item) E.ToggleMust(item.id, not item.pinned) end, "Mandatory",
+    "An echo your build must have, in any quality. The top of this list, the info bar and the Twink helper say which of them "
+      .. "this run has, and the chat tells you when one has come. \"Match run\" takes them first and never gives one up to get "
+      .. "it better.", "Click: not mandatory any more", "Click: mark it as mandatory")
+end
+
 -- change(item): a right click.
 local function createRow(row, change)
   UI.ItemRow(row)
+  E.AddStar(row)
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, button)
     local item = self.item
@@ -641,7 +756,9 @@ local function createRow(row, change)
 end
 
 local function updateRow(row, item)
+  row:SetStar(nil)
   if UI.FillItemRow(row, item) then return end
+  if item.echo.want > 0 then row:SetStar(E.IsMust(item.id)) end
   row.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
   row.name:SetText(colored(item.name, item.quality) .. (item.tome and item.echo.want > 1 and " x" .. item.echo.want or ""))
   row.price:SetText(item.tome and S.PriceText(S.PriceOf(item.tomeName)) or "")
@@ -652,6 +769,7 @@ local views = {}
 
 -- Brings every page that is on screen up to date; reset = back to the top of the list.
 function E.Refresh(reset)
+  checkMusts()
   for i = 1, #views do views[i](reset) end
   BE.Match.Refresh()
   BE.Marks.Refresh()
@@ -660,17 +778,109 @@ end
 
 -- code: one that parse() can read, or nil for no build.
 local function setBuild(code)
-  BE.db.echoBuild[character] = code
+  BE.db.echoBuild[owner()] = code
   loadBuild()
   BE.Match.Stop("You changed the build.")
   E.Refresh(true)
 end
+
+-- The one the player turns to begins with a copy, if it has no build yet; both are kept.
+local function setOwn(on)
+  local before = owner()
+  BE.db.echoOwn[character] = on
+  if owner() == before then return end
+  if not BE.db.echoBuild[owner()] then copyBuild(before, owner()) end
+  loadBuild()
+  BE.Match.Stop("You changed the build.")
+  E.Refresh(true)
+end
+
+local function classPlural()
+  local name = UnitClass("player")
+  return "all " .. name .. "s"
+end
+
+-- ------------------------------------------------------ export and import --
+
+local function echoes(n) return BE.Count(n, "echo", "echoes") end
+
+-- What another character of this class has: the same text as write() makes for this one.
+local function writeOf(who)
+  local whose = BE.db.echoOwn[who] and who or "class:" .. class
+  local code = BE.db.echoBuild[whose]
+  if type(code) ~= "string" then return nil, "no build." end
+  local pieces, saved = { BE.Share.Escape(code) }, BE.db.echoChanges[whose]
+  for id, stacks in pairs(saved and saved[code] or {}) do pieces[#pieces + 1] = id .. "," .. stacks end
+  local stars = BE.db.echoMust[whose]
+  for id in pairs(stars and stars[code] or {}) do pieces[#pieces + 1] = "m" .. id end
+  return concat(pieces, ";")
+end
+
+local function count(list)
+  local n = 0
+  for _ in pairs(list) do n = n + 1 end
+  return n
+end
+
+-- For ShareBuild.lua: "code;spellId,stacks;...;mSpellId;...", the code as it was pasted, what the player has changed, and what
+-- is mandatory.
+local function write(who)
+  if who then return writeOf(who) end
+  if not build then return nil, "no build." end
+  if not E.FitsClass() then return nil, "the build is not for your class." end
+  local pieces = { BE.Share.Escape(BE.db.echoBuild[owner()]) }
+  for id, stacks in pairs(changes) do pieces[#pieces + 1] = id .. "," .. stacks end
+  for id in pairs(starred) do pieces[#pieces + 1] = "m" .. id end
+  return concat(pieces, ";"), format("%s, %s%s", E.Title(), echoes((E.CountWanted())),
+    next(starred) and format(", %d mandatory", count(starred)) or "")
+end
+
+local function read(piece)
+  local code, rest = piece:match("^([^;]*)(.*)$")
+  code = BE.Share.Unescape(code)
+  local pastedBuild = code ~= "" and parse(code)
+  if not pastedBuild then return nil, "This part cannot be read." end
+  if A.ClassMask(pastedBuild.class) ~= A.MyClass() then return nil, BE.Share.OtherClass(pastedBuild.class or "?") end
+  local all, data = 0, { code = code, changes = {}, musts = {} }
+  for _, part in ipairs(pastedBuild.echoes) do
+    if not part.avoid then all = all + part.stacks end
+  end
+  for id, stacks in rest:gmatch(";(%d+),(%d+)") do
+    id, stacks = tonumber(id), tonumber(stacks)
+    if database[id] then data.changes[id] = min(stacks, max(database[id].maxStack or 1, 1)) end
+  end
+  for id in rest:gmatch(";m(%d+)") do
+    id = tonumber(id)
+    if database[id] then data.musts[id] = true end
+  end
+  data.text = format("%s, %s%s%s", BE.Share.Plain(pastedBuild.name or ""), echoes(all),
+    next(data.changes) and " and a few changes" or "", next(data.musts) and format(", %d mandatory", count(data.musts)) or "")
+  local whose = BE.db.echoOwn[character] and "this character" or classPlural()
+  if build and BE.db.echoBuild[owner()] == code then
+    data.effect = format("%s have this build already. Its changes and stars become the same.", whose:gsub("^%l", string.upper))
+    if BE.db.echoOwn[character] then data.effect = data.effect:gsub(" have ", " has ", 1) end
+  else
+    data.effect = format("Becomes the echo build of %s%s.", whose, build and ", instead of the one you have" or "")
+  end
+  return data
+end
+
+BE.Share.Add({ key = "echoes", name = "Echoes", icon = "Interface\\Icons\\INV_Misc_Rune_01", write = write, read = read,
+  tip = "Your echo build, with what you have changed in it and what is mandatory.",
+  take = function(data)
+    keep(BE.db.echoChanges, data.code, data.changes)
+    keep(BE.db.echoMust, data.code, data.musts)
+    setBuild(data.code)
+  end })
+
+-- ----------------------------------------------------------------- page --
 
 function E.BuildPage(parent, top)
   local page = UI.Page(parent, top, parent.inner < 400 and 3 or nil)      -- beside the auction house there is less room
   local timer = "echoes." .. parent:GetName()
   local tries, failed = 0, false
   local changing, searched = false, ""       -- whether the list to change the build is open, and what is searched in it
+  local pinned = 0                           -- how many rows at the top are for what is mandatory
 
   local function refreshShown(reset)
     if page:IsVisible() then page:Refresh(reset) end
@@ -678,8 +888,8 @@ function E.BuildPage(parent, top)
   views[#views + 1] = refreshShown
 
   local box
-  local function readBox()
-    local text = BE.Trim(box:GetText())
+  -- its text is a build, or what is searched while the build is being changed
+  box = UI.PasteBox(page, "Paste a build code or link", timer .. ".code", function(text)
     if text ~= "" and parse(text) then       -- also while the box is there to search
       tries, failed, changing = 0, false, false
       box:SetText("")
@@ -693,7 +903,7 @@ function E.BuildPage(parent, top)
     end
     failed = text ~= ""
     refreshShown()
-  end
+  end)
   -- name: the echo to begin with.
   local function setChanging(value, name)
     changing, searched, failed = value, name or "", false
@@ -707,9 +917,6 @@ function E.BuildPage(parent, top)
     GameTooltip:Hide()
     setChanging(true, item.name)
   end
-  -- a moment later: the game may put a long text in piece by piece
-  box = UI.EditBox(page, 0, "Paste a build code or link", function() BE.After(timer .. ".code", 0.2, readBox) end)
-  box:SetMaxLetters(0)
   page:Put(box, page.columns > 3 and page.columns - 3 or 3)
   local change = page:Put(UI.Button(page, "", 0, function() setChanging(not changing) end))
   local match = page:Put(UI.Button(page, "Match run", 0, function() BE.Match.Open() end))
@@ -721,12 +928,18 @@ function E.BuildPage(parent, top)
   UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
     .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
     .. "Every step is shown before you click. \"Auto\" on its bar does them by itself, as far as you allow.")
+  local shared = page:Put(UI.Choice(page, "For: ", 0, { { false, classPlural() }, { true, "this character" } },
+    function() return BE.db.echoOwn[character] or false end, setOwn,
+    "Whose build this is. One for the class is there on all of its characters on this account, with your changes in it, and "
+    .. "new ones have it at once. One for this character is only its own. You can go back and forth, both are kept."))
   local status = page:Status(4)
   local list = page:Fill(UI.List(page, 34, function(row) createRow(row, changeOne) end, updateRow))
   local choices = page:Fill(BE.EchoChange.NewList(page))         -- in the same place, while the build is being changed
 
   local function paintButtons()
     local _, _, changed = E.CountWanted()
+    shared:Sync()
+    always:Sync()
     change:SetLabel(changing and "Done" or changed > 0 and format("Change build (%d)", changed) or "Change build")
     change:SetSelected(changing)
     change:SetActive(E.FitsClass())
@@ -738,8 +951,8 @@ function E.BuildPage(parent, top)
       box.hint:SetText("Search an echo")
     else
       clear:SetActive(build ~= nil)
-      UI.Tip(clear, "Clear", "Forgets the build. Each character has its own. What you have changed in it is back when you "
-        .. "paste the same code again.")
+      UI.Tip(clear, "Clear", format("Forgets the build for %s. What you have changed in it is back when you paste the same "
+        .. "code again.", BE.db.echoOwn[character] and "this character" or classPlural()))
       box.hint:SetText(build and "Build saved, paste another one" or "Paste a build code or link")
     end
   end
@@ -757,8 +970,10 @@ function E.BuildPage(parent, top)
       if reset then choices:Search(searched) else choices:Refresh() end
       return status:SetText(BE.EchoChange.Status())
     end
-    local rows, summary, loading = {}, "", false
-    if build then rows, summary, loading = collect() end
+    local rows, summary, loading, top = {}, "", false, 0
+    if build then rows, summary, loading, top = collect() end
+    if staying then list.offset = max(0, list.offset + top - pinned) end
+    pinned = top
     list:SetData(rows, not reset, EMPTY)
     status:SetText(failed and NO_BUILD or summary)
     if loading and tries < NAME_TRIES then
@@ -788,10 +1003,19 @@ end
 
 BE.OnReady(function()
   database = ProjectEbonhold.PerkDatabase or {}
-  character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  character = BE.me
+  class = select(2, UnitClass("player"))
+  local builds, forClass = BE.db.echoBuild, "class:" .. class
+  if BE.db.echoOwn[character] == nil then
+    -- Builds were for one character each before. The first of a class gives it to the others; one that has another build
+    -- than its class keeps it.
+    local mine = builds[character]
+    if mine and not builds[forClass] then copyBuild(character, forClass) end
+    BE.db.echoOwn[character] = mine ~= nil and builds[forClass] ~= mine
+  end
   loadBuild()
-  if BE.db.echoBuild[character] and not base then
-    BE.Print("The echo build saved for this character can not be read. Paste it again: /be echoes")
+  if builds[owner()] and not base then
+    BE.Print("The saved echo build cannot be read. Paste it again: /be echoes")
   end
   local svc = service()
   unread = svc.GetGrantedPerks and svc.GetGrantedPerks()

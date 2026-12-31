@@ -36,7 +36,7 @@ local places = {}           -- [bank] = { slots = open bag slots, size = slots o
                             --            bags = { { item id, slots, slot = its slot }, ... } }
 local used = {}             -- [bank] = how many of these are taken
 local packets = {}          -- messages that are not read yet, or not to their end
-local character, realm
+local realm
 local seen = false          -- whether the Extended Bank of this character was ever read
 local byName, namesAt       -- lower case name -> item id; when it was put together, if names were missing
 local atBank, peeked = false, false
@@ -134,11 +134,11 @@ local function finish(packet)
       affixes[cell[1]][cell[3]] = (affixes[cell[1]][cell[3]] or 0) + cell[2]
     end
   end
-  BE.db.bank.affixes[bank == WARBAND and realm or character] = affixes
+  BE.db.bank.affixes[bank == WARBAND and realm or BE.me] = affixes
   if bank == WARBAND then
     BE.db.bank.warband[realm] = packet.counts
   else
-    BE.db.bank.own[character] = packet.counts
+    BE.db.bank.own[BE.me] = packet.counts
     seen = true
   end
   byName = nil
@@ -300,10 +300,9 @@ function B.Take(place, amount) send(place % 256, floor(place / 256), TO_BAGS, am
 
 BE.OnReady(function()
   realm = GetRealmName() or "?"
-  character = (UnitName("player") or "?") .. " - " .. realm
   local saved = BE.db.bank
-  seen = saved.own[character] ~= nil
-  counts[EXTENDED] = saved.own[character] or counts[EXTENDED]
+  seen = saved.own[BE.me] ~= nil
+  counts[EXTENDED] = saved.own[BE.me] or counts[EXTENDED]
   counts[WARBAND] = saved.warband[realm] or counts[WARBAND]
 
   if type(ExtBank_OnPacket) ~= "function" then return end

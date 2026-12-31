@@ -150,8 +150,8 @@ local function sayScan(done, why)
       local price = S.PriceOf(done.names[i])
       if price and price[1] > 0 then sold = sold + 1 end
     end
-    BE.Print(format("%s %d of %d %s for sale.", why and "Scan stopped." .. (WHY[why] or "") or "Scan done:", sold,
-      #done.names, #done.names == 1 and "item is" or "items are"))
+    BE.Print(format("%s %d of %s for sale.", why and "Scan stopped." .. (WHY[why] or "") or "Scan done:", sold,
+      BE.Count(#done.names, "item is", "items are")))
     if done.after and not why then done.after() end
   end
 end

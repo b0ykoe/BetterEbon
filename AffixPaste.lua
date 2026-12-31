@@ -281,19 +281,19 @@ local function collect()
   end
   section("Not recognized", "left out, correct them in the text", result.unknown)
   section("Corrected", "look whether these are the ones that are meant", guessed)
-  section("Recognized", format("%d %s", #right, #right == 1 and "affix" or "affixes"), right)
+  section("Recognized", BE.Count(#right, "affix", "affixes"), right)
   section("Twice", "only the first one counts", result.twice)
   section("Of no use to your class", "left out", result.foreign)
 
   if #rows == 0 then return rows, "" end
   local all = #result.wishes
-  local summary = format("|cffffd100%d %s on the list|r, %d of them learned", all, all == 1 and "affix" or "affixes", learned)
+  local summary = format("|cffffd100%s on the list|r, %d of them learned", BE.Count(all, "affix", "affixes"), learned)
   if #guessed > 0 then summary = format("%s, |cffffd100%d corrected|r", summary, #guessed) end
   if #result.unknown > 0 then summary = format("%s, |cffff6060%d not recognized|r", summary, #result.unknown) end
   local others = P.CountOthers(result.byId)
   if all > 0 and others > 0 then
-    summary = format("%s\n\"Use as wishlist\" takes %d other %s off your wishlist, \"Add to wishlist\" keeps %s.",
-      summary, others, others == 1 and "affix" or "affixes", others == 1 and "it" or "them")
+    summary = format("%s\n\"Use as wishlist\" takes %s off your wishlist, \"Add to wishlist\" keeps %s.",
+      summary, BE.Count(others, "other affix", "other affixes"), others == 1 and "it" or "them")
   elseif all > 0 then
     summary = summary .. "\nThe plan gives them their places first. What else you have learned goes on the pieces left free."
   end
@@ -326,7 +326,7 @@ local function apply(replace)
   P.SetWishes(result.wishes, replace)
   local count, left = P.CountOthers({}), {}
   for i, item in ipairs(result.unknown) do left[i] = "\"" .. item.unknown .. "\"" end
-  BE.Print(format("%d %s on your wishlist for the affix plan now.%s", count, count == 1 and "affix is" or "affixes are",
+  BE.Print(format("%s on your wishlist for the affix plan now.%s", BE.Count(count, "affix is", "affixes are"),
     #left > 0 and " |cffff6060Not recognized and left out:|r " .. concat(left, ", ") or ""))
   window:Hide()
 end
@@ -420,5 +420,5 @@ function L.Open()
 end
 
 BE.OnReady(function()
-  character = (UnitName("player") or "?") .. " - " .. (GetRealmName() or "?")
+  character = BE.me
 end)

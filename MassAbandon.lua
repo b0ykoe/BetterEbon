@@ -87,7 +87,7 @@ local function countIn(quests)
 end
 
 StaticPopupDialogs["BETTEREBON_ABANDON"] = {
-  text = "Abandon %s checked quest(s)?\n\n%s\n\nTheir progress and quest items are lost.",
+  text = "Abandon %s?\n\n%s\n\nTheir progress and quest items are lost.",
   button1 = YES, button2 = NO,
   OnAccept = function(_, chosen)
     for _, quest in ipairs(chosen) do selected[quest.id] = nil end
@@ -108,7 +108,7 @@ local function ask()
   end
   if #chosen == 0 then return end
   if #chosen > MAX_NAMES then names[#names + 1] = format("... and %d more", #chosen - MAX_NAMES) end
-  StaticPopup_Show("BETTEREBON_ABANDON", #chosen, table.concat(names, "\n"), chosen)
+  StaticPopup_Show("BETTEREBON_ABANDON", BE.Count(#chosen, "checked quest"), table.concat(names, "\n"), chosen)
 end
 
 local ASK_TIP = "Abandons the checked quests. Names them and asks first."

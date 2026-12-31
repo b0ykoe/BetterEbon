@@ -233,22 +233,27 @@ function C.New(parent, width, height)
     return name
   end)
 
-  local function drawLegend()
+  -- The names in one row, with their notes or without. Returns where it ends.
+  local function putNames(series, notes)
     local x = LEFT
-    if #data.series > 1 then
-      for _, one in ipairs(data.series) do
-        local name = names.Next()
-        name.series = one.name
-        name.box:SetTexture(one.color[1], one.color[2], one.color[3], 1)
-        name.text:SetText(one.name .. (one.note and "  |cff909090" .. one.note .. "|r" or ""))
-        name:SetWidth(name.text:GetStringWidth() + 15)
-        name:SetAlpha(hidden[one.name] and 0.35 or 1)
-        name:ClearAllPoints()
-        name:SetPoint("BOTTOMLEFT", x, 5)
-        x = x + name:GetWidth() + 18
-      end
+    for _, one in ipairs(series) do
+      local name = names.Next()
+      name.series = one.name
+      name.box:SetTexture(one.color[1], one.color[2], one.color[3], 1)
+      name.text:SetText(one.name .. (notes and one.note and "  |cff909090" .. one.note .. "|r" or ""))
+      name:SetWidth(name.text:GetStringWidth() + 15)
+      name:SetAlpha(hidden[one.name] and 0.35 or 1)
+      name:ClearAllPoints()
+      name:SetPoint("BOTTOMLEFT", x, 5)
+      x = x + name:GetWidth() + 18
     end
     names.Done()
+    return x
+  end
+
+  local function drawLegend()
+    local series = #data.series > 1 and data.series or {}
+    if putNames(series, true) - 18 > chart:GetWidth() - RIGHT then putNames(series) end      -- there is no room for the notes
   end
 
   -- Only what is drawn counts for the height of the axis.

@@ -3,6 +3,21 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.28.0 - 2026-12-31
+
+### Added
+- Clean Up Bags, a new page with two tabs (`/be clean`).
+  - Sell: click what you do not need to mark it. At a merchant one click sells every marked stack, from the page or from the
+    button "Sell marked" below his window. It says before how many stacks that are and what they bring. The marks stay for the
+    character, so the next one of the same item is marked, too.
+  - Destroy: everything in your bags, what is worth nothing first. Mark what you want to get rid of, and "Destroy marked" shows
+    you a list of all of it with what it is worth. One more click there destroys it, and nothing brings it back.
+  - Protected on both: quest items, what your quests and your wishlist still need, gear with an affix you have not learned,
+    equipment sets, legendary items, the Hearthstone, and what you have locked or protected with Alt + click in your bags. A
+    right click protects anything else.
+  - Both say what an item costs at the auction house if that is more than a merchant pays.
+- Options, Windows: "Sell button" turns the button below the merchant's window off.
+
 ## 1.27.1 - 2026-12-31
 
 ### Fixed

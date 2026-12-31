@@ -1,13 +1,14 @@
 # BetterEbon
 
 An addon for the World of Warcraft 3.3.5a server **Ebonhold**: automatic Hero's Call Board contracts, mass quest
-abandon, shopping and craft lists for your quests, buying and selling at the auction house with a price history,
-missing affixes and the tomes of your echo build, talents by a link of the talent calculator, a helper for new characters
-that takes over your builds and lets your talents follow them while you level, templates for your action bars, notes
-for your waystones, a better skill tree with colors and the values of every rank, one friends list and one overview for
-all your characters, the way to the nearest Demonic Portal, messages for your runs with one click each and notes about the
-players you take along, disenchanting all your loot cards, statistics with graphs about what you earn, the dungeons you have left this hour and the raids you have left this week, and an info bar with
-FPS, latency, Soul Ashes, quests and more.
+abandon, shopping and craft lists for your quests, buying and selling at the auction house with a price history, selling
+and destroying what you do not need, missing affixes and the tomes of your echo build, talents by a link of the talent
+calculator, a helper for new characters that takes over your builds and lets your talents follow them while you level,
+templates for your action bars, notes for your waystones, a better skill tree with colors and the values of every rank,
+one friends list and one overview for all your characters, the way to the nearest Demonic Portal, messages for your runs
+with one click each and notes about the players you take along, disenchanting all your loot cards, statistics with
+graphs about what you earn, the dungeons you have left this hour and the raids you have left this week, and an info bar
+with FPS, latency, Soul Ashes, quests and more.
 
 It is event driven and does its longer work in small steps, so it does not cost you frames.
 
@@ -211,6 +212,36 @@ Options turns it off.
 - Every row says how many you miss and what they cost. One click buys them, each item with a click of its own.
 - Only things sold for money are on it. What is in your bags or banks already is not bought again.
 - Its cross, our icon in the merchant's window, `/be vendor` or Options turns it off.
+
+### Clean Up Bags
+
+`/be clean` or "Clean Up Bags" in the BetterEbon window has two tabs for what you do not need.
+
+- **Sell** lists what a merchant buys, with what all of it brings. A click marks an item, a second one takes the mark back.
+  - At a merchant one click on "Sell marked" sells every marked stack, one after the other. The button is on the page and below
+    the merchant's window; it says how many stacks that are, and its tooltip names them. A second click stops it, a right click
+    on the one below the window opens the page.
+  - With the vendor of the Toolbelt the button on the page opens that one first.
+  - The marks stay for the character: the next one of the same item is marked as well. Nothing is sold without your click.
+  - "Mark shown" marks everything the search and the quality leave in the list, but not what is known to bring more at the
+    auction house. "Unmark all" takes all marks back.
+  - A merchant keeps only the last 12 things to buy back.
+- **Destroy** lists everything in your bags: what is worth nothing first, then the cheapest. You mark items here in the same way.
+  - "Destroy marked" opens a window that lists all of it, the most valuable first, with what it is worth. "Destroy all" in there
+    destroys every stack on that list, one after the other, and nothing brings them back. A click on "Stop" ends it early.
+  - If your bags or your marks have changed since the window came up, nothing is destroyed and it asks again.
+  - "Mark worthless" marks what no merchant buys and what has no known price at the auction house.
+  - An item is marked either to be sold or to be destroyed. The last click counts.
+- **Protected** items stand at the end of both, and are neither sold nor destroyed here. Point at one to see why:
+  - quest items, and as many as your quests and your wishlist need of anything
+  - gear with an affix you have not learned in that rank
+  - pieces of an equipment set, legendary items, heirlooms and the Hearthstone
+  - what you can still give back for what it cost
+  - what lies in a locked place of your bags, or what you have protected from the server's junk sale, both with Alt + click
+  - whatever you protect yourself with a right click in the list
+- If an item is worth more at the auction house than at a merchant, the list says so. That price is from your searches and scans.
+- "Sell junk" of the server's Toolbelt is something else: it sells by the rules you have set there.
+- Options turns the button below the merchant's window off.
 
 ### Craft list
 
@@ -754,7 +785,7 @@ top what it is for. What belongs together is one topic with tabs:
 | Group | Topics and their tabs |
 | --- | --- |
 | Quests | Quest Summary, AutoHeroBoard (Rules, Custom List), Mass Abandon |
-| Character | Twink Helper, Talents, Echoes (Echo Build, Echo Draws), Affixes (To Learn, Affix Plan, Copy Affixes), Action Bars, Waystones (Toolbelt, Raids) |
+| Character | Twink Helper, Talents, Echoes (Echo Build, Echo Draws), Affixes (To Learn, Affix Plan, Copy Affixes), Action Bars, Clean Up Bags (Sell, Destroy), Waystones (Toolbelt, Raids) |
 | Account | Characters, Statistics, Friends, Node Ranks |
 | BetterEbon | Options (General, Windows, Colors), Info Bar (Values, Quick Buttons), Export / Import (Export, Import) |
 
@@ -786,6 +817,8 @@ Tooltips say in green what a click does.
 | `/be affixes` | Affixes |
 | `/be plan` | Affix Plan |
 | `/be copy` | Copy Affixes |
+| `/be clean` | Clean Up Bags, to sell; `/be sell` does the same |
+| `/be destroy` | Clean Up Bags, to destroy |
 | `/be talents` | Talents |
 | `/be bars` | Action Bars |
 | `/be echoes` | Echo Build |

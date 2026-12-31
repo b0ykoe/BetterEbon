@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.27.1"
+BE.version = "1.28.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -99,6 +99,10 @@ local DEFAULTS = {
                              -- scanTook = seconds the last scan of the whole auction house took
   },
   vendor = {},               -- [item id] = copper for one, of the materials seen at merchants
+  clean = {                  -- CleanUp.lua
+    button = true,           -- its button below the merchant's window
+    quality = -1,            -- only items of this quality in its lists; -1 = all
+    marks = {} },            -- [character - realm][item, enchantment, gems and affix, as in its link] = 1 sell, 2 destroy, -1 keep
   affixes = {
     rank = 5,                -- an affix is done once this rank or a higher one is learned
     category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book

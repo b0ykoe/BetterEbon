@@ -80,6 +80,9 @@ local function listOptions()
       "With a wishlist of your own, a search for any recipe with its materials, and the button \"Craft for quests\" in the window. A click crafts. /be craft turns it on or off." },
     vendor = { "Shopping list", "Merchant: what is sold there and your quests still need.", BE.Vendor.IsEnabled, BE.Vendor.SetEnabled,
       "Every row says how many you miss and what they cost, a click buys them. Counts your wishlist, too. /be vendor turns it on or off." },
+    clean = { "Sell button", "Merchant: sells what you have marked for it, with one click.", BE.Clean.IsEnabled,
+      BE.Clean.SetEnabled, "Stands below the merchant's window and says how many stacks that are. You mark them on the page "
+        .. "\"Clean Up Bags\" (/be clean)." },
     auction = { "Auction list", "Auction house: what you need, buying, selling and prices.", BE.Summary.IsEnabled,
       BE.Summary.SetEnabled, "What your quests need, affixes and tomes beside the auction house. \"Buy\" shops up to an "
         .. "amount or a gold limit, \"Sell\" fills in stacks and prices, \"Scan prices\" looks many items up. Every purchase "
@@ -137,7 +140,7 @@ end
 local function buildWindowsPage(top)
   local page, o = UI.Page(area, top, 2), BE.Options
   cards(page, 1, {
-    { "Lists beside other windows", o.craft, o.vendor, o.auction, o.bank, o.social },
+    { "Lists beside other windows", o.craft, o.vendor, o.clean, o.auction, o.bank, o.social },
     { "At the side of the screen", o.side, o.sideNames },
   })
   cards(page, 2, { { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early } })
@@ -315,6 +318,11 @@ local TOPICS = {
   { name = "Action Bars", icon = ICONS .. "INV_Misc_Book_09",
     { "bars", "Keep your bars as a template and put it on another character. What you have not learned yet follows by itself.",
       from("Bars") } },
+  { name = "Clean Up Bags", icon = ICONS .. "INV_Misc_Bag_10",
+    { "clean", "Mark what you do not need. At a merchant one click sells all of it, now and whenever you find it again.",
+      from("Clean"), "Sell" },
+    { "destroy", "For what no merchant buys, and to make room. Mark it, and one click destroys all of it after a last look at the list.",
+      from("Clean", "BuildDestroy"), "Destroy" } },
   { name = "Waystones", icon = ICONS .. "Spell_Arcane_PortalDalaran",
     { "ways", "The places of your Toolbelt. Click one to travel there, and note what it is good for.", from("Ways"), "Toolbelt" },
     { "raids", "One click to each raid. Pick some, and messages that name them stand out in the chat.", from("RaidWays"),
@@ -668,6 +676,9 @@ local COMMANDS = {
   affixes = opener("affixes"),
   plan = opener("plan"),
   copy = opener("copy"),
+  clean = opener("clean"),
+  sell = opener("clean"),
+  destroy = opener("destroy"),
   talents = opener("talents"),
   bars = opener("bars"),
   share = opener("share"),

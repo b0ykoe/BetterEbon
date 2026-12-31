@@ -28,9 +28,10 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
   Dungeon Finder and leaving a wrong dungeon by itself. That covers nothing else. Whatever spends or destroys
   something of the player needs a click for each step and says before what it will do. At the auction house that is one
   click for each auction bought and for each item posted; only the price scan goes on by itself, because it spends
-  nothing (2026-12-27). There are four other exceptions. Nobody has said that Ebonhold allows them, so their tooltips and
-  the readme say that as well. The first two are started by hand and do not survive a `/reload`, the others are off until
-  the player turns them on:
+  nothing (2026-12-27). At a merchant one click sells every stack the player has marked before (`CleanUp.lua`). It
+  destroys the marked ones all at once as well, but only after a window that lists every one of them and asks (2026-12-31).
+  There are four other exceptions. Nobody has said that Ebonhold allows them, so their tooltips and the readme say that as
+  well. The first two are started by hand and do not survive a `/reload`, the others are off until the player turns them on:
   - The auto mode of "Match run" (`EchoMatch.lua`): the maintainer has decided on it (2026-12-29) because other addons
     have one, too. It spends no more Orbs and rerolls than the player has set, leaves souvenirs and the specialization to
     the player, and stops when the player takes a step. If the player checks the box for it, it also takes the best card
@@ -87,6 +88,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
 | `AffixPaste.lua` | the window that reads a pasted list of affixes and makes it the wishlist of that plan: ranks, comments and misspelled names. `guess` only takes a name if a single affix comes closest, the rest is shown as not recognized |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
+| `CleanUp.lua` | the topic "Clean Up Bags": two pages with the same list, one for what to sell and one for what to destroy (`buildPage`), the window that lists what will be destroyed and asks, and the button below the merchant's window that sells what is marked. `reasonOf` lists what is protected, the server's locked bag places and its Alt + click protection included; whatever else must not be lost by accident goes in there. Not to be mixed up with `AuctionSell.lua` |
 | `SideWindow.lua` | the small window at the side of the screen, one for everything a player wants at hand (the maintainer, 2026-12-31): its tabs, as names or icons, and for which character it is open. The tabs add themselves with `BE.Side.Add`: `Twink.lua`, `Waystones.lua`, `RaidWays.lua`, `ShareBuild.lua` and `Messages.lua`. No second window like it |
 | `Twink.lua` | the Twink helper, a tab of `SideWindow.lua`: a line and a button for each part of a character that levels. The parts add themselves with `BE.Twink.Add` and say how far they are and what a click does: `TalentBuild.lua`, `EchoMatch.lua`, `EchoDraws.lua`, `AffixPlan.lua` and `ActionBars.lua`. One click is one step, with the same questions as on the pages; it does nothing by itself. |
 | `Waystones.lua` | the ten waystones of the server's Toolbelt with a note for each, as a page and as a tab of `SideWindow.lua`, with the raids beside them (`RaidWays.lua`), and their part of `ShareBuild.lua`. Sets a place only on import, through the server's own `SetWaystone` |

@@ -797,6 +797,18 @@ function S.ToBuy(others)
   return items
 end
 
+-- How many of everything the quests and the wishlist want, what is there already included: by item id and by lower case
+-- name. For CleanUp.lua, which leaves these alone.
+function S.Needed()
+  local needed = {}
+  local function add(key, count) needed[key] = (needed[key] or 0) + count end
+  for _, item in ipairs(breakDown(true).order) do
+    if item.id then add(item.id, item.need) end
+    if item.name then add(lower(item.name), item.need) end
+  end
+  return needed
+end
+
 local function byName(a, b) return a.name < b.name end
 
 -- What of all that has to come from the auction house: { name, buy = how many }. The quest log does not have to be open
@@ -880,12 +892,13 @@ local function send(name)
   end
 end
 
--- What opens the bank or the auction house from the server's Toolbelt, nil if the character does not have it.
+-- What opens the bank, a merchant or the auction house from the server's Toolbelt, nil if the character does not have it.
 local function toolbelt(owned, opener)
   local service = ProjectEbonhold.ToolbeltService
   local state = service and service.GetState and service.GetState()
   return state and state.owned and state.owned[owned] and service[opener] or nil
 end
+S.Toolbelt = toolbelt
 
 -- For a click while the auction house is closed: opens it, or waits until the player does. what: see waiting; text: what
 -- happens then.

@@ -3,6 +3,12 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.27.1 - 2026-12-31
+
+### Fixed
+- The page "Echo Build" stayed empty: a pasted build was saved but never shown, and two of its buttons had no text. The same page
+  beside the auction house was affected as well. A build you have pasted in 1.27.0 is there after the update.
+
 ## 1.27.0 - 2026-12-31
 
 ### Added

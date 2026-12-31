@@ -3,6 +3,15 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.28.1 - 2026-12-31
+
+### Changed
+- The readme is new: a quick info and a quickstart at the top, pictures, where to find what, which functions could count as
+  automation and why, and how the friends list works and what happens to your data.
+
+### Fixed
+- Characters: the button "Valuables" covered the end of the line below the name of the page.
+
 ## 1.28.0 - 2026-12-31
 
 ### Added

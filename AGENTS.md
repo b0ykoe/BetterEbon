@@ -136,7 +136,8 @@ feature, setting or slash command changes the readme in the same commit. It desc
 what is new in a version belongs in the changelog.
 
 It is made to be skimmed (the maintainer, 2026-12-31). At the top stand, in this order: "Quick info", "Quickstart", "Could this
-count as automation?", how the friends list works with what happens to the data, and the other addons that do the same. After that "I want to ..." leads to a feature,
+count as automation?" with the other addons that do the same as a comparison (it is meant to take away worries, but never says that
+anything is allowed), and how the friends list works with what happens to the data. After that "I want to ..." leads to a feature,
 "Where is what" says where everything is, and each feature has a short part that is always visible and the rest under "All
 details". So a new feature needs
 

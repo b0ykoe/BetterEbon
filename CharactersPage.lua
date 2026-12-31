@@ -841,7 +841,7 @@ function G.BuildPage(parent, top)
     local dialog = StaticPopup_Show("BETTEREBON_CHAR_FORGET", chosen().name)
     if dialog then dialog.data = selected end
   end)
-  forget:SetPoint("TOPRIGHT", 0, top - 14)                -- beside the name of the page
+  forget:SetPoint("TOPRIGHT", 0, top - 5)                 -- beside the name of the page, above what it is for
   box = UI.EditBox(page, 210, "Search an item on all characters", function(text)
     terms = BE.ParseSearch(text)
     BE.Once("chars.search", 0.2, G.Refresh)

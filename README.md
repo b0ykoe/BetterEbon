@@ -13,8 +13,8 @@ It gets what your quests need, keeps your builds in line, and knows what all you
 **[Download](https://github.com/b0ykoe/BetterEbon/releases/latest)** ·
 [Quickstart](#quickstart) ·
 [Automation](#could-this-count-as-automation) ·
-[Friends and your data](#how-the-friends-list-works) ·
 [Other addons](#other-addons-that-do-the-same) ·
+[Friends and your data](#how-the-friends-list-works) ·
 [I want to ...](#i-want-to-) ·
 [Where is what](#where-is-what) ·
 [Features](#features) ·
@@ -106,6 +106,31 @@ Three more are smaller. "Scan prices" at the [auction house](#auction-house) doe
 By itself, BetterEbon never moves or fights for you, buys something, or posts an auction or an ad. How each of these functions starts
 and ends is listed under [What goes on by itself](#what-goes-on-by-itself).
 
+### Other addons that do the same
+
+To put that into proportion: BetterEbon is not the only addon with such functions. The `addon` channel of the Ebonhold Discord has
+several that do the same, or a part of it:
+
+| Addon | What it does | The same in BetterEbon |
+| --- | --- | --- |
+| **EbonAPI** | a set of addons. If you turn it on or start it, it takes and claims contracts, teleports you to them, rerolls until an echo you want is dealt, and puts new nodes into your skill tree | [AutoHeroBoard](#autoheroboard) and [Match run](#echo-build). BetterEbon never travels by itself, and it leaves the skill tree to you |
+| **EchoPicker** | helps with the echoes of your run | [Match run](#echo-build) |
+| **Material Grabber** | select a recipe and click "Grab materials": it counts what is in your bags, pulls what is missing from your Personal, Extended and Warband Bank, and tells you what you still need | "Pull from bank" of the [Quest Summary](#quest-summary), and the [Craft list](#craft-list) |
+
+So functions like these are common on Ebonhold. That alone does not make them allowed: only the Ebonhold team can say that, and that is
+why I am going to ask them.
+
+**What BetterEbon does differently** is how it is built. It aims for a clean, simple structure, and I try to make every feature as easy
+and simple to use as I can, while you can still configure it to the bone:
+
+- **Simple:** one window with one entry for each topic, the same look everywhere, a short setup at the start, and every option says
+  what it does.
+- **Configurable:** the rules for contracts, what counts as mandatory in your echo build, every value of the info bar, every color,
+  every list and every bar. You do not have to touch any of it.
+
+Take what suits you best. Only do not let two addons do the same job at the same time: with EbonAPI's AutoCallboard, for example, both
+would accept contracts.
+
 ## How the friends list works
 
 The game has a friends list for each character. BetterEbon has one for all of yours, and can link it with that of a friend:
@@ -134,28 +159,6 @@ Friends without BetterEbon can be in the list as well. Then you only see whether
 
 Everything that is sent, to whom, and how to turn it off: [What leaves your computer](#what-leaves-your-computer). Every detail of the
 list: [Friends](#friends).
-
-## Other addons that do the same
-
-BetterEbon is not the only one. In the `addon` channel of the Ebonhold Discord there are several addons that do the same, or a part
-of it:
-
-| Addon | What it is for | The same in BetterEbon |
-| --- | --- | --- |
-| **EbonAPI** | a whole set of addons, among them for the Call Board, builds, action bars, bags and bank | [AutoHeroBoard](#autoheroboard), [Echo Build](#echo-build), [Action Bars](#action-bars) |
-| **EchoPicker** | the echoes of your run | [Echo Build](#echo-build) with "Match run" |
-| **Material Grabber** | select a recipe and click "Grab materials": it counts what is in your bags, pulls what is missing from your Personal, Extended and Warband Bank, and tells you what you still need | [Craft list](#craft-list) and [Quest Summary](#quest-summary) |
-
-**What BetterEbon does differently** is how it is built. It aims for a clean, simple structure, and I try to make every
-feature as easy and simple to use as I can:
-
-- **Simple:** one window with one entry for each topic, the same look everywhere, a short setup at the start, and every option says
-  what it does.
-- **Configurable to the bone:** the rules for contracts, what counts as mandatory in your echo build, every value of the info bar, every
-  color, every list and every bar. You do not have to touch any of it.
-
-Take what suits you best. Only do not let two addons do the same job at the same time: with EbonAPI's AutoCallboard, for example, both
-would accept contracts.
 
 ## I want to ...
 

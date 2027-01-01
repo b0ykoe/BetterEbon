@@ -134,6 +134,13 @@ local OWN = {
   55, 82, 35, 86, 82, 84,   80, 58, 62, 60, 76, 80,   76, 55, 40, 84, 90, 88,   -- Druid
 }
 
+-- On a two-handed weapon every affix counts twice. These go there before others that are rated higher (the maintainer,
+-- 2027-01-01), as long as the player has not chosen a place for them.
+local ON_TWO_HANDS = {
+  [8] = true,                 -- Devastation: 100% more critical damage instead of 50%
+}
+function W.WantsTwoHands(family) return ON_TWO_HANDS[family.id] or false end
+
 -- Class affixes that work with an ability every tree of the class has.
 local ANY_TREE = {}
 for _, id in ipairs({

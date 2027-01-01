@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.33.1"
+BE.version = "1.34.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -113,6 +113,7 @@ local DEFAULTS = {
   },
   plan = {},                 -- [character - realm][affix family] = 1 on the wishlist, -1 left out
   planRank = {},             -- [character - realm][affix family] = the rank a pasted list wants of a wish; none = the highest
+  planPlace = {},            -- [character - realm][affix family] = the slot the player wants a wish on; none = the plan decides
   planText = {},             -- [character - realm] = the pasted list of affixes
   planRole = {},             -- [character - realm] = "damage" | "tank" | "heal"; none = from the talents
   copy = {

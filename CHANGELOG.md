@@ -3,6 +3,18 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.34.0 - 2027-01-01
+
+### Added
+- Affix Plan: each affix on your wishlist has a button "Place", to choose the piece it should go on, like Devastation on your main
+  hand. It goes there if what you wear there takes it, and the row says so if it cannot. "Automatic" leaves it to the plan.
+- Export / Import: the affix wishes have these places with them. Older versions read such a code as before, without the places.
+
+### Changed
+- Affix Plan: Devastation goes on a two-handed weapon by itself, where it gives 100% critical damage instead of 50%, also before
+  affixes that are rated higher. That can list a few pieces to engrave again. Nothing is engraved before you say yes, and a
+  place of your own always counts more.
+
 ## 1.33.1 - 2027-01-01
 
 ### Changed

@@ -6,6 +6,8 @@
 -- The same plan made as if everything were learned at the highest rank tells what is worth getting.
 -- Any affix can go on the wishlist, learned or not: the search above the list finds them all, and AffixPaste.lua reads a
 -- whole list of them. Such a list can say which rank is enough; without that it is the highest.
+-- A wish can have a place of its own, chosen in its row: it goes there if anything can. Without one the plan decides, and
+-- AffixWorth.lua names those that belong on a two-handed weapon.
 -- It is engraved from here too, on the worn pieces, with the request the Enchanted Anvil sends. That
 -- costs gold, so it only happens after a confirmation that names every step.
 --
@@ -23,11 +25,14 @@ local GetItemInfo, GetInventoryItemLink = GetItemInfo, GetInventoryItemLink
 
 local STAR = "|TInterface\\AddOns\\BetterEbon\\Textures\\Star:13:13|t "
 
--- the slots that can carry an affix, in the order of the character window
+-- the slots that can carry an affix, in the order of the character window, each with a type of item that goes there
 local SLOTS = {
-  { 1, "Head" }, { 2, "Neck" }, { 3, "Shoulders" }, { 15, "Back" }, { 5, "Chest" }, { 9, "Wrists" },
-  { 10, "Hands" }, { 6, "Waist" }, { 7, "Legs" }, { 8, "Feet" }, { 11, "Ring 1" }, { 12, "Ring 2" },
-  { 13, "Trinket 1" }, { 14, "Trinket 2" }, { 16, "Main hand" }, { 17, "Off hand" }, { 18, "Ranged" },
+  { 1, "Head", "INVTYPE_HEAD" }, { 2, "Neck", "INVTYPE_NECK" }, { 3, "Shoulders", "INVTYPE_SHOULDER" },
+  { 15, "Back", "INVTYPE_CLOAK" }, { 5, "Chest", "INVTYPE_CHEST" }, { 9, "Wrists", "INVTYPE_WRIST" },
+  { 10, "Hands", "INVTYPE_HAND" }, { 6, "Waist", "INVTYPE_WAIST" }, { 7, "Legs", "INVTYPE_LEGS" },
+  { 8, "Feet", "INVTYPE_FEET" }, { 11, "Ring 1", "INVTYPE_FINGER" }, { 12, "Ring 2", "INVTYPE_FINGER" },
+  { 13, "Trinket 1", "INVTYPE_TRINKET" }, { 14, "Trinket 2", "INVTYPE_TRINKET" }, { 16, "Main hand", "INVTYPE_WEAPON" },
+  { 17, "Off hand", "INVTYPE_WEAPON" }, { 18, "Ranged", "INVTYPE_RANGED" },
 }
 
 -- The kinds each type of item takes, as in the server's UI (extraction.lua, SLOT_CATEGORIES):
@@ -54,7 +59,9 @@ P.TAKES, P.KINDS, P.GOES_ON = TAKES, KINDS, GOES_ON
 
 -- What a place in the plan is worth, in hundredths of a point of AffixWorth.lua (0 to 100 points, twice
 -- that on a two-handed weapon), and what comes on top of it.
-local WORTH_WISH = 100000     -- on the wishlist: outweighs everything else
+local WORTH_WISH = 1e7        -- on the wishlist: outweighs everything else, also the places of all other wishes together
+local WORTH_PLACE = 50000     -- on the slot the player has chosen for it: outweighs every rating
+local WORTH_TWO_HANDS = 15000 -- at the highest rank, for those of W.WantsTwoHands() on a two-handed weapon
 local WORTH_STAY = 1000       -- nothing to engrave, or planned like that before: it does not change its mind halfway
 local WORTH_PIECE = 10        -- same piece, better rank
 local WORTH_GET = 500         -- what an affix that is still to be learned has to be better by
@@ -63,6 +70,9 @@ local FORBIDDEN = 1e9
 
 local marks                   -- this character's: familyId -> 1 (on the wishlist) or -1 (left out)
 local asked                   -- this character's: familyId -> the rank a pasted list wants, of those on the wishlist
+local places                  -- this character's: familyId -> the slot the player wants it on, of those on the wishlist
+local weaponWish = false      -- whether an affix for weapons is on the wishlist
+local pieceOn = {}            -- slot -> what is worn there, as readGear() has it
 local character               -- "Name - Realm"
 local last = {}               -- the plan before: familyId -> slot
 local page
@@ -91,6 +101,40 @@ local function readGear()
     end
   end
   return gear
+end
+
+-- -------------------------------------------------------------- places --
+
+local AUTOMATIC = { false, "automatic" }
+local CHOICES = {}            -- slot -> its entry in the list of places: { slot, name and what is special there, short = name }
+for _, slot in ipairs(SLOTS) do CHOICES[slot[1]] = { slot[1], slot[2], short = slot[2] } end
+
+local function fits(family, slot) return find(TAKES[slot[3]], family.category, 1, true) ~= nil end
+
+-- Takes note of what is worn where.
+local function readPlaces(gear)
+  pieceOn = {}
+  for _, piece in ipairs(gear) do pieceOn[piece.slot] = piece end
+  for _, slot in ipairs(SLOTS) do
+    local piece, name = pieceOn[slot[1]], slot[2]
+    CHOICES[slot[1]][2] = (not piece or piece.takes == "") and "|cff909090" .. name .. " (nothing for it now)|r"
+      or piece.doubled and name .. " |cff909090(doubled)|r" or name
+  end
+end
+
+-- Fills choices, a table for UI.Choice, with the places an affix can have.
+local function listPlaces(choices, family)
+  wipe(choices)
+  choices[1] = AUTOMATIC
+  for _, slot in ipairs(SLOTS) do
+    if fits(family, slot) then choices[#choices + 1] = CHOICES[slot[1]] end
+  end
+end
+
+-- The name of the slot the player has chosen for an affix, if it goes on another piece or on none.
+local function missedPlace(family, piece)
+  local slot = places[family.id]
+  return slot and not (piece and piece.slot == slot) and CHOICES[slot].short or nil
 end
 
 -- ---------------------------------------------------------------- plan --
@@ -126,10 +170,20 @@ local function valueOf(family, rank, piece)
   return floor(points * W.RANK[rank] * (piece.doubled and 200 or 100)) + rank
 end
 
+-- What comes on top where an affix belongs: on the slot the player has chosen, else on a two-handed weapon if it is one of
+-- those. One nobody has asked for does not take that place from a wish, or from a role it is of little use to.
+local function placeWorth(family, rank, piece)
+  local slot = places[family.id]
+  if slot then return slot == piece.slot and WORTH_PLACE or 0 end
+  if not piece.doubled or not W.WantsTwoHands(family) then return 0 end
+  if not isWished(family) and (weaponWish or W.Of(family) < WISHED) then return 0 end
+  return floor(WORTH_TWO_HANDS * W.RANK[rank])
+end
+
 local function worthOf(family, worn, number, piece, known)
   local rank, stays = rankOn(family, worn, number, piece, known)
   if not rank then return nil end
-  local worth = valueOf(family, rank, piece)
+  local worth = valueOf(family, rank, piece) + placeWorth(family, rank, piece)
   if isWished(family) then worth = worth + WORTH_WISH end
   if stays or last[family.id] == piece.slot then
     worth = worth + WORTH_STAY
@@ -224,6 +278,7 @@ end
 -- The plan as rows for the list, two lines that sum it up, how many pieces are to be engraved, and what that costs.
 local function makePlan()
   local gear, wornOn = readGear(), {}
+  readPlaces(gear)
   for number, piece in ipairs(gear) do
     if piece.affix then
       local id = piece.affix.familyId
@@ -234,9 +289,13 @@ local function makePlan()
 
   -- wanted: to be placed; useless: learned, but nothing for this role; possible: with those not learned yet
   local wishes, wanted, useless, leftOut, possible = {}, {}, {}, {}, {}
+  weaponWish = false
   for _, family in ipairs(A.Families()) do
     if A.Mine(family) then
-      if isWished(family) then wishes[#wishes + 1] = family end
+      if isWished(family) then
+        wishes[#wishes + 1] = family
+        weaponWish = weaponWish or family.category == 1
+      end
       if marks[family.id] == -1 then
         leftOut[#leftOut + 1] = family
       else
@@ -508,6 +567,13 @@ local function showTip(self)
     if item.wish and asked[family.id] then
       GameTooltip:AddLine(format("Your list asks for rank %d of %d.", goal, #family.ranks), 1, 0.82, 0)
     end
+    local missed = item.wish and missedPlace(family, place)
+    if missed then
+      local there = pieceOn[places[family.id]]
+      GameTooltip:AddLine(format("You want it on: %s. %s", missed, there and find(there.takes, family.category, 1, true)
+        and "It is not learned yet, or another wish needs that place." or "What you wear there does not take it."), 1, 0.38, 0.38,
+        true)
+    end
     if not (item.target or item.wish) then
       UI.Hint(mark == 1 and "Click: take it off your wishlist" or "Click: put it on your wishlist")
     elseif missing then
@@ -527,15 +593,20 @@ local function onMarks()
   A.Refresh()
 end
 
--- For AffixPaste.lua. Puts { family, rank or nil } on the wishlist; replace: and takes everything else off it.
+-- For AffixPaste.lua. Puts { family, rank or nil, place } on the wishlist; replace: and takes everything else off it.
+-- place: a slot, false for none, nil to keep the one it has.
 function P.SetWishes(items, replace)
-  if replace then
-    for id, mark in pairs(marks) do
-      if mark == 1 then marks[id], asked[id] = nil, nil end
+  local before = {}
+  for id, mark in pairs(marks) do
+    if mark == 1 then
+      before[id] = places[id]
+      if replace then marks[id], asked[id], places[id] = nil, nil, nil end
     end
   end
   for _, item in ipairs(items) do
-    marks[item.family.id], asked[item.family.id] = 1, item.rank
+    local id, place = item.family.id, item.place
+    if place == nil then place = before[id] end
+    marks[id], asked[id], places[id] = 1, item.rank, place or nil
   end
   onMarks()
 end
@@ -549,15 +620,26 @@ function P.CountOthers(known)
   return count
 end
 
--- For ShareBuild.lua: "familyId,rank;familyId,rank ...", without a rank where it is the highest. who: another character, nil
--- for the one that is played.
+-- For ShareBuild.lua: "familyId,rank,slot;familyId,rank,slot ...", without a rank where it is the highest, and without a slot
+-- where the plan decides. Versions before 1.34.0 do not write the slot, and read over it. who: another character, nil for the
+-- one that is played.
 local function write(who)
-  local pieces, ranks = {}, BE.db.planRank[who or character] or {}
+  local pieces, ranks, slots = {}, BE.db.planRank[who or character] or {}, BE.db.planPlace[who or character] or {}
   for id, mark in pairs(BE.db.plan[who or character] or {}) do
-    if mark == 1 then pieces[#pieces + 1] = BE.Share.Escape(tostring(id)) .. "," .. (ranks[id] or "") end
+    if mark == 1 then
+      pieces[#pieces + 1] = BE.Share.Escape(tostring(id)) .. "," .. (ranks[id] or "") .. "," .. (slots[id] or "")
+    end
   end
   if #pieces == 0 then return nil, "nothing is on your wishlist." end
   return concat(pieces, ";"), BE.Count(#pieces, "affix", "affixes")
+end
+
+-- The slot with that number if the affix can have it, else false.
+local function placeFrom(family, number)
+  for _, slot in ipairs(SLOTS) do
+    if slot[1] == tonumber(number) and fits(family, slot) then return slot[1] end
+  end
+  return false
 end
 
 local function read(piece)
@@ -567,12 +649,15 @@ local function read(piece)
     return nil, "The server has not sent its list of affixes yet. Try again in a moment."
   end
   for _, family in ipairs(families) do byId[tostring(family.id)] = family end
-  local wishes, names, others = {}, {}, 0
-  for id, rank in piece:gmatch("([^;,]+),(%d*)") do
+  local wishes, names, others, placed = {}, {}, 0, 0
+  for id, rank, more in piece:gmatch("([^;,]+),(%d*)([^;]*)") do
     local family = byId[BE.Share.Unescape(id)]
     if family and A.Mine(family) then
       rank = tonumber(rank)
-      wishes[#wishes + 1] = { family = family, rank = rank and family.ranks[rank] and rank or nil }
+      local place                        -- nil: the code is from a version that did not know of places
+      if more ~= "" then place = placeFrom(family, more:match("^,(%d+)$")) end
+      if place then placed = placed + 1 end
+      wishes[#wishes + 1] = { family = family, rank = rank and family.ranks[rank] and rank or nil, place = place }
       names[#names + 1] = family.name
     else
       others = others + 1
@@ -581,13 +666,16 @@ local function read(piece)
   if #wishes == 0 then return nil, others > 0 and "Your class can use none of these affixes." or "This part cannot be read." end
   local more, have = #names - 6, P.CountOthers({})
   return { wishes = wishes, text = concat(names, ", ", 1, min(6, #names)) .. (more > 0 and " and " .. more .. " more" or ""),
-    effect = format("Becomes your wishlist%s.%s", have > 0 and format(", instead of the %d on it now", have) or "",
+    effect = format("Becomes your wishlist%s.%s%s", have > 0 and format(", instead of the %d on it now", have) or "",
+      placed > 0 and " " .. BE.Count(placed, "affix has its own place.", "affixes have their own places.") or "",
       others > 0 and format(" %d of them are only for other classes and stay out.", others) or "") }
 end
 
 BE.Share.Add({ key = "affixes", name = "Affix wishes", icon = "Interface\\Icons\\INV_Enchant_ShardBrilliantLarge", write = write,
-  read = read, tip = "The affixes on the wishlist of your affix plan, with the ranks you want.",
+  read = read, tip = "The affixes on the wishlist of your affix plan, with the ranks and the places you want.",
   take = function(data) P.SetWishes(data.wishes, true) end })
+
+local PLACE_WIDTH = 130       -- of the button in the row of a wish that chooses its place
 
 local function createRow(row)
   UI.ItemRow(row)
@@ -595,6 +683,18 @@ local function createRow(row)
   row.engrave:SetHeight(16)
   row.engrave:SetPoint("TOPRIGHT", -2, -2)
   UI.Tip(row.engrave, "Engrave", "Engraves this affix on the piece while you wear it.", "Click: engrave it, it asks before")
+  row.places = {}
+  row.place = UI.Choice(row, "Place: ", PLACE_WIDTH, row.places, function()
+    return row.item and row.item.family and places[row.item.family.id] or false
+  end, function(slot)
+    local family = row.item and row.item.family
+    if not family or not isWished(family) then return end
+    places[family.id] = slot or nil
+    onMarks()
+  end, "The piece you want this affix on. It goes there if what you wear there takes it, whatever our rating says. \"Automatic\" "
+    .. "leaves it to the plan: Devastation goes on a two-handed weapon, where every affix counts twice, and the others where "
+    .. "all of them together do the most for you.")
+  row.place:SetPoint("RIGHT", -4, 0)
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, mouse)
     local item = self.item
@@ -608,7 +708,7 @@ local function createRow(row)
       return
     end
     if item.wish or marks[family.id] == mark then mark = nil end
-    marks[family.id], asked[family.id] = mark, nil
+    marks[family.id], asked[family.id], places[family.id] = mark, nil, nil
     GameTooltip:Hide()
     onMarks()
   end)
@@ -629,10 +729,13 @@ end
 local function affixNote(item)
   local family = item.family
   local effect = A.EffectOf(family.ranks[item.rank].affix)
-  if item.target then return format("|cffc0a060for %s|r  %s", item.target.place, effect) end
+  local piece = item.target or item.at and item.at.piece
+  local missed = item.wish and piece and missedPlace(family, piece)
+  missed = missed and "|cffff6060, not on " .. missed or ""
+  if item.target then return format("|cffc0a060for %s%s|r  %s", piece.place, missed, effect) end
   if item.found then return effect end
   if item.wish then
-    return (item.at and "|cffc0a060on " .. item.at.piece.place or "|cffff6060no piece left for it") .. "|r  " .. effect
+    return (piece and "|cffc0a060on " .. piece.place .. missed or "|cffff6060no piece left for it") .. "|r  " .. effect
   end
   return format("|cffc0a060%s|r  %s", KINDS[family.category], GOES_ON[family.category])
 end
@@ -656,9 +759,16 @@ local function updateRow(row, item)
   elseif item.family then
     item.note = affixNote(item)
   end
-  local change = item.cost ~= nil
+  local change, right = item.cost ~= nil, item.wish and -PLACE_WIDTH - 12 or -4
   UI.Show(row.engrave, change)
   row.engrave:SetActive(not job)
+  UI.Show(row.place, item.wish)
+  if item.wish then
+    listPlaces(row.places, item.family)
+    row.place:Sync()
+  end
+  row.count:SetPoint("TOPRIGHT", right, -3)
+  row.price:SetPoint("TOPRIGHT", right, -19)
   row.name:SetPoint("TOPRIGHT", change and row.engrave or row.count, "TOPLEFT", -6, change and -1 or 0)
   if UI.FillItemRow(row, item) then return end
   local piece, family = item.piece, item.family
@@ -720,7 +830,7 @@ StaticPopupDialogs["BETTEREBON_CLEAR_MARKS"] = {
   text = "Empty your wishlist (%d) and take back in what you left out (%d)?",
   button1 = YES, button2 = NO,
   OnAccept = function()
-    for id in pairs(marks) do marks[id], asked[id] = nil, nil end
+    for id in pairs(marks) do marks[id], asked[id], places[id] = nil, nil, nil end
     onMarks()
   end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -839,6 +949,8 @@ BE.OnReady(function()
   marks = BE.db.plan[character]
   if type(BE.db.planRank[character]) ~= "table" then BE.db.planRank[character] = {} end
   asked = BE.db.planRank[character]
+  if type(BE.db.planPlace[character]) ~= "table" then BE.db.planPlace[character] = {} end
+  places = BE.db.planPlace[character]
   -- the server's UI calls these for every answer to an engraving
   if type(ExtractionUI) == "table" and ExtractionUI.OnApplySuccess and ExtractionUI.OnApplyFail then
     hooksecurefunc(ExtractionUI, "OnApplySuccess", function() onReply(true) end)

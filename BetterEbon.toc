@@ -2,7 +2,7 @@
 ## Title: Better|cffb048f8Ebon|r
 ## Notes: Contracts of the Call Board, quests and their materials, auction house, affixes, echoes, talents and action bars by a build, a helper for new characters, skill tree with colors and values, friends, all your characters, Demonic Portals, statistics, dungeon and raid limits, and an info bar. /be opens it.
 ## Author: BetterEbon
-## Version: 1.33.1
+## Version: 1.34.0
 ## OptionalDeps: ProjectEbonhold
 ## SavedVariables: BetterEbonDB
 

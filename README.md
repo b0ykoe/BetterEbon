@@ -957,7 +957,8 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
 - Rates every affix for your class, specialization and role. The role follows your talents, or you choose
   damage, tank or healing. The ratings are an estimate made from what the affixes do, not measured.
 - Not every slot takes every affix: the plan spreads yours so that they do the most for you, counts an affix
-  on a two-handed weapon twice, and names the pieces that stay free and the affixes that find no place.
+  on a two-handed weapon twice, and names the pieces that stay free and the affixes that find no place. Devastation is the first
+  choice for a two-handed weapon: 100% critical damage there instead of 50%.
 - "Worth getting" lists the affixes to learn next, the best first, with the piece each one is for and its
   price. A click searches the auction house, a shift click for all ranks, a right click takes one off.
 - What you wear stays unless something clearly better fits. The rest is listed with the cost of engraving it.
@@ -967,6 +968,9 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
 - A wishlist for what your build needs: search any affix of your class by name or effect, or browse all of
   them, and click it. It gets its place first, learned or not, however it is rated. The list shows which
   wishes you wear, which are still to be engraved or to get, and which find no piece.
+- "Place" in the row of a wish chooses the piece you want it on, from those that can take it. It goes there whatever the ratings
+  say. If that piece does not take it, or two wishes want the same one, the row says where it goes instead. "Automatic" leaves
+  it to the plan.
 - **Paste a list** makes a whole list of affixes your wishlist, for example from a guide or a chat: one for each line, or
   separated by commas.
   - A rank behind a name, "Speed IV" or "Speed 4", is the one you want. A better one is fine, too, and the price is that

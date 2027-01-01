@@ -95,8 +95,8 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 | `BankPull.lua` | the list beside the bank and the button below it that takes out what the list of `QuestSummary.lua` names; one click moves the stacks one after the other |
 | `CraftList.lua` | the list beside the profession window: what the quests still want crafted, a wishlist, and a search for any recipe with its materials; one click crafts one recipe, or opens its profession. Also the button "Craft for quests" in the window |
 | `Affixes.lua` | affixes still to be learned; uses the auction house part of `QuestSummary.lua` |
-| `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate |
-| `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it |
+| `AffixWorth.lua` | how much each affix is worth to each class, specialization and role; our own estimate. `ON_TWO_HANDS` names those that belong on a two-handed weapon whatever their rating, like Devastation (the maintainer, 2027-01-01) |
+| `AffixPlan.lua` | which worn piece should carry which learned affix, and engraving it. A wish can have a place the player has chosen (`BE.db.planPlace`), which outweighs every rating but never another wish |
 | `AffixPaste.lua` | the window that reads a pasted list of affixes and makes it the wishlist of that plan: ranks, comments and misspelled names. `guess` only takes a name if a single affix comes closest, the rest is shown as not recognized |
 | `AffixCopy.lua` | copies of the learned affixes to trade: how many items they require, and engraving them on spare gear, one click for each |
 | `CleanUp.lua` | the topic "Clean Up Bags": three pages with the same list, for what to sell, what to destroy and what to break down (`buildPage`), the window that lists what will be destroyed and asks, and the button below the merchant's window that sells what is marked. `reasonOf` lists what is protected, the server's locked bag places and its Alt + click protection included; whatever else must not be lost by accident goes in there. Not to be mixed up with `AuctionSell.lua` |

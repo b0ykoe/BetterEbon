@@ -3,7 +3,7 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
-## 1.30.1 - not released yet
+## 1.30.1 - 2027-01-01
 
 ### Changed
 - Every button now says in its tooltip what a click does, in green, and whether it asks before. Many had no tooltip, or one without

@@ -3,6 +3,15 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.31.1 - 2027-01-01
+
+### Fixed
+- "Match run" and its "Auto" said "Nothing to do" at level 80 although echoes of a lower quality than in the build were left. That
+  came up with builds that have more echoes than your run can hold, like those exported with the permanent echoes of their
+  player. It now goes on with the lowest of them, looks for a better one or for one that is missing, and redraws what would be
+  worse. Mandatory and permanent echoes stay. "Auto" needs 10 Orbs or more for it: set "Orbs" on its bar.
+- "Match run" no longer speaks of your next levels at level 80. When nothing can be forgotten, it says why what is lower stays.
+
 ## 1.31.0 - 2027-01-01
 
 ### Added

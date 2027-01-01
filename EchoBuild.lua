@@ -455,6 +455,14 @@ function E.UpgradeOf(echo, quality)
   end
 end
 
+-- Whether an echo the build is missing has a place for one more stack of this quality that the build does not want better.
+function E.HasPlaceFor(echo, quality)
+  for asked, count in pairs(echo.asked) do
+    if asked <= quality and count > (echo.held[asked] or 0) then return true end
+  end
+  return false
+end
+
 -- Whether such an upgrade helps with what is of a lower quality than in the build, and is not only better than the build.
 function E.Raises(echo, quality)
   for held in pairs(echo.stacks.lower) do

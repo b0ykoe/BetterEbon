@@ -863,6 +863,9 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
   offered in a better one: it turns what is wrong or overflow into new choices, to look for an upgrade. Once neither is
   left, it forgets the lowest echo your build wants better, and looks until it is back in at least that quality. "Auto"
   does so only with 10 Orbs or more left to spend, and should they run out, that echo can be missing.
+- At level 80 it does the same while something is missing: a build that was exported with the permanent echoes of its player
+  has more echoes than your run can hold without them. Another echo that is missing may then take the place, as long as it is
+  not worse. What you have marked as mandatory is never given up.
 - It is always one Orb and one step for each click. Permanent echoes are left alone.
 - "Auto", on the bar that comes up with "Match run", does these steps by itself: it takes what your build needs, then
   upgrades, redraws other choices, and forgets what is wrong or overflow. "Orbs" and "Rerolls" beside it say how many it

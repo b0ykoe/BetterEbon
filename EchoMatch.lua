@@ -64,7 +64,8 @@ local auto                  -- while it runs: { orbs, rerolls, hits, waits, rest
                             -- is true after a step without an answer until the fight is over, the others are choices it has
                             -- seen. spared = the one where a banish did not work
 local acting = false        -- true while the auto mode does a step, not the player
-local given                 -- { key, quality } of an echo of the build that was forgotten to get it better, until it is back
+local given                 -- { key, quality, missing } of an echo of the build that was forgotten to get it better, until its
+                            -- place is filled again. missing = how many the build was missing before that
 local refresh
 
 local function settings() return BE.db.match end
@@ -98,7 +99,7 @@ end
 -- A step: { label, text, wanted, note, run(), done(), reveal, recount, asks }. Without run() its button only says why
 -- there is none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no
 -- answer to wait for. recount: it takes an echo away, so the list is asked for again. spends: "orbs" or "rerolls", one.
--- gives: it forgets an echo of the build, see given. falls: takes that one back in a lower quality than it had.
+-- gives: it forgets an echo of the build, see given. falls: takes something worse for its place than what was there.
 -- stray: takes a card the build has no use for, so it is no hit of the auto mode. banish: neither is that. must: for an echo
 -- the player has marked as mandatory, it goes before all others.
 
@@ -198,11 +199,13 @@ local function redrawWithOrb()
   return true
 end
 
--- For a choice without anything the build needs. upgrade: whether one of the cards is one.
-local function passStep(choice, state, upgrade)
-  local take = upgrade and " Take the upgrade." or " Take any card."
+-- For a choice without anything the build needs. upgrade: whether one of the cards is one. falls: whether the build needs one,
+-- but it is worse than what was given up.
+local function passStep(choice, state, upgrade, falls)
+  local take = upgrade and " Take the upgrade." or falls and " Take it all the same." or " Take any card."
   if not canGain(state) then return noStep("The build needs nothing more that can be offered." .. take) end
-  local none = upgrade and "The build needs none of these, but one is an upgrade." or "The build needs none of these."
+  local none = upgrade and "The build needs none of these, but one is an upgrade."
+    or falls and "What the build needs of these is worse than what you gave up." or "The build needs none of these."
   if souvenirOf(choice) then return noStep(none .. " Give the souvenir up to see the hidden cards.") end
   if orbs() and orbs().IsOfferPending() then
     if chargesLeft() == 0 then return noStep(none .. " You have no Orb left." .. take) end
@@ -299,9 +302,15 @@ local function specSteps(choice, state)
   return steps
 end
 
+-- Whether the build needs this card, but would be worse off with it than with the echo that was given up for it. What is
+-- mandatory counts in any quality.
+local function isWorse(card, echo)
+  return given ~= nil and card.quality < given.quality and not echo.must and not E.HasPlaceFor(echo, card.quality)
+end
+
 -- What the button above each card does, by the card's place in the choice. hidden: the one above the hidden cards.
 local function cardSteps(choice, state)
-  local steps, needed, upgrade = {}, false, false
+  local steps, needed, upgrade, falls = {}, false, false, false
   local special = perks().currentSpecDraw
   local choosing = special ~= nil and special.chosen == 0
   local souvenir, place = souvenirOf(choice)
@@ -310,9 +319,10 @@ local function cardSteps(choice, state)
     local echo = state.byKey[E.KeyOf(card.spellId)]
     if echo and echo.missing > 0 and not state.avoided[card.spellId] then
       steps[i] = neededStep(card, i, echo)
-      if given and given.key == E.KeyOf(card.spellId) and card.quality < given.quality then
-        steps[i].falls = true
-        steps[i].text = format("%s You gave up one that was %s.", steps[i].text, E.QualityName(given.quality))
+      if isWorse(card, echo) then
+        steps[i].falls, falls = true, true
+        steps[i].text = format("%s You gave up %s that was %s.", steps[i].text,
+          given.key == E.KeyOf(card.spellId) and "one" or "another echo", E.QualityName(given.quality))
       else
         needed = true
       end
@@ -332,7 +342,7 @@ local function cardSteps(choice, state)
       steps[i].rises = E.Raises(echo, card.quality)
     end
   end
-  local other = needed and noStep("The build needs another one of these cards.") or passStep(choice, state, upgrade)
+  local other = needed and noStep("The build needs another one of these cards.") or passStep(choice, state, upgrade, falls)
   for i, card in ipairs(choice) do
     if steps[i] and steps[i].falls then steps[i].wanted = not (needed or upgrade or other.run) end
     if not steps[i] then
@@ -370,14 +380,16 @@ local function leastWanted(state)
   return best
 end
 
--- When nothing else is left to forget: the lowest stack of those the build wants better. It is missing then until the
--- draws bring it again. Never one that is mandatory.
+-- When nothing else is left to forget: the lowest stack of those the build wants better, as far as the draws can bring that.
+-- It is missing then until they do. Never one that is mandatory.
 local function lowestRising(state)
   local best, lowest
   for _, echo in ipairs(state.echoes) do
-    if echo.rising and not echo.must then
+    if echo.best and not echo.must then
       for quality in pairs(echo.stacks.lower) do
-        if (echo.free[quality] or 0) > 0 and (not best or quality < lowest) then best, lowest = echo, quality end
+        if quality < echo.best and (echo.free[quality] or 0) > 0 and (not best or quality < lowest) then
+          best, lowest = echo, quality
+        end
       end
     end
   end
@@ -393,16 +405,23 @@ local function forgetStep(state)
     return nil, format("|cff40ff40Done: you have all that can be offered.|r The other %d need a tome or are not "
       .. "in the draw.%s", state.closed, lower)
   end
-  local echo = leastWanted(state)
-  local victim = echo and echo.weakest or state.missing == 0 and lowestRising(state) or nil
+  local echo, grown = leastWanted(state), UnitLevel("player") >= MAX_LEVEL
+  -- As long as levels bring choices, these go for what is missing. After the last one that can stay so forever: a build that was
+  -- exported with the permanent echoes of its player has more of them than a run without these can hold.
+  local victim = echo and echo.weakest or (grown or state.missing == 0) and lowestRising(state) or nil
   if not victim and state.missing == 0 then
     return nil, format("Nothing is missing, but %d could still get better. There is nothing left to forget for a new choice.",
       state.rising)
   end
+  if not victim and grown then
+    return nil, format("Still missing: %d. But there is nothing left to forget for a new choice.%s", state.missing,
+      state.lower > 0 and " What is of a lower quality is mandatory, permanent or not offered better." or "")
+  end
   if not victim then return nil, "There is nothing left to forget. Your next levels bring new choices." end
   if chargesLeft() == 0 then return nil, "You have no Orb of Lost Memories left." end
   local text = format("Forget one %s for 1 Orb and get a new choice. %s", E.NameOf(victim.id, victim.quality),
-    not echo and "Nothing else is left to forget: your build wants it better, but it is missing until the draws bring it again."
+    not echo and "Nothing else is left to forget: your build wants it better, " .. (state.missing == 0
+      and "but it is missing until the draws bring it again." or "or one that is still missing instead.")
       or echo.want == 0 and "It is not in your build."
       or format("Overflow: your build wants %d of it, you have %d.", echo.want, echo.have))
   if UnitLevel("player") < MAX_LEVEL then
@@ -413,7 +432,8 @@ local function forgetStep(state)
   return with(drawStep("Forget it", text, "orbs", function()
     orbs().ConfirmSpend(victim.id, 1)
     return true
-  end), { recount = true, gives = not echo and { key = E.KeyOf(victim.id), quality = victim.quality } or nil })
+  end), { recount = true, gives = not echo and { key = E.KeyOf(victim.id), quality = victim.quality, missing = state.missing }
+    or nil })
 end
 
 -- Unfolds the cards of a new choice the player has just asked for; the server's UI may keep them behind a button.
@@ -846,8 +866,9 @@ local function buildBar()
   bar.auto = UI.Button(bar, "", 62, toggleAuto)
   bar.auto:SetPoint("BOTTOMLEFT", 8, 51)
   bar.auto.tip = "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
-    .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. A souvenir and the choice of your "
-    .. "specialization are left to you. So is a choice where nothing fits, unless you check the box below.\n\nIt stops when "
+    .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. Once there are none, it goes on with the "
+    .. "lowest ones your build wants better, as long as it may spend " .. RESERVE .. " Orbs or more. A souvenir and the choice of "
+    .. "your specialization are left to you. So is a choice where nothing fits, unless you check the box below.\n\nIt stops when "
     .. "the build is complete, when it has spent what you allow, when you take a step yourself or change the build, or with "
     .. "another click. With that box checked, a complete build only ends it at level 80. It goes on in a fight. Should the "
     .. "server not answer there, it waits until that is over." .. BE.Always.RISK
@@ -912,10 +933,8 @@ function refresh()
   local state = E.Compare()
   -- a card is taken: they all fly off
   local leaving = busy and not (waiting.reveal or waiting.free or waiting.banish)
-  if given and not choice and not busy then
-    local echo = state.byKey[given.key]
-    if not echo or echo.missing == 0 then given = nil end          -- it is back
-  end
+  -- it is back, or another one the build was missing has its place; or this is not the same run or build any more
+  if given and not choice and not busy and state.missing ~= given.missing + 1 then given = nil end
   local steps = choice and not leaving and cardSteps(choice, state) or {}
   paintCards(steps, busy)
   paintHidden(steps.hidden, choice, busy)

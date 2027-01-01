@@ -350,8 +350,9 @@ function C.New(parent, width, height)
       if data.labels[i] and (data.all or (data.count - i) % every == 0) then
         local label = labels.Next()
         label:ClearAllPoints()
-        label:SetPoint("TOP", chart, "BOTTOMLEFT", xOf(i), base - 5)
         label:SetText(data.labels[i])
+        -- the last one may not run over the edge
+        label:SetPoint("TOP", chart, "BOTTOMLEFT", min(xOf(i), width - 4 - label:GetStringWidth() / 2), base - 5)
       end
     end
     for _, one in ipairs({ strips, lines, dots, parts, slots, labels }) do one.Done() end

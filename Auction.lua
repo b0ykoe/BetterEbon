@@ -324,12 +324,12 @@ local function openMenu(button)
   if menu and menu:IsShown() then return menu:Hide() end
   if not menu then
     menu = UI.Menu("BetterEbonScan", "Scan prices of", 190)
-    local function add(label, tip, run)
+    local function add(label, tip, run)          -- it begins with the click
       local choice = menu:Put(UI.Button(menu, label, 0, function()
         menu:Hide()
         run()
       end))
-      UI.Tip(choice, label, tip)
+      UI.Tip(choice, label, tip, "Click: scan it")
       return choice
     end
     add("What you still need", "Everything on the page \"Quests\", ready made and as materials. Then it shows the "

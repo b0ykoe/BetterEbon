@@ -721,6 +721,7 @@ local function paintButton()
       or "No materials: ") .. job.name)
   end
   questButton:SetSelected(job.possible > 0)
+  questButton.tipHint = job.possible > 0 and "Click: craft it" or "Click: show what is missing"
 end
 
 local function paintFooter()
@@ -734,6 +735,8 @@ local function paintFooter()
   local at = wishIndex(view.base)
   wishButton:SetLabel(not at and "Add to wishlist"
     or wishlist[at].count == view.crafts and "Remove from wishlist" or format("Wishlist: make it %d", view.crafts))
+  wishButton.tipHint = not at and "Click: put it on the list" or wishlist[at].count == view.crafts and "Click: take it off"
+    or "Click: change the number"
 end
 
 local function listRows(skill)
@@ -861,18 +864,21 @@ end
 
 local function buildFooters()
   listFooter = footer()
-  local add = UI.Button(listFooter, "Add selected recipe", 138, onAdd)
+  local half = (WIDTH - 2 * UI.PAD - UI.GAP) / 2
+  local add = UI.Button(listFooter, "Add selected recipe", half, onAdd)
   add:SetPoint("LEFT")
   UI.Tip(add, "Add selected recipe", "Puts the recipe you have selected on your wishlist, with the number beside \"Create\". "
-    .. "A click there crafts that many. Add it again to change the number. Every character has a list of its own.")
-  local needs = UI.Button(listFooter, "Its materials", 112, onMaterials)
+    .. "A click there crafts that many. Add it again to change the number. Every character has a list of its own.",
+    "Click: add it")
+  local needs = UI.Button(listFooter, "Show its materials", half, onMaterials)
   needs:SetPoint("RIGHT")
-  UI.Tip(needs, "Its materials", "What the recipe you have selected needs, for the number beside \"Create\": what you have, "
-    .. "what is in your bank, and what you have to buy.")
+  UI.Tip(needs, "Show its materials", "What the recipe you have selected needs, for the number beside \"Create\": what you have, "
+    .. "what is in your bank, and what you have to buy.", "Click: show them")
 
   viewFooter = footer()
   local back = UI.Button(viewFooter, "Back", 44, closeView)
   back:SetPoint("LEFT")
+  UI.Tip(back, "Back", "Your quests and your wishlist again.", "Click: back to the list")
   local function step(sign)
     amountBox:ClearFocus()
     if view then setAmount(view.crafts + sign * (IsShiftKeyDown() and 10 or 1)) end
@@ -889,9 +895,8 @@ local function buildFooters()
   amountBox:SetPoint("LEFT", less, "RIGHT", 2, 0)
   local more = UI.Button(viewFooter, "+", 20, function() step(1) end)
   more:SetPoint("LEFT", amountBox, "RIGHT", 2, 0)
-  for _, button in ipairs({ less, more }) do
-    UI.Tip(button, "How often to craft it", "Hold Shift for ten at once.")
-  end
+  UI.Tip(less, "How often to craft it", "The materials above are for that many.", "Click: one less, with Shift 10")
+  UI.Tip(more, "How often to craft it", "The materials above are for that many.", "Click: one more, with Shift 10")
   UI.Tip(amountBox, "How often to craft it", "The materials above are for that many.")
   wishButton = UI.Button(viewFooter, "", 118, onWishButton)
   wishButton:SetPoint("RIGHT")

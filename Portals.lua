@@ -159,7 +159,7 @@ local function paintButton()
       spot.id == chosen and "the portal you picked" or "an open portal")
     or "No waystone you have discovered is closer to an open portal than you are."
   if tip == go.tip then return end
-  UI.Tip(go, "Travel", tip)
+  UI.Tip(go, "Travel", tip, "Click: travel there")
   go:SetActive(spot ~= nil)
   if GameTooltip:IsShown() and GameTooltip:IsOwned(go) then go:GetScript("OnEnter")(go) end
 end

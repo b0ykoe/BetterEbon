@@ -98,7 +98,8 @@ local function showTip(self)
   GameTooltip:SetText(self.tipTitle or "", 1, 0.82, 0)
   if self.tip then GameTooltip:AddLine(self.tip, 1, 1, 1, true) end
   if self.tipMore then self:tipMore() end        -- lines that change
-  if self.tipHint then UI.Hint(self.tipHint) end
+  -- a gray button does not do what a click does otherwise, but its hint can say why
+  if self.tipHint and not (self.gray and self.tipHint:find("^Click")) then UI.Hint(self.tipHint) end
   GameTooltip:Show()
 end
 
@@ -121,8 +122,8 @@ function UI.Button(parent, label, width, onClick)
   button.text = text
   text:SetText(label or "")
 
-  local selected, enabled = false, true
-  local function paint(hover)
+  local selected, enabled, hover = false, true, false        -- hover: it stays lit when its label changes under the mouse
+  local function paint()
     if not enabled then
       button:SetBackdropColor(0.10, 0.10, 0.12, 1)
       button:SetBackdropBorderColor(0.24, 0.24, 0.27, 1)
@@ -147,11 +148,24 @@ function UI.Button(parent, label, width, onClick)
   function button:SetSelected(value) selected = value and true or false; paint() end
   function button:SetActive(value)
     enabled = value and true or false
+    self.gray = not enabled
     if enabled then self:Enable() else self:Disable() end
     paint()
   end
-  button:SetScript("OnEnter", function(self) paint(true); showTip(self) end)
-  button:SetScript("OnLeave", function() paint(false); hideTip() end)
+  button:SetScript("OnEnter", function(self)
+    hover = true
+    paint()
+    showTip(self)
+  end)
+  button:SetScript("OnLeave", function()
+    hover = false
+    paint()
+    hideTip()
+  end)
+  button:SetScript("OnHide", function()           -- it can go away under the mouse
+    hover = false
+    paint()
+  end)
   button:SetScript("OnClick", function(self, mouse)
     PlaySound("igMainMenuOptionCheckBoxOn")
     if onClick then onClick(self, mouse) end
@@ -177,13 +191,17 @@ function UI.GameButton(parent, label, width, onClick, red)
   button:SetText(label)
   function button:SetLabel(value) self:SetText(value) end
   function button:SetSelected(value) if value then self:LockHighlight() else self:UnlockHighlight() end end
-  function button:SetActive(value) if value then self:Enable() else self:Disable() end end
+  function button:SetActive(value)
+    self.gray = not value
+    if value then self:Enable() else self:Disable() end
+  end
   button:SetScript("OnEnter", showTip)
   button:SetScript("OnLeave", hideTip)
   button:SetScript("OnClick", function(self, mouse)
     PlaySound("igMainMenuOptionCheckBoxOn")
     onClick(self, mouse)
   end)
+  if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end       -- as above
   if skin then skin(button) end       -- hooks the scripts above
   return button
 end
@@ -196,7 +214,7 @@ function UI.Close(parent, size, onClick, tip)
   cross:SetPoint("CENTER")
   cross:SetText("\195\151")            -- a multiplication sign
   cross:SetTextColor(0.65, 0.65, 0.68)
-  if tip then UI.Tip(close, "Close", tip) end
+  UI.Tip(close, "Close", tip, tip and "Click: close it")
   close:SetScript("OnEnter", function(self)
     cross:SetTextColor(1, 0.35, 0.35)
     showTip(self)
@@ -305,7 +323,7 @@ function UI.Check(parent, label, get, set, tip)
   text:SetPoint("LEFT", check, "RIGHT", 6, 0)
   text:SetText(label)
   check:SetHitRectInsets(0, -(text:GetStringWidth() + 6), 0, 0)
-  UI.Tip(check, label, tip)
+  UI.Tip(check, label, tip, "Click: turn it on or off")
   function check:Sync() self:SetChecked(get() and true or false) end
   check:SetScript("OnClick", function(self)
     PlaySound("igMainMenuOptionCheckBoxOn")
@@ -460,7 +478,7 @@ function UI.Choice(parent, prefix, width, choices, get, set, tip)
   arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
   arrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0)   -- it points to the right: turned downwards
   arrow:SetSize(14, 14)
-  arrow:SetPoint("RIGHT", -4, 0)
+  arrow:SetPoint("RIGHT", -4, -1)             -- letters stand a little below the middle as well
   function button:Sync() self:SetLabel(prefix .. "|cffffd100" .. (current().short or current()[2]) .. "|r") end
   UI.Tip(button, BE.Trim(prefix:gsub(":%s*$", "")), tip, "Click: choose")
   return button
@@ -506,6 +524,7 @@ local function buildPalette()
     fill:SetPoint("TOPLEFT", 2, -2)
     fill:SetPoint("BOTTOMRIGHT", -2, 2)
     fill:SetTexture(color[1], color[2], color[3], 1)
+    UI.Tip(square, "This color", nil, "Click: take it")
   end
   local half = (IN_ROW * SQUARE - 4 - GAP) / 2
   local any = UI.Button(panel, "Any color ...", half, function()
@@ -513,9 +532,10 @@ local function buildPalette()
     anyColor(palette.key)
   end)
   any:SetPoint("BOTTOMLEFT", 8, 8)
+  UI.Tip(any, "Any color", "The color wheel of the game.", "Click: open it")
   local usual = UI.Button(panel, "Default", half, function() pick(nil) end)
   usual:SetPoint("BOTTOMRIGHT", -8, 8)
-  UI.Tip(usual, "Default", "The color it has without a choice of yours.")
+  UI.Tip(usual, "Default", "The color it has without a choice of yours.", "Click: take it")
 end
 
 -- A color to choose, as a small square. key: see BE.COLORS in Core.lua; name: what has this color.
@@ -585,6 +605,7 @@ function UI.EditBox(parent, width, placeholder, onChanged, label)
   box:SetScript("OnTextChanged", function(self)
     local text = self:GetText()
     UI.Show(hint, text == "")
+    if not self:HasFocus() then self:SetCursorPosition(0) end       -- else a text we have set can stay out of sight
     if text ~= self.last then
       self.last = text
       onChanged(text)
@@ -691,9 +712,10 @@ function UI.List(parent, rowHeight, create, update, template)
   bar:SetValueStep(1)
   bar:SetValue(0)
 
+  -- Says why there is nothing in the list. It has a width instead of two edges: between those it would stay on one line.
   local empty = UI.Text(list, "GameFontDisable", "CENTER")
-  empty:SetPoint("LEFT", 20, 0)
-  empty:SetPoint("RIGHT", -20, 0)
+  empty:SetPoint("CENTER")
+  empty:SetSpacing(2)
   list.empty = empty
 
   local function visibleRows()
@@ -752,6 +774,7 @@ function UI.List(parent, rowHeight, create, update, template)
     self.moving = false
     UI.Show(bar, top > 0)
     self.emptyText = emptyText or self.emptyText
+    empty:SetWidth(max(1, (self:GetWidth() or 0) - 40))
     empty:SetText(#data == 0 and self.emptyText or "")
     self:Refresh()
   end
@@ -798,12 +821,13 @@ function UI.Table(parent, columns, y, onHead)
     end
     head.text:SetText(column[1])
     if onHead then
-      head:SetScript("OnClick", function() onHead(i) end)
-      if column.tip then
-        UI.Tip(head, column[1], column.tip, "Click: sort by it")
-        head:SetScript("OnEnter", showTip)
-        head:SetScript("OnLeave", hideTip)
-      end
+      head:SetScript("OnClick", function()
+        PlaySound("igMainMenuOptionCheckBoxOn")
+        onHead(i)
+      end)
+      UI.Tip(head, column[1], column.tip, "Click: sort by it")
+      head:SetScript("OnEnter", showTip)
+      head:SetScript("OnLeave", hideTip)
     else
       head:EnableMouse(false)
     end
@@ -1030,9 +1054,12 @@ function UI.Page(parent, top, columns)
     text:SetPoint("TOPRIGHT", 0, self.y)
     text:SetHeight(height)
     text:SetJustifyV("TOP")
+    text:SetSpacing(2)                      -- a line of letters is 10 high
     self.y = self.y - height - 4
     return text
   end
+  -- Goes on at y, below the columns of UI.Cards.
+  function page:Below(y) self.y, self.used = y, 0 end
   -- The rest of the page. bottom: what is left free below it.
   function page:Fill(widget, bottom)
     self:Break()
@@ -1447,7 +1474,7 @@ function UI.Menu(name, title, width)
   menu:SetWidth(width)
   UI.Skin(menu)
   menu.title = UI.Text(menu, "GameFontNormal")
-  menu.title:SetPoint("TOPLEFT", 10, -8)
+  menu.title:SetPoint("TOPLEFT", 8, -8)
   menu.title:SetText(title)
   menu.bottom = -28
   function menu:Put(button)
@@ -1458,7 +1485,7 @@ function UI.Menu(name, title, width)
     self.bottom = self.bottom - 25
     return button
   end
-  -- Buttons for these entries in the place of those before: { { label, run }, ... }.
+  -- Buttons for these entries in the place of those before: { { label, run, tip and hint if it needs them }, ... }.
   local filled = {}
   function menu:Fill(entries)
     for i, entry in ipairs(entries) do
@@ -1472,6 +1499,8 @@ function UI.Menu(name, title, width)
       end
       button.run = entry[2]
       button:SetLabel(entry[1])
+      button.tipHint = nil
+      UI.Tip(button, entry[1], entry[3], entry[4])
       button:Show()
     end
     for i = #entries + 1, #filled do filled[i]:Hide() end

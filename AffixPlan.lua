@@ -594,7 +594,7 @@ local function createRow(row)
   row.engrave = UI.Button(row, "Engrave", 70, function() askToEngrave({ row.item }) end)
   row.engrave:SetHeight(16)
   row.engrave:SetPoint("TOPRIGHT", -2, -2)
-  UI.Tip(row.engrave, "Engrave", "Engraves this affix on the piece while you wear it. Asks first.")
+  UI.Tip(row.engrave, "Engrave", "Engraves this affix on the piece while you wear it.", "Click: engrave it, it asks before")
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, mouse)
     local item = self.item
@@ -745,11 +745,11 @@ function P.BuildPage(parent, top)
     end, "What the affixes are rated for. Automatic goes by the talent tree with the most points."))
   end
   local clear = UI.Button(page, "Clear marks", 0, askToClear)
-  UI.Tip(clear, "Clear marks", "Empties the wishlist and takes back in what was left out, for this character. Asks first.")
+  UI.Tip(clear, "Clear marks", "Empties the wishlist and takes back in what was left out, for this character.",
+    "Click: clear them, it asks before")
   local engrave = UI.Button(page, "", 0, function()
     if job then stopEngraving() else askToEngrave(items) end
   end)
-  UI.Tip(engrave, "Engrave now", "Engraves the whole plan, piece by piece, while you wear it. Asks first and names the cost. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.")
   local box = UI.EditBox(page, 0, "Search to add a wish", function(text)
     terms = BE.ParseSearch(text)
     BE.After("plan.search", 0.1, function()
@@ -765,14 +765,13 @@ function P.BuildPage(parent, top)
     if browsing or #terms > 0 then stopChoosing() else browsing = true end
     page:Refresh(true)
   end)
-  UI.Tip(browse, "Browse", "Shows every affix your class can use, to choose your wishes from. Click again to go back to the plan.")
   local paste = UI.Button(page, "Paste a list", 0, function()
     stopChoosing()
     page:Refresh(true)
     BE.AffixPaste.Open()
   end)
   UI.Tip(paste, "Paste a list", "Reads a list of affixes from a guide or a chat, one for each line, and makes it your "
-    .. "wishlist. You see first what it has read, and what it has not recognized.")
+    .. "wishlist. You see first what it has read, and what it has not recognized.", "Click: open the window for it")
   page:Put(box)
   page:Put(browse)
   page:Put(paste)
@@ -789,7 +788,18 @@ function P.BuildPage(parent, top)
     local rows, summary, changes
     if choosing then rows, summary = findAffixes(terms) else rows, summary, changes = makePlan() end
     items = choosing and {} or rows
-    browse:SetLabel(choosing and "Done" or "Browse")
+    browse:SetLabel(choosing and "Done" or "Browse affixes")
+    if choosing then
+      UI.Tip(browse, "Done", "Back to your plan. What you have marked is on the wishlist already.", "Click: back to the plan")
+    else
+      UI.Tip(browse, "Browse affixes", "Every affix your class can use, to choose your wishes from.", "Click: show them")
+    end
+    if job then
+      UI.Tip(engrave, "Stop", "Ends it after the piece it is at. What is engraved already stays.", "Click: stop it")
+    else
+      UI.Tip(engrave, "Engrave now", "Engraves the whole plan, piece by piece, while you wear it. Works next to an Enchanted Anvil, "
+        .. "or anywhere with the Toolbelt's Portable Affix-Anvil.", "Click: see the plan and what it costs, it asks before")
+    end
     engrave:SetLabel(job and format("Stop (%d of %d)", job.done, #job.steps)
       or choosing and "Engrave now" or format("Engrave now (%d)", changes))
     engrave:SetActive(job ~= nil or (changes or 0) > 0)

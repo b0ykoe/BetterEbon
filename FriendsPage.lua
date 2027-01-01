@@ -122,37 +122,51 @@ StaticPopupDialogs[REQUEST] = {
 
 -- ---------------------------------------------------------------- menu --
 
+local LINK_TEXT = "Asks your friend, who needs BetterEbon and has to accept, unless you are in that list already. Then you see each "
+  .. "other on every character, with level, class and zone, and are told when the other one comes online."
+local LINK_HINT = "Click: ask your friend"
+
+local KINDS                          -- what the buttons of a row do, below
+
 local function openMenu(person)
   menu = menu or UI.Menu("BetterEbonFriendMenu", "", 180)
   menu:Hide()
   local entries = {}
-  local function add(label, run) entries[#entries + 1] = { label, run } end
+  local function add(label, run, tip, hint) entries[#entries + 1] = { label, run, tip, hint } end
 
   if F.Online(person) then
-    add("Whisper", function() whisper(person) end)
-    add("Invite", function() invite(person) end)
+    add("Whisper", function() whisper(person) end, KINDS.friend.leftTip, KINDS.friend.leftHint)
+    add("Invite", function() invite(person) end, KINDS.friend.rightTip, KINDS.friend.rightHint)
   else
-    add("Look again", function() F.Look(person) end)
+    add("Check if online", function() F.Look(person) end, "Asks for this friend before all the others.", "Click: check now")
   end
   if person.state == "linked" then
-    add("End the link ...", function() StaticPopup_Show("BETTEREBON_FRIEND_UNLINK", F.NameOf(person), nil, person) end)
+    add("End the link ...", function() StaticPopup_Show("BETTEREBON_FRIEND_UNLINK", F.NameOf(person), nil, person) end,
+      "You both stay in each other's list, but no longer hear about other characters.", "Click: end it, it asks before")
   elseif person.state == "asked" then
-    if F.IsPending(person) then add("Take the request back", function() F.TakeBack(person) end) end
+    if F.IsPending(person) then add("Take the request back", function() F.TakeBack(person) end, KINDS.sent.rightTip, KINDS.sent.rightHint) end
   else
-    add("Link friends lists", function() F.Ask(person, true) end)
-    if not person.apart then add("Do not link", function() F.Unlink(person) end) end
+    add("Link friends lists", function() F.Ask(person, true) end, LINK_TEXT, LINK_HINT)
+    if not person.apart then
+      add("Do not link", function() F.Unlink(person) end, "Your friend stays in your list, but without a link: it does not come by "
+        .. "itself any more.", "Click: stay without a link")
+    end
   end
-  add("Nickname ...", function() askText("BETTEREBON_FRIEND_ALIAS", person, person.alias or "") end)
-  add("Note ...", function() askText("BETTEREBON_FRIEND_NOTE", person, person.note or "") end)
+  add("Nickname ...", function() askText("BETTEREBON_FRIEND_ALIAS", person, person.alias or "") end,
+    "What you call this friend. Only you see it.", "Click: write it")
+  add("Note ...", function() askText("BETTEREBON_FRIEND_NOTE", person, person.note or "") end,
+    "Whatever you want to remember about this friend. Only you see it.", "Click: write it")
   if person.state ~= "linked" then         -- a linked friend says it
-    add("Characters ...", function() askText("BETTEREBON_FRIEND_CHARS", person, concat(F.CharsOf(person), ", ")) end)
+    add("Characters ...", function() askText("BETTEREBON_FRIEND_CHARS", person, concat(F.CharsOf(person), ", ")) end,
+      "The other characters of this friend, as far as you know them. A linked friend tells them by itself.", "Click: write them")
   end
   if not F.IsPending(person) or person.kept then
     add("Remove ...", function()
       StaticPopup_Show("BETTEREBON_FRIEND_REMOVE", F.NameOf(person), person.state == "linked"
         and "\n\nYou disappear from the list there as well. To be friends again, one of you has to ask the other one."
         or "", person)
-    end)
+    end, person.state == "linked" and "Takes this friend off your list, and you off theirs." or "Takes this friend off your list.",
+      "Click: remove this friend, it asks before")
   end
   menu:Fill(entries)
   menu.title:SetText(F.NameOf(person))
@@ -271,25 +285,38 @@ local function openMine() BE.OpenPage("characters") end
 
 local function askMyName() askText("BETTEREBON_MY_NAME", nil, F.MyName() or "") end
 
-local KINDS = {
+KINDS = {
   friend = {
     left = "Whisper", onLeft = function(item) whisper(item.person) end,
+    leftTip = "To the character your friend plays right now.", leftHint = "Click: write a message",
     right = "Invite", onRight = function(item) invite(item.person) end,
+    rightTip = "Into your group, with the character your friend plays right now.", rightHint = "Click: invite your friend",
   },
   ask = {
     left = "Accept", onLeft = function(item) F.Accept(item.name) end,
+    leftTip = "You are in each other's list and see each other on every character, except hidden ones.",
+    leftHint = "Click: accept the request",
     right = "Decline", onRight = function(item) F.Decline(item.name) end,
+    rightTip = "They are told so and learn nothing else about you. This character cannot ask again.",
+    rightHint = "Click: decline the request",
   },
   sent = {
     right = "Take back", onRight = function(item) F.TakeBack(item.person) end,
+    rightTip = "Removes the request on both sides. Whoever was in your list before stays there, without a link.",
+    rightHint = "Click: take the request back",
   },
   found = {
     left = "Add", onLeft = function(item) F.Choose(item.name) end,
+    leftTip = "Asks the player there. Once accepted, you see each other on every character.", leftHint = "Click: add this one",
     right = "Cancel", onRight = function() F.Choose() end,
+    rightTip = "Adds nobody and takes away what was found.", rightHint = "Click: cancel",
   },
   me = {
     left = "My name", onLeft = askMyName,
+    leftTip = "What your friends see instead of the character they have added.", leftHint = "Click: change it",
     right = "Characters", onRight = openMine,
+    rightTip = "The page with all of your characters. There you choose which of them your friends see.",
+    rightHint = "Click: open the page",
   },
 }
 
@@ -367,7 +394,7 @@ local function showTip(self)
       or "You are linked automatically as soon as your friend has BetterEbon and this character of yours in the list.",
       0.7, 0.7, 0.7, true)
   end
-  UI.Hint(state and "Click: whisper" or "Click: look again")
+  UI.Hint(state and "Click: whisper" or "Click: check if online")
   if state then UI.Hint("Shift click: invite") end
   UI.Hint("Right click: more")
   GameTooltip:Show()
@@ -412,7 +439,7 @@ local function createRow(row)
   row.left:SetPoint("RIGHT", row.right, "LEFT", -UI.GAP, 0)
   row.link = UI.Button(row, "Link", 60, function() F.Ask(row.item.person, true) end)
   row.link:SetPoint("RIGHT", row.left, "LEFT", -UI.GAP, 0)
-  UI.Tip(row.link, "Link friends lists", "Asks your friend, who needs BetterEbon and has to accept, unless you are in that list already. Then you see each other on every character, with level, class and zone, and are told when the other one comes online.")
+  UI.Tip(row.link, "Link friends lists", LINK_TEXT, LINK_HINT)
   row.state = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
   row.state:SetPoint("RIGHT", row.left, "LEFT", -10, 0)
   row.off = UI.Text(row, "GameFontDisableSmall", "RIGHT")
@@ -441,6 +468,8 @@ local function updateRow(row, item)
   if buttons then
     row.left:SetLabel(kind.left or "")
     row.right:SetLabel(kind.right)
+    UI.Tip(row.left, kind.left, kind.leftTip, kind.leftHint)
+    UI.Tip(row.right, kind.right, kind.rightTip, kind.rightHint)
   end
   UI.Show(row.link, state and not person.state)
   local x = item.header and 6 or 38
@@ -509,11 +538,12 @@ function G.BuildPage(parent, top)
   UI.Tip(add, "Add", "Adds the character whose name you typed, or your target. Or type what a friend has as \"My name\": "
     .. "whoever is online and called that comes up to choose from. If your friend has BetterEbon, a window "
     .. "asks there whether to add you as well. Once accepted, you see each other on every character, with level, class "
-    .. "and zone. If you are in that list already, nobody is asked.")
+    .. "and zone. If you are in that list already, nobody is asked.", "Click: add them")
   local import = page:Put(UI.Button(page, "Add from friends list", 0, F.Import))
-  UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list stays as it is. Those who have BetterEbon and you in their list are linked with you.")
-  local look = page:Put(UI.Button(page, "Look again", 0, function() F.Check() end))
-  UI.Tip(look, "Look again", "Finds out who is online right now. That also happens when you open this page.")
+  UI.Tip(import, "Add from friends list", "Adds everybody on the game's own friends list of this character. That list stays as it is. Those who have BetterEbon and you in their list are linked with you.",
+    "Click: add all of them")
+  local look = page:Put(UI.Button(page, "Check who is online", 0, function() F.Check() end))
+  UI.Tip(look, "Check who is online", "That also happens by itself when you open this page.", "Click: ask for it again")
   page:Put(UI.Check(page, "Tell me who is online", F.Notify, F.SetNotify,
     "A line in the chat when a linked friend comes online, and one after your login with everybody who is."))
   page:Put(UI.Check(page, "Others find me by \"My name\"", F.Findable, F.SetFindable,
@@ -533,7 +563,7 @@ function G.BuildPage(parent, top)
     end
     list:SetData(rows, not reset, "No friend matches. \"Add\" puts the name into your list.")
     look:SetActive(not looking and #F.People() > 0)
-    look:SetLabel(looking and "Looking ..." or "Look again")
+    look:SetLabel(looking and "Checking ..." or "Check who is online")
     status:SetText(all == 0 and "No friends yet. Type a name above, or add everybody from this character's friends list."
       or format("%s%s. All your characters on this realm share this list.", BE.Count(all, "friend"),
       #terms == 0 and format(", %d online", on) or ""))
@@ -608,7 +638,8 @@ local function paintSide()
     local all = UI.Button(side, "Whole list", 80, function() BE.OpenPage("friends") end)
     all:SetHeight(18)
     all:SetPoint("BOTTOMRIGHT", -UI.PAD, 4)
-    UI.Tip(all, "Whole list", "The page \"Friends\": add somebody, see the requests you have sent, and set \"My name\".")
+    UI.Tip(all, "Whole list", "The page \"Friends\": add somebody, see the requests you have sent, and set \"My name\".",
+      "Click: open the page")
   end
   local rows = {}
   local asks, _, online, offline = sorted({})

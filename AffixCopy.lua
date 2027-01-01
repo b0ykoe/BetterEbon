@@ -289,7 +289,8 @@ local function createRow(row)
   row.engrave = UI.Button(row, "Engrave", 70, function() engrave(row.item) end)
   row.engrave:SetHeight(16)
   row.engrave:SetPoint("TOPRIGHT", -2, -2)
-  UI.Tip(row.engrave, "Engrave", "Engraves this affix on the item named below it, for the price below this button.")
+  UI.Tip(row.engrave, "Engrave", "Engraves this affix on the item named below it, for the price below this button.",
+    "Click: engrave it")
   row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   row:SetScript("OnClick", function(self, mouse)
     local item = self.item
@@ -347,7 +348,8 @@ function C.BuildPage(parent, top)
   page:Put(UI.Choice(page, "Use: ", 0, { { false, "rare items" }, { true, "rare and epic" } }, get("epic"), set("epic"),
     "Which gear in your bags may be used for the copies. The cheapest goes first, and never one that is soulbound or has an affix already."))
   local button = page:Put(UI.Button(page, "", 0, function() engrave(nextItem) end))
-  UI.Tip(button, "Engrave next", "Engraves the affix named after \"Next\" on the item named there. One click, one engraving. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.")
+  UI.Tip(button, "Engrave next", "Engraves the affix named after \"Next\" on the item named there. Works next to an Enchanted Anvil, or anywhere with the Toolbelt's Portable Affix-Anvil.",
+    "Click: engrave this one")
   local status = page:Status(2)
   local step = page:Status(1, "GameFontHighlight")
   local list = page:Fill(UI.List(page, 34, createRow, updateRow))

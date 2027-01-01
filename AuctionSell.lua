@@ -500,15 +500,15 @@ local function describe()
   return text
 end
 
--- What the small button beside "Post" does right now.
+-- What the small button beside "Post" does right now: its name, the click, and its tooltip.
 local SIDES = {
-  skip = { "Skip", skip, "Leaves this item out and goes on with the next one you have picked." },
+  skip = { "Skip", skip, "Leaves this item out and goes on with the next one you have picked.", "Click: skip it" },
   none = { "Pick none", function()
     picked = {}
     refresh()
-  end, "Nothing is picked any more." },
+  end, "Takes back the check of every item in the list below.", "Click: pick none" },
   all = { "Pick all", pickAll, "Everything that has a price and brings more than a merchant pays. Then each comes into "
-    .. "the form one after the other, and you post it or skip it." },
+    .. "the form one after the other, and you post it or skip it.", "Click: pick them" },
 }
 
 local function sideNow()
@@ -524,7 +524,7 @@ function paint()
   local does = sideNow()
   side:SetLabel(does[1])
   side:SetActive(not posting)
-  UI.Tip(side, does[1], does[3])
+  UI.Tip(side, does[1], does[3], does[4])
 end
 
 function refresh()
@@ -672,7 +672,8 @@ function L.BuildPage(parent, top)
   status = page:Status(5)
   button = page:Put(UI.Button(page, "Post", 0, post), 3)
   UI.Tip(button, "Post", "Creates the auctions the way the form on the left says. You can still change everything there: "
-    .. "stacks, prices and how long. Of several picked items the next one comes up after that, for a click of its own.")
+    .. "stacks, prices and how long. Of several picked items the next one comes up after that, for a click of its own.",
+    "Click: post this one")
   side = page:Put(UI.Button(page, "", 0, function() sideNow()[2]() end))
   list = page:Fill(UI.List(page, 34, createRow, updateRow))
   page.Refresh = refresh

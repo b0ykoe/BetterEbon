@@ -462,8 +462,11 @@ local function buildDialog()
   dialog.list:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT + UI.LINE)
   dialog.yes = UI.Button(dialog, "", 205, onYes)
   dialog.yes:SetPoint("BOTTOMLEFT", UI.PAD, UI.FOOT)
+  UI.Tip(dialog.yes, "Destroy all", "Destroys every stack of this list, one after the other. Nobody can bring them back.",
+    "Click: destroy them")
   dialog.no = UI.Button(dialog, "Cancel", 205, function() dialog:Hide() end)
   dialog.no:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT)
+  UI.Tip(dialog.no, "Cancel", "Nothing is destroyed, and your marks stay.", "Click: close this window")
 end
 
 function ask()
@@ -502,6 +505,7 @@ function paintButtons()
     button:SetLabel(selling or count > 0 and format("Sell marked (%d)", count) or "Clean up bags")
     button:SetSelected(selling ~= nil or count > 0)
     button:SetActive(not destroying)
+    button.tipTitle = (selling or count > 0) and "Sell marked" or "Clean up bags"
     button.tipHint = selling and "Click: stop" or count > 0 and "Click: sell all of it\nRight click: choose what to sell"
       or "Click: choose what to sell"
   end
@@ -638,7 +642,7 @@ end
 
 function C.BuildPage(parent, top)
   sellPage = buildPage(parent, top, SELL,
-    { "Mark shown", "Marks everything the search and the quality leave in the list, but not what is known to bring more at the "
+    { "Mark all shown", "Marks everything the search and the quality leave in the list, but not what is known to bring more at the "
       .. "auction house.", function(row) return row.each <= row.vendor end },
     { "Sell marked", SELL_TEXT, onSell },
     function()

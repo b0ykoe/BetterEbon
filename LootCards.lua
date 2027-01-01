@@ -90,7 +90,8 @@ local function paint()
     bar.stop = UI.Button(bar, "Stop", 46, function() C.Stop("You turned it off.") end)
     bar.stop:SetHeight(18)
     bar.stop:SetPoint("RIGHT", -44, 0)
-    UI.Tip(bar.stop, "Stop", "Loot cards are yours to choose again, by the \"Card Loot Setting\" you had before.")
+    UI.Tip(bar.stop, "Stop", "Loot cards are yours to choose again, by the \"Card Loot Setting\" you had before.",
+      "Click: stop it")
   end
   if bar then
     bar.text:SetText(format("|cffff6060Disenchanting all|r: %d done, %d left", done, left))
@@ -226,9 +227,9 @@ local function attach()
   button:SetHeight(24)
   button:SetPoint("RIGHT", window.pass, "LEFT", -14, 0)
   UI.Tip(button, "Disenchant all and everything", "Disenchants every choice that waits and every one that comes, until you "
-    .. "stop it or log out: the best piece of each, the others are lost. Upgrades and gear caches, too. It asks before it "
-    .. "starts, and leaves a choice to you if something in it cannot be disenchanted.\n\nThe server's own \"Card Loot "
-    .. "Setting\" keeps upgrades, but only counts for boss loot that is still to come." .. RISK)
+    .. "stop it or log out: the best piece of each, the others are lost. Upgrades and gear caches, too. It "
+    .. "leaves a choice to you if something in it cannot be disenchanted.\n\nThe server's own \"Card Loot "
+    .. "Setting\" keeps upgrades, but only counts for boss loot that is still to come." .. RISK, "Click: begin, it asks before")
   paint()
   if window.pass:IsVisible() then onDealt() end
 end

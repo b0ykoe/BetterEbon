@@ -361,6 +361,7 @@ function paint()
   if not run then rows = BE.Summary.ToFetch() end
   for _, button in pairs(buttons) do
     button:SetLabel(run and "Stop" or format("Pull from bank (%d)", #rows))
+    button:SetActive(run ~= nil or #rows > 0)
     button:SetSelected(run ~= nil or #rows > 0)
     if GameTooltip:IsOwned(button) then showTip(button) end
   end

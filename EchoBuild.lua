@@ -784,6 +784,16 @@ local function setBuild(code)
   E.Refresh(true)
 end
 
+-- code: the build that was there when it was asked about.
+StaticPopupDialogs["BETTEREBON_ECHOES_CLEAR"] = {
+  text = "Forget the echo build for %s?\n\nThe echoes you have stay.",
+  button1 = YES, button2 = NO,
+  OnAccept = function(_, code)
+    if BE.db.echoBuild[owner()] == code then setBuild(nil) end
+  end,
+  timeout = 0, whileDead = 1, hideOnEscape = 1,
+}
+
 -- The one the player turns to begins with a copy, if it has no build yet; both are kept.
 local function setOwn(on)
   local before = owner()
@@ -921,13 +931,14 @@ function E.BuildPage(parent, top)
   local change = page:Put(UI.Button(page, "", 0, function() setChanging(not changing) end))
   local match = page:Put(UI.Button(page, "Match run", 0, function() BE.Match.Open() end))
   local clear = page:Put(UI.Button(page, "", 0, function()
-    if changing then BE.EchoChange.AskToUndo() else setBuild(nil) end
+    if changing then return BE.EchoChange.AskToUndo() end
+    StaticPopup_Show("BETTEREBON_ECHOES_CLEAR", BE.db.echoOwn[character] and "this character" or classPlural(), nil,
+      BE.db.echoBuild[owner()])
   end))
-  UI.Tip(change, "Change build", "Adds single echoes to the build, or takes some out. The build you pasted is kept, so you "
-    .. "can undo it. \"Match run\", the marks and all numbers go by the changed build.")
   UI.Tip(match, "Match run", "Turns echoes the build does not want into new choices, one Orb of Lost Memories "
     .. "and one click each. The buttons above the cards of a choice take what the build needs, or redraw it. "
-    .. "Every step is shown before you click. \"Auto\" on its bar does them by itself, as far as you allow.")
+    .. "Every step is shown before you click. \"Auto\" on its bar does them by itself, as far as you allow.",
+    "Click: show or hide its window")
   local shared = page:Put(UI.Choice(page, "For: ", 0, { { false, classPlural() }, { true, "this character" } },
     function() return BE.db.echoOwn[character] or false end, setOwn,
     "Whose build this is. One for the class is there on all of its characters on this account, with your changes in it, and "
@@ -943,15 +954,19 @@ function E.BuildPage(parent, top)
     change:SetSelected(changing)
     change:SetActive(E.FitsClass())
     match:SetActive(E.FitsClass())
-    clear:SetLabel(changing and "Undo changes" or "Clear")
+    clear:SetLabel(changing and "Undo changes" or "Clear build")
     if changing then
+      UI.Tip(change, "Done", "Back to the list that compares your run with the build. What you have changed is saved already.",
+        "Click: back to the run")
       clear:SetActive(changed > 0)
-      UI.Tip(clear, "Undo changes", "Goes back to the build as you pasted it. It asks once more before.")
+      UI.Tip(clear, "Undo changes", "Goes back to the build as you pasted it.", "Click: undo them, it asks before")
       box.hint:SetText("Search an echo")
     else
+      UI.Tip(change, "Change build", "Adds single echoes to the build, or takes some out. The build you pasted is kept, so you "
+        .. "can undo it. \"Match run\", the marks and all numbers go by the changed build.", "Click: show the list for it")
       clear:SetActive(build ~= nil)
-      UI.Tip(clear, "Clear", format("Forgets the build for %s. What you have changed in it is back when you paste the same "
-        .. "code again.", BE.db.echoOwn[character] and "this character" or classPlural()))
+      UI.Tip(clear, "Clear build", format("Forgets the build for %s. What you have changed in it is back when you paste the same "
+        .. "code again.", BE.db.echoOwn[character] and "this character" or classPlural()), "Click: forget it, it asks before")
       box.hint:SetText(build and "Build saved, paste another one" or "Paste a build code or link")
     end
   end

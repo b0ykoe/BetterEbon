@@ -1227,7 +1227,6 @@ function S.BuildPage(parent, top)
     function(value) change("source", value) end,
     "Which quests are added up. The contracts of the Hero's Call Board can be included before you accept them, to shop ahead."))
   page:Put(BE.Market.QuestScan(page))
-  page:Break()
   local function check(key, label, tip)
     page:Put(UI.Check(page, label,
       function() return cfg[key] end,

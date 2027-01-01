@@ -498,8 +498,8 @@ function X.BuildImport(parent, top, fresh)
   local delete = page:Put(UI.Button(page, "Delete template", 0, function()
     if type(from) == "table" then StaticPopup_Show("BETTEREBON_SHARE_DELETE", from.name, nil, from.name) end
   end))
-  UI.Tip(delete, "Delete template", "Takes the chosen template off the list. It asks before, and what your characters have taken "
-    .. "from it stays.")
+  UI.Tip(delete, "Delete template", "Takes the chosen template off the list. What your characters have taken from it stays.",
+    "Click: delete it, it asks before")
   local status = page:Status(2)
   list = page:Fill(newList(page, function() page:Refresh() end))
 

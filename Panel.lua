@@ -6,7 +6,7 @@
 local _, BE = ...
 local UI = BE.UI
 
-local ipairs, pairs = ipairs, pairs
+local ipairs, pairs, min = ipairs, pairs, math.min
 local lower = string.lower
 
 local WIDTH, HEIGHT = 976, 712     -- as high as the cards for the info bar need
@@ -28,6 +28,7 @@ local function tree(key)
 end
 
 local cards = UI.Cards
+local DIM = "|cff9e9ea8"         -- of what there is to know beside the cards
 
 -- A text below the cards of a column.
 local function remark(page, y, text, column)
@@ -131,10 +132,9 @@ local function buildOptionsPage(top)
     { "Map, chat and tooltips", o.minimap, o.map, o.chat, o.prices, o.friends, o.updates },
     { "While you level", o.always },
   })
-  local setup = UI.Button(page, "Open the setup", 130, function() BE.Setup.Open() end)
-  setup:SetPoint("TOPLEFT", 0, bottom - 4)
-  UI.Tip(setup, "Open the setup", "The questions BetterEbon asks when it runs on an account for the first time. /be setup opens "
-    .. "them, too.")
+  page:Below(bottom - 4)
+  UI.Tip(page:Put(UI.Button(page, "Open the setup", 0, function() BE.Setup.Open() end)), "Open the setup", "The questions "
+    .. "BetterEbon asks when it runs on an account for the first time. /be setup opens them, too.", "Click: open them")
   page.Refresh = page.Sync
   return page
 end
@@ -161,15 +161,15 @@ local function buildTwinkPage(top)
     { "By itself, for this character", o.always },
     { "Echo choices", o.bans, o.stray },
   })
-  local setup = UI.Button(page, "Set up this character", 180, function() BE.Setup.Open("twink") end)
-  setup:SetPoint("TOPLEFT", 0, left - 4)
-  UI.Tip(setup, "Set up this character", "Takes over echoes, banish list, talents, affix wishes, waystones and bars from "
-    .. "another character of yours, a template or a code. It shows first what each part does. /be new opens it, too.")
-  local load = UI.Button(page, "Load action bars", 180, function() BE.Bars.Load() end)
-  load:SetPoint("LEFT", setup, "RIGHT", UI.GAP, 0)
-  UI.Tip(load, "Load action bars", BE.Bars.LOAD_TEXT)
-  remark(page, right, "The rules of the server forbid automation, and nobody has said yet that following a build by itself is "
-    .. "allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.", 2)
+  page:Below(min(left, right) - 4)
+  UI.Tip(page:Put(UI.Button(page, "Set up this character", 0, function() BE.Setup.Open("twink") end)), "Set up this character",
+    "Takes over echoes, banish list, talents, affix wishes, waystones and bars from another character of yours, a template or a "
+      .. "code. It shows first what each part does. /be new opens it, too.", "Click: open it")
+  UI.Tip(page:Put(UI.Button(page, "Load action bars", 0, function() BE.Bars.Load() end)), "Load action bars", BE.Bars.LOAD_TEXT,
+    "Click: load them")
+  page:Break(6)
+  page:Status(2):SetText(DIM .. "The rules of the server forbid automation, and nobody has said yet that following a build by "
+    .. "itself is allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.|r")
   page.Refresh = page.Sync
   return page
 end
@@ -274,13 +274,15 @@ local function buildColorsPage(top)
     },
   })
 
-  remark(page, bottom, "A node has only one ring. If several of these fit, the upper one counts. "
-    .. "Click the square of a card to choose its color.")
-  local reset = UI.Button(page, "Default colors", 180, function()
+  page:Below(bottom - 4)
+  local reset = page:Put(UI.Button(page, "Default colors", 0, function()
     for key in pairs(BE.COLORS) do BE.SetColor(key, nil) end
-  end)
-  reset:SetPoint("BOTTOMLEFT", 0, 0)
-  UI.Tip(reset, "Default colors", "Takes back every color you have chosen. What is turned on or off stays.")
+  end))
+  UI.Tip(reset, "Default colors", "Takes back every color you have chosen. What is turned on or off stays.",
+    "Click: take them back")
+  page:Break()
+  remark(page, page.y, "A node has only one ring. If several of these fit, the upper one counts. "
+    .. "Click the square of a card to choose its color.")
   page.Refresh = page.Sync
   return page
 end
@@ -489,11 +491,11 @@ end
 
 local function buildMenu()
   menu = UI.Menu("BetterEbonMenu", "BetterEbon", 220)
-  local function entry(label, tip, open)
+  local function entry(label, tip, hint, open)
     UI.Tip(menu:Put(UI.Button(menu, label, 0, function()
       menu:Hide()
       open()
-    end)), label, tip)
+    end)), label, tip, hint)
   end
 
   menu.auto = menu:Put(UI.Button(menu, "", 0, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end))
@@ -520,22 +522,22 @@ local function buildMenu()
   UI.Tip(menu.side, "Side window", "A small window with tabs: what is left to do for this character, your waystones, the raids, "
     .. "setups to load again, and messages with notes about players.", "Click: show or hide it")
   menu.bottom = menu.bottom - 6
-  entry("Load action bars", BE.Bars.LOAD_TEXT, function() BE.Bars.Load() end)
+  entry("Load action bars", BE.Bars.LOAD_TEXT, "Click: load them", function() BE.Bars.Load() end)
   entry("Open the Call Board", "The Hero's Call Board. Check contracts or whole areas right in its list.",
-    function() BE.Dock.Open() end)
-  entry("Open the skill tree", "The Soul Ash skill tree. Its search box also finds descriptions.", openTree)
+    "Click: open it", function() BE.Dock.Open() end)
+  entry("Open the skill tree", "The Soul Ash skill tree. Its search box also finds descriptions.", "Click: open it", openTree)
   menu.bottom = menu.bottom - 6
-  entry("Open BetterEbon", "The window with all pages.", function()
+  entry("Open BetterEbon", "The window with all pages.", "Click: open it", function()
     if not (window and window:IsShown()) then toggleWindow() end
   end)
-  entry("Options", "Everything BetterEbon can show or do, to turn on and off.", opener("options"))
+  entry("Options", "Everything BetterEbon can show or do, to turn on and off.", "Click: open the options", opener("options"))
 
   menu.status = UI.Text(menu, "GameFontDisableSmall")
-  menu.status:SetPoint("TOPLEFT", 10, menu.bottom - 2)
-  menu.status:SetSize(200, 24)
+  menu.status:SetPoint("TOPLEFT", 8, menu.bottom - 2)
+  menu.status:SetSize(204, 24)
   menu.status:SetJustifyV("TOP")
   menu:SetHeight(48 - menu.bottom)
-  UI.Version(menu)
+  UI.Version(menu):SetPoint("BOTTOMLEFT", 8, 6)          -- below the edge of the buttons
 
   function menu:Update()
     local on = BE.Board.IsEnabled()

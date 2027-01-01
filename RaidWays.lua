@@ -412,7 +412,7 @@ local function newList(parent, name, state, onPick)
         or place > route.at and "still to come" or route.inside and "you are in it" or "the next one", tip)
     end
     UI.Tip(row.go, raid.name, tip)
-    row.go.tipHint = open and (place and "Click: travel there. Right click: take it off the order"
+    row.go.tipHint = open and (place and "Click: travel there\nRight click: take it off the order"
       or "Click: travel there") or nil
     local color = BE.Color("raidchat")
     row.lit:SetTexture(color[1], color[2], color[3], 0.35)
@@ -471,7 +471,6 @@ function H.BuildPage(parent, top)
       chat[3] .. " Unchecked: nothing in it is highlighted."))
   end
   local status = page:Status()
-  page:Put(W.SideButton(page, "raids"))
   local all = page:Put(allButton(page, 0, refresh))
   local words = page:Put(UI.Button(page, "Default words", 0, function()
     wipe(cfg().words)
@@ -479,6 +478,7 @@ function H.BuildPage(parent, top)
     refresh()
   end))
   UI.Tip(words, "Default words", "Takes back what you have changed in the words of all raids.", "Click: take it back")
+  page:Put(W.SideButton(page, "raids"))
   page:Put(UI.Check(page, "Party, raid: leader only", function() return cfg().leader end, function(on) cfg().leader = on end,
     "In the chat of your party or raid a raid is only highlighted if the leader names it, or says yes when somebody asks "
     .. "\"mc?\". Unchecked: whoever names it. The other chats are not affected."))

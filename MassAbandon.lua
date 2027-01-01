@@ -62,12 +62,15 @@ local function toggleArea(quests)
   changed()
 end
 
--- The quick picks, under the list in every place.
+-- The quick picks in every place: the name of the button, a short one for the quest log, where there is little room, which
+-- quests it takes, and its tooltip.
 local PICKS = {
-  { "All", function() return true end, "Checks every quest of your log." },
-  { "Unfinished", function(quest) return not quest.complete end, "Checks the quests you have not finished yet." },
-  { "Contracts", function(quest) return BE.Board.IsBoardQuest(quest.id) end, "Checks those of the Hero's Call Board." },
-  { "None", function() return false end, "Unchecks every quest." },
+  { "Check all", "All", function() return true end, "Every quest of your log.", "Click: check them" },
+  { "Check unfinished", "Unfinished", function(quest) return not quest.complete end, "The quests you have not finished yet, and no others.",
+    "Click: check them" },
+  { "Check contracts", "Contracts", function(quest) return BE.Board.IsBoardQuest(quest.id) end, "Those of the Hero's Call Board, and no "
+    .. "others.", "Click: check them" },
+  { "Uncheck all", "None", function() return false end, "No quest stays checked.", "Click: uncheck them" },
 }
 
 local function selectWhere(quests, test)
@@ -111,7 +114,8 @@ local function ask()
   StaticPopup_Show("BETTEREBON_ABANDON", BE.Count(#chosen, "checked quest"), table.concat(names, "\n"), chosen)
 end
 
-local ASK_TIP = "Abandons the checked quests. Names them and asks first."
+local ASK_TIP = "Abandons the checked quests, all at once. Their progress and quest items are lost."
+local ASK_HINT = "Click: abandon them, it names them and asks before"
 
 local function askLabel(n)
   return Q.IsAbandoning() and "Abandoning ..." or format("Abandon checked (%d)", n)
@@ -139,12 +143,13 @@ function A.BuildPage(parent, top)
     end)
     row:SetScript("OnEnter", function(self)
       local quest = self.item
-      if not quest or quest.header or not quest.lines then return end
+      if not quest then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(quest.title, 1, 0.82, 0)
-      for _, line in ipairs(quest.lines) do
+      for _, line in ipairs(quest.lines or {}) do
         if line[2] then GameTooltip:AddLine(line[1], 0.4, 1, 0.4) else GameTooltip:AddLine(line[1], 1, 1, 1) end
       end
+      UI.Hint(quest.header and "Click: check or uncheck all of them" or "Click: check or uncheck it")
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -163,10 +168,10 @@ function A.BuildPage(parent, top)
       or item.daily and "|cff60a0ffdaily|r" or "")
   end)
   for _, info in ipairs(PICKS) do
-    UI.Tip(page:Put(UI.Button(page, info[1], 0, function() selectWhere(quests, info[2]) end)), info[1], info[3])
+    UI.Tip(page:Put(UI.Button(page, info[1], 0, function() selectWhere(quests, info[3]) end)), info[1], info[4], info[5])
   end
   local abandon = page:Put(UI.Button(page, "", 0, ask))
-  UI.Tip(abandon, "Abandon checked", ASK_TIP)
+  UI.Tip(abandon, "Abandon checked", ASK_TIP, ASK_HINT)
   page:Fill(list)
 
   function page:Refresh()
@@ -252,9 +257,8 @@ local function dockToMap(WM)
   local function enterCheck(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Mass Abandon", 1, 0.82, 0)
-    GameTooltip:AddLine(self.isArea and "Check or uncheck every quest of this area."
-      or "Check this quest for abandoning.", 1, 1, 1, true)
-    GameTooltip:AddLine("Nothing happens before you click \"Abandon checked\" below the list.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Nothing happens before you click \"Abandon checked\" below the list.", 1, 1, 1, true)
+    UI.Hint(self.isArea and "Click: check or uncheck every quest of this area" or "Click: check or uncheck this quest")
     GameTooltip:Show()
   end
 
@@ -291,13 +295,13 @@ local function dockToMap(WM)
   bar:SetHeight(46)
   local width = 73
   for i, info in ipairs(PICKS) do
-    local button = UI.GameButton(bar, info[1], width, function() selectWhere(found(read(true)), info[2]) end, true)
+    local button = UI.GameButton(bar, info[2], width, function() selectWhere(found(read(true)), info[3]) end, true)
     button:SetPoint("TOPLEFT", (i - 1) * (width + 3), 0)
-    UI.Tip(button, info[1], info[3])
+    UI.Tip(button, info[1], info[4], info[5])
   end
   local abandon = UI.GameButton(bar, "", 4 * width + 9, ask, true)
   abandon:SetPoint("TOPLEFT", 0, -24)
-  UI.Tip(abandon, "Abandon checked", ASK_TIP)
+  UI.Tip(abandon, "Abandon checked", ASK_TIP, ASK_HINT)
 
   local function update()
     if not scroll:IsVisible() then return end

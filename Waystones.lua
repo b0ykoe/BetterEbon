@@ -112,11 +112,11 @@ local function paint()
         end
       end
       if id then
-        row.go:SetLabel(format("|cff909090%d|r   %s", slot + 1, list.long and W.NameOf(id) or shortName(id)))
+        row.go:SetLabel(list.long and W.NameOf(id) or shortName(id))
         UI.Tip(row.go, W.NameOf(id), "Not in combat and not in flight.", "Click: travel there")
         if id ~= before or not row.note:HasFocus() then row.note:SetText(W.NoteOf(id) or "") end
       else
-        row.go:SetLabel(format("|cff909090%d   Empty|r", slot + 1))
+        row.go:SetLabel("|cff909090Empty|r")
         UI.Tip(row.go, "Empty place", places and "You choose its waystone in the Toolbelt." or "The server has not sent your "
           .. "Toolbelt yet.", "Click: open the Toolbelt")
       end
@@ -134,8 +134,12 @@ local function newRows(frame, name, note, long)
     row.go = UI.Button(frame, "", name, function()
       if row.id then W.Travel(slot) else W.OpenBelt() end
     end)
+    row.go.number = UI.Text(row.go, "GameFontDisableSmall", "RIGHT")          -- so that all names begin below each other
+    row.go.number:SetPoint("LEFT", 6, 0)
+    row.go.number:SetWidth(16)
+    row.go.number:SetText(slot + 1)
     row.go.text:ClearAllPoints()               -- like a list, not like a button
-    row.go.text:SetPoint("LEFT", 10, 0)
+    row.go.text:SetPoint("LEFT", 30, 0)
     row.go.text:SetPoint("RIGHT", -6, 0)
     row.go.text:SetHeight(12)
     row.go.text:SetJustifyH("LEFT")

@@ -17,6 +17,7 @@ local format, min, max = string.format, math.min, math.max
 local WIDTH, HEIGHT = 824, 440
 local HEAD = 86             -- above a page: its name, what it is for, and how far we are
 local DELAY = 4             -- seconds after the login
+local OPENS = "Click: open it, this window closes"
 
 -- What the first page sets at once, by the names in BE.Options.
 local SWITCHES = { "contract", "limit", "portals", "info", "craft", "vendor", "auction", "bank", "social" }
@@ -120,7 +121,7 @@ local function buildFriends()
     .. "Nobody else is told about your other characters.")
   local import = page:Put(UI.Button(page, "Add from this character's friends list", 0, F.Import))
   UI.Tip(import, "Add from this character's friends list", "Adds everybody on the game's own friends list of this character. That list "
-    .. "stays as it is. Those who have BetterEbon and you in their list are linked with you.")
+    .. "stays as it is. Those who have BetterEbon and you in their list are linked with you.", "Click: add all of them")
   page:Put(UI.Check(page, "Tell me who is online", F.Notify, F.SetNotify,
     "A line in the chat when a linked friend comes online, and one after your login with everybody who is."))
 
@@ -155,8 +156,10 @@ local function buildReady()
       BE.OpenPage(key)
     end
   end
-  page:Put(UI.Button(page, "Set up this character", 0, function() P.Open("twink") end))
-  page:Put(UI.Button(page, "All options", 0, opener("options")))
+  UI.Tip(page:Put(UI.Button(page, "Set up this character", 0, function() P.Open("twink") end)), "Set up this character", "Takes "
+    .. "over builds, affix wishes, waystones and bars from another character of yours, a template or a code.", "Click: go on with it")
+  UI.Tip(page:Put(UI.Button(page, "All options", 0, opener("options"))), "All options", "Everything BetterEbon can show or do, to "
+    .. "turn on and off.", OPENS)
   return page
 end
 
@@ -183,12 +186,16 @@ local function buildReadyTwink()
   page:Heading("Without a build yet?")
   page:Status(2):SetText("Paste a link of the talent calculator, or a code of the Echo Journal. An echo build is there for all "
     .. "of your characters of the class.")
-  for _, part in ipairs({ { "Talents", "talents" }, { "Echo Build", "echoes" }, { "Action Bars", "bars" },
-      { "Affix Plan", "plan" }, { "Export / Import", "share" }, { "All options", "options" } }) do
-    page:Put(UI.Button(page, part[1], 0, function()
+  for _, part in ipairs({ { "Talents", "talents", "For a link of the talent calculator. Your free points follow it." },
+      { "Echo Build", "echoes", "For a code of the Echo Journal. It compares your run with that build." },
+      { "Action Bars", "bars", "Templates of your bars, to save them and to put them on." },
+      { "Affix Plan", "plan", "Which learned affix belongs on which piece you wear, with your wishlist." },
+      { "Export / Import", "share", "One code or template for the whole setup of a character." },
+      { "All options", "options", "Everything BetterEbon can show or do, to turn on and off." } }) do
+    UI.Tip(page:Put(UI.Button(page, part[1], 0, function()
       window:Hide()
       BE.OpenPage(part[2])
-    end))
+    end)), part[1], part[3], OPENS)
   end
   page:Heading("The next new character")
   page:Put(UI.Check(page, "Ask again when I log in with a new character", BE.Options.asks[3], BE.Options.asks[4],
@@ -243,8 +250,14 @@ local function go(number)
       part:SetTexture(1, 1, 1, 0.12)
     end
   end
-  window.back:SetLabel(number == 1 and "Skip" or "Back")
-  window.next:SetLabel(number == #steps and "Done" or "Next")
+  local first, last = number == 1, number == #steps
+  window.back:SetLabel(first and "Skip" or "Back")
+  UI.Tip(window.back, first and "Skip" or "Back", first and "You can answer these questions later, the lower edge of this window says "
+    .. "how to open it again." or "The step before. What you have chosen stays.", first and "Click: close this window"
+    or "Click: one step back")
+  window.next:SetLabel(last and "Done" or "Next")
+  UI.Tip(window.next, last and "Done" or "Next", "What you have chosen is saved already.", last and "Click: close this window"
+    or "Click: one step on")
   local page = pages[info]
   page:Show()
   if page.Refresh then page:Refresh() else page:Sync() end

@@ -385,6 +385,12 @@ function paint()
   end
   button:SetLabel(label)
   button:SetActive(active)
+  if label == "Search again" then
+    UI.Tip(button, label, "The search was stopped, or the auctions it has found are gone.", "Click: search")
+  else
+    UI.Tip(button, "Buy", "Buys exactly this auction. Then the next one comes up, the cheapest that is within your limits.",
+      "Click: buy this one")
+  end
   list:SetData(rows(), true, deal and (deal.waits and "Looking ..." or "Nothing for sale.") or "")
 end
 
@@ -423,13 +429,12 @@ function B.BuildPage(parent, top)
     renew()
   end, "Leaves out stacks that have more than you still want."))
   UI.Tip(page:Put(UI.Button(page, "Search", 0, function() begin(nameBox:GetText()) end)), "Search",
-    "Looks at every auction of this item. Do it again when some time has gone by.")
+    "Looks at every auction of this item. Do it again when some time has gone by.", "Click: search")
   UI.Tip(page:Put(UI.Button(page, "Next of my quests", 0, startNext)), "Next of my quests",
-    "Looks up the next item of the page \"Quests\" that you have not looked for yet, with the amount you miss.")
+    "Looks up the next item of the page \"Quests\" that you have not looked for yet, with the amount you miss.",
+    "Click: look it up")
   status = page:Status(3)
   button = page:Put(UI.Button(page, "Buy", 0, buy), 2)
-  UI.Tip(button, "Buy", "One click buys exactly this auction. Then the next one comes up, the cheapest that is within "
-    .. "your limits.")
   page:Break()
   list = UI.Table(page, { { "Auctions", x = 6, width = 110 }, { "Each", right = 196, width = 80 },
     { "Buyout", right = 284, width = 80 } }, page.y)

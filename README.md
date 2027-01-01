@@ -271,6 +271,7 @@ Bars and windows can be dragged where you like. Three more bars are only there w
 
 - **Our icon** beside the cross of a window shows or hides our list there, or opens the page that belongs to it.
 - **Point at anything** to read what it does. What a click does is written in green.
+- **A gray button** has nothing to do right now. Point at it to read what it is for.
 - **The gear** at the top of our windows, lists and bars leads to the options, or to the page that belongs there.
 - **A cross** closes a window, or turns a list or a bar off. Its tooltip says how to bring it back.
 
@@ -373,7 +374,7 @@ a wishlist for whatever you craft often, and a search for any recipe with what i
   selected recipe". A click crafts that many. Every character has its own.
 - The search finds recipes of any profession, learned or not, by name or profession. Weapons, armor, gems, glyphs and
   most enchantments are found once you have opened their profession since the login.
-- A search result, a right click on anything in the list, or "Its materials" for the selected recipe shows what it
+- A search result, a right click on anything in the list, or "Show its materials" for the selected recipe shows what it
   needs: how many you have, what is in your bank, which of your other characters have some, what a vendor sells, and
   what the rest costs in the auction house. Set how many you want there, and put it on your wishlist or take it off.
 - A click on a material gets what is missing: out of the bank, from the merchant or in the auction house. A right click
@@ -661,7 +662,7 @@ equipment sets, legendary items, and whatever you right click.
     on the one below the window opens the page.
   - With the vendor of the Toolbelt the button on the page opens that one first.
   - The marks stay for the character: the next one of the same item is marked as well. Nothing is sold without your click.
-  - "Mark shown" marks everything the search and the quality leave in the list, but not what is known to bring more at the
+  - "Mark all shown" marks everything the search and the quality leave in the list, but not what is known to bring more at the
     auction house. "Unmark all" takes all marks back.
   - A merchant keeps only the last 12 things to buy back.
 - **Destroy** lists everything in your bags: what is worth nothing first, then the cheapest. You mark items here in the same way.
@@ -717,7 +718,7 @@ bars. When you log in with a new character, a setup offers to take over the buil
 
 - **The tab "Twink"** of the side window has the next steps.
   A line each for talents, echoes, banishes, affixes and action bars says how far it is, and its button does the next step:
-  "Put in 3" puts your free points into the build, "Engrave 2" engraves the affixes of your plan, "Load" brings the bars up to
+  "Learn 3" puts your free points into the build, "Engrave 2" engraves the affixes of your plan, "Load" brings the bars up to
   date. The button says before what it will do. It is gray when a part is done, or waits for your next levels.
 - The box beside a line lets that go on by itself:
   - Talents: see [Always on](#always-on).
@@ -1077,7 +1078,8 @@ each. A search finds any item over all of them, and "Valuables" lists what in th
   the number of raids with a boss left to loot, for characters of level 80.
 - The game only tells about the character you play. So each one has to be logged in once, and to open the bank once
   for its banks. After that you see what it had at its last logout.
-- "Linked friends see this character" is there, too. "Remove character" takes a deleted one off the list.
+- "Linked friends see this character" is there, too. "Remove character" in the lower right corner takes a
+  deleted one off the list.
 - All of it stays on your computer.
 
 </details>
@@ -1181,8 +1183,8 @@ link their lists, and then you see each other on every character, new ones inclu
 - **Remove:** you disappear from each other's list, at once or, if your friend is offline, as soon as you meet again.
 - "Do not link" in the menu of a right click keeps somebody from being linked automatically. So does
   "End the link".
-- Who is online is asked with hidden addon messages: after your login, when you open the page, with "Look again", and
-  after a loading screen if the last time was more than 5 minutes ago. So a friend who logs off can stay "online" until
+- Who is online is asked with hidden addon messages: after your login, when you open the page, with "Check who is online",
+  and after a loading screen if the last time was more than 5 minutes ago. So a friend who logs off can stay "online" until
   then. Friends in your group need no question.
 - **Names:** "My name" at the top of the list is what you want to be called, on all your characters and realms. Linked
   friends see it, and so does whoever you ask. Without one they see the character they have added. "Nickname ..." in the

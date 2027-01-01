@@ -212,6 +212,14 @@ local function createNode(row)
     selected = self.item
     page:Refresh(true)
   end)
+  row:SetScript("OnEnter", function(self)
+    if not self.item then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.item.name, 1, 0.82, 0)
+    UI.Hint("Click: show its ranks")
+    GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function updateNode(row, entry)
@@ -278,8 +286,10 @@ function R.BuildPage(parent, top)
     page:Refresh(true)
   end, "Rank:"))
   box:SetMaxLetters(4)
-  page:Put(UI.Button(page, "10 ranks less", 0, function() page.SetRank(page.rank - STEP) end))
-  page:Put(UI.Button(page, "10 ranks more", 0, function() page.SetRank(page.rank + STEP) end))
+  UI.Tip(page:Put(UI.Button(page, "10 ranks less", 0, function() page.SetRank(page.rank - STEP) end)), "10 ranks less",
+    "Lowers the number in the box \"Rank\". Nothing is learned or taken back by that.", "Click: show 10 ranks less")
+  UI.Tip(page:Put(UI.Button(page, "10 ranks more", 0, function() page.SetRank(page.rank + STEP) end)), "10 ranks more",
+    "Raises the number in the box \"Rank\". Nothing is learned by that.", "Click: show 10 ranks more")
   page:Put(UI.Choice(page, "Show: ", 0, BELOW, function() return BE.db.tree.below end, function(value)
     BE.db.tree.below = value
     page:Refresh(true)

@@ -72,7 +72,7 @@ function D.BuildSettings(parent, top)
 
   page:Heading("Current instance")
   check("instance", "Accept automatically", 1, "Dungeon and raid contracts for the instance you are in.")
-  delay("instanceDelay", "", 1, "Wait before accepting",
+  delay("instanceDelay", "When: ", 1, "Wait before accepting",
     "How long you have to be in the instance before its contracts are accepted. Leave sooner, and nothing was accepted. Every loading screen starts the wait again.")
   leave("instanceLeave",
     "What happens to unfinished contracts of an instance you walk out of. Dying and running back does not count as leaving.")
@@ -146,13 +146,17 @@ local function createListRow(row)
   end)
   row:SetScript("OnEnter", function(self)
     local quest = self.item
-    if not quest or not quest.objectives then return end
+    if not quest then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(quest.title or "", 1, 0.82, 0)
-    GameTooltip:AddLine(quest.objectives, 1, 1, 1, true)
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("Rewards", 1, 0.82, 0)
-    for _, reward in ipairs(BE.Board.REWARDS) do
+    GameTooltip:SetText(quest.title or "?", 1, 0.82, 0)
+    if quest.objectives then
+      GameTooltip:AddLine(quest.objectives, 1, 1, 1, true)
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Rewards", 1, 0.82, 0)
+    else
+      GameTooltip:AddLine("Not offered now.", 1, 1, 1)
+    end
+    for _, reward in ipairs(quest.objectives and BE.Board.REWARDS or {}) do
       local amount = BE.Board.RewardAmount(quest, reward.field)
       if amount > 0 then
         local line
@@ -167,6 +171,7 @@ local function createListRow(row)
         GameTooltip:AddLine(line, 1, 1, 1)
       end
     end
+    UI.Hint("Click: check or uncheck it")
     GameTooltip:Show()
   end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -236,9 +241,10 @@ function D.BuildCustom(parent, top)
   end
   local all = page:Put(UI.Button(page, "Check all shown", 0, function() setShown(true) end))
   local none = page:Put(UI.Button(page, "Uncheck all shown", 0, function() setShown(false) end))
-  UI.Tip(none, "Uncheck all shown", "Takes every contract the list shows right now off your Custom List.")
+  UI.Tip(none, "Uncheck all shown", "Takes every contract the list shows right now off your Custom List.",
+    "Click: uncheck them")
   UI.Tip(all, "Check all shown", "Puts every contract the list shows right now on your Custom List, except those that "
-    .. "cost gold. Checked contracts are accepted by themselves while the mode is Custom.")
+    .. "cost gold. Checked contracts are accepted by themselves while the mode is Custom.", "Click: check them")
   local count = page:Put(UI.Text(page, "GameFontHighlightSmall"), page.columns - page.used)
   count:SetHeight(22)
   local list = page:Fill(UI.List(page, 34, createListRow, updateListRow))
@@ -361,9 +367,9 @@ end
 
 local function addStatus() GameTooltip:AddLine("Status: " .. BE.Board.Status(), 0.7, 0.7, 0.7, true) end
 
-local function barButton(label, width, onClick, title, tip)
+local function barButton(label, width, onClick, title, tip, hint)
   local button = UI.GameButton(bar, label, width, onClick)
-  UI.Tip(button, title, tip)
+  UI.Tip(button, title, tip, hint or "Click: show or hide this page")
   button.tipAnchor, button.tipMore = "ANCHOR_TOP", addStatus
   return button
 end
@@ -371,9 +377,8 @@ end
 local function buildBar()
   bar = CreateFrame("Frame", "BetterEbonBoardBar", UIParent)
   bar.auto = barButton("", 84, function() BE.Board.SetEnabled(not BE.Board.IsEnabled()) end,
-    "AutoHeroBoard", "Accepts and turns in contracts by your settings.")
+    "AutoHeroBoard", "Accepts and turns in contracts by your settings.", "Click: turn it on or off")
   bar.auto:SetPoint("TOPLEFT", 6, -5)
-  bar.auto.tipHint = "Click: turn it on or off"
   bar.settings = barButton("Settings", 76, function() togglePage("settings") end,
     "Settings", "Current instance, current area, custom list, turning in.")
   bar.settings:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
@@ -445,13 +450,13 @@ end
 local function enterCheck(self)
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText("Custom List", 1, 0.82, 0)
-  GameTooltip:AddLine(self.isGroup and "Check or uncheck every contract of this group."
-    or "Checked contracts are accepted and turned in automatically.", 1, 1, 1, true)
+  GameTooltip:AddLine("Checked contracts are accepted and turned in automatically.", 1, 1, 1, true)
   if cfg().mode ~= "custom" and not cfg().alsoCustom then
     GameTooltip:AddLine("Set the mode to Custom in the settings to use the list.", 1, 0.56, 0.25, true)
   elseif not BE.Board.IsEnabled() then
     GameTooltip:AddLine("AutoHeroBoard is off.", 1, 0.56, 0.25, true)
   end
+  UI.Hint(self.isGroup and "Click: check or uncheck every contract of this group" or "Click: check or uncheck this contract")
   GameTooltip:Show()
 end
 

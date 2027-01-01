@@ -1141,10 +1141,10 @@ function B.BuildPage(parent, top)
   UI.Tip(back, "Undo", "Puts back what was on your bars before the last template, and which bars there were, for this "
     .. "specialization. Another click "
     .. "changes it again. Macros that were made stay in your macro list.", "Click: change your bars back")
-  local delete = page:Put(UI.Button(page, "Delete", 0, function()
+  local delete = page:Put(UI.Button(page, "Delete template", 0, function()
     if find(chosen) then StaticPopup_Show("BETTEREBON_BARS_DELETE", chosen, nil, chosen) end
   end))
-  UI.Tip(delete, "Delete", "Takes this template off the list. It asks before, and your bars stay as they are.")
+  UI.Tip(delete, "Delete template", "Takes this template off the list. Your bars stay as they are.", "Click: delete it, it asks before")
 
   name = UI.EditBox(page, 0, "Name of a new template", function() end)
   name:SetMaxLetters(LETTERS)

@@ -60,13 +60,15 @@ local function toggleWays(button)
   if ways and ways:IsShown() then return ways:Hide() end
   ways = ways or UI.Menu("BetterEbonWaystones", "Waystones", 300)
   local entries = {}
-  local function add(label, run) entries[#entries + 1] = { label, run } end
+  local function add(label, run, tip, hint) entries[#entries + 1] = { label, run, tip, hint } end
   for _, stone in ipairs(BE.Ways.List()) do
     add(stone.note and format("%s |cffffd100%s|r", stone.name:match("^[^,]+"), stone.note) or stone.name,
-      function() BE.Ways.Travel(stone.slot) end)
+      function() BE.Ways.Travel(stone.slot) end, "Not in combat and not in flight.", "Click: travel there")
   end
-  add("|cffffd100Write notes|r", function() BE.OpenPage("ways") end)
-  add("|cff909090Choose them in the Toolbelt|r", BE.Ways.OpenBelt)
+  add("|cffffd100Write notes|r", function() BE.OpenPage("ways") end, "A note for each waystone, for example what you go there for.",
+    "Click: open the page")
+  add("|cff909090Choose them in the Toolbelt|r", BE.Ways.OpenBelt, "The server keeps which waystones these are.",
+    "Click: open the Toolbelt")
   ways:Fill(entries)
   ways:ClearAllPoints()
   if BE.Info.IsBottom() then

@@ -15,8 +15,9 @@ local format, match, gsub, sort = string.format, string.match, string.gsub, tabl
 
 local INNER = 800           -- the width of a page, see Panel.lua
 local HEAD = 52             -- the name of the page above our tabs, see there as well
-local TOP = HEAD + 2 * UI.LINE        -- of a view: below the tabs and the filters
-local VIEW = 451            -- the height of one, see there again
+local TABS = UI.LINE + 6    -- the tabs below that, as on the other pages
+local TOP = HEAD + TABS + UI.LINE     -- of a view: below the tabs and the filters
+local VIEW = 557            -- the height of one: that of the window without its title, all of this and the edge below
 local LIVE = 5              -- seconds after a gain until the open page shows it
 local WHEN = "%b %d, %H:%M"
 
@@ -337,7 +338,7 @@ local function buildOverview()
   end))
   UI.Tip(anew, "New session",
     "Starts to count \"this session\" from zero, for example to measure one way of playing. Nothing is lost, "
-      .. "the session so far moves to the others.")
+      .. "the session so far moves to the others.", "Click: begin a new one")
   local tiles = {}
   for i, key in ipairs(TILES) do tiles[i] = createTile(page, key) end
   local below = -TILE - 8
@@ -1028,16 +1029,16 @@ local function buildLeveling()
   facts:SetWidth(INNER - LIST - 10)
   facts:SetHeight(28)
   facts:SetJustifyV("TOP")
-  local chart = BE.Charts.New(page, INNER - LIST - 10, 344)
+  local chart = BE.Charts.New(page, INNER - LIST - 10, VIEW - 107)
   chart:SetPoint("TOPLEFT", LIST + 10, -52)
   local columns, step = {}, (INNER - LIST - 80) / 8
   local note = UI.Text(page, "GameFontDisableSmall")
-  note:SetPoint("TOPLEFT", LIST + 10, -404)
+  note:SetPoint("TOPLEFT", LIST + 10, 47 - VIEW)
   note:SetText("Levels\nThis run\nAverage")
   note:SetSpacing(3)
   for i = 1, 8 do
     columns[i] = UI.Text(page, "GameFontHighlightSmall", "RIGHT")
-    columns[i]:SetPoint("TOPRIGHT", page, "TOPLEFT", LIST + 80 + i * step, -404)
+    columns[i]:SetPoint("TOPRIGHT", page, "TOPLEFT", LIST + 80 + i * step, 47 - VIEW)
     columns[i]:SetSpacing(3)
   end
 
@@ -1250,7 +1251,7 @@ end
 
 local SHOWN = { { "traded", "what you traded" }, { "prices", "every price" } }
 local COURSES = { session = 30, today = 30, week = 7, month = 30, all = 90 }       -- days in the graph
-local ROWS = 188                    -- the height of the list
+local ROWS = 238                    -- the height of the list
 local MOST = 500                    -- items in it
 local PAID = { KINDS[2][2], KINDS[2][3], KINDS[2][4] }
 local GOT = { KINDS[3][2], KINDS[3][3], KINDS[3][4] }
@@ -1726,18 +1727,19 @@ function G.BuildPage(parent, top)
   root:SetAllPoints()
   root.foot, root.inner = parent.foot, parent.inner
   root:Hide()
-  local labels, first, second = {}, top, top + UI.LINE
+  local labels, first, second = {}, top, top + TABS
   for i, info in ipairs(VIEWS) do labels[i] = info[1] end
   tabs = UI.Tabs(root, first, INNER, labels, open)
-  forgetButton = UI.Button(root, "Delete character", 120, function()
+  forgetButton = UI.Button(root, "Delete statistics", 120, function()
     local char = S.Chars()[who]
     if not char then return end
     local dialog = StaticPopup_Show("BETTEREBON_STATS_FORGET", char.name or "?")
     if dialog then dialog.data = who end
   end)
   forgetButton:SetPoint("TOPRIGHT", -UI.PAD, -14)         -- beside the name of the page
-  UI.Tip(forgetButton, "Delete character",
-    "Deletes the statistics of this character, for example after you have deleted the character. Asks first.")
+  UI.Tip(forgetButton, "Delete statistics",
+    "Everything that was counted for the chosen character, for example after you have deleted the character itself.",
+    "Click: delete them, it asks before")
   -- the first two columns of the grid of the views
   local cell = floor((INNER - 4 * UI.GAP) / 5)
   whoButton = UI.Choice(root, "Who: ", cell, WHO, function() return who end, function(value)

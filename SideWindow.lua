@@ -75,7 +75,7 @@ local function build()
   tabs = UI.Tabs(window, UI.TOP, window.inner, labels, function(number) open(ORDER[number]) end, icons)
   names = UI.Button(window, "Aa", 26, function() D.SetNames(not D.HasNames()) end)
   names:SetHeight(18)
-  names:SetPoint("TOPRIGHT", -UI.PAD, -UI.TOP)
+  names:SetPoint("TOPRIGHT", -UI.PAD, -UI.TOP - 2)         -- in the middle of the row of tabs, which is 4 higher
   UI.Tip(names, "Names on the tabs", "Off: icons only. Point at one to see its name.", "Click: turn them on or off")
   D.SetNames(D.HasNames())
 end

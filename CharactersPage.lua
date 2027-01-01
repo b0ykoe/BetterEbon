@@ -29,7 +29,7 @@ local LOCKED = "Your account has not unlocked it yet."
 local NO_COLOR = { r = 0.35, g = 0.35, b = 0.38 }       -- the client does not know the item yet
 local GRAY = "|cff909090"
 
-local page, list, detail, forget, box, results, valuables
+local page, list, detail, box, results, valuables
 local terms = {}            -- what is searched for
 local valuing = false       -- the list shows what could be sold, and for how much
 local lit                   -- the items of the bag the mouse is on; the others are dimmed
@@ -570,6 +570,11 @@ local function createDetail(parent)
     "Friends you are linked with see its name, level and class, and when it is online. Off: they do not even learn that "
       .. "it is yours.")
   box.share:SetPoint("LEFT", box.note, "RIGHT", 14, 0)
+  box.forget = UI.Button(box, "Remove character", 130, function()
+    local dialog = StaticPopup_Show("BETTEREBON_CHAR_FORGET", chosen().name)
+    if dialog then dialog.data = selected end
+  end)
+  box.forget:SetPoint("BOTTOMRIGHT", -UI.PAD, 8)
   return box
 end
 
@@ -580,6 +585,11 @@ local function paintDetail()
   detail.seen:SetText(seenText(char))
   detail.run:SetText(runText(char))
   detail.tabs:Select(view)
+  local other = char ~= C.Mine()
+  detail.forget:SetActive(other)
+  UI.Tip(detail.forget, "Remove character", other and "Takes this character off the list, for example after you have deleted it."
+    or "You are playing this one, so it stays on the list.")
+  detail.forget.tipHint = other and "Click: remove it, it asks before" or nil
   UI.Show(detail.gear, view == 1)
   UI.Show(detail.place, view > 1 and view < RAIDS)
   UI.Show(detail.raids, view == RAIDS)
@@ -599,7 +609,6 @@ local function paintDetail()
   end
   UI.Show(detail.share, friendOf(char))
   if friendOf(char) then detail.share:Sync() end
-  UI.Show(forget, char ~= C.Mine())
 end
 
 -- -------------------------------------------------------------- search --
@@ -795,7 +804,6 @@ function G.Refresh()
   UI.Show(detail, not searching)
   UI.Show(results, searching)
   if searching then
-    forget:Hide()
     if valuing then return paintValuables() end
     return paintResults()
   end
@@ -827,6 +835,14 @@ end
 
 function G.BuildPage(parent, top)
   page = UI.Page(parent, top)
+  box = page:Put(UI.EditBox(page, 0, "Search an item on all characters", function(text)
+    terms = BE.ParseSearch(text)
+    BE.Once("chars.search", 0.2, G.Refresh)
+  end), 2)
+  valuables = page:Put(UI.Button(page, "Valuables", 0, function()
+    valuing = not valuing
+    G.Refresh()
+  end))
   page.status = page:Status()
   results = page:Fill(UI.List(page, 34, createFound, paintFound))
   results:Hide()
@@ -837,21 +853,6 @@ function G.BuildPage(parent, top)
   detail:SetPoint("BOTTOMLEFT")
   detail:SetPoint("BOTTOMRIGHT")
   detail:SetHeight(DETAIL)
-  forget = UI.Button(page, "Remove character", 130, function()
-    local dialog = StaticPopup_Show("BETTEREBON_CHAR_FORGET", chosen().name)
-    if dialog then dialog.data = selected end
-  end)
-  forget:SetPoint("TOPRIGHT", 0, top - 5)                 -- beside the name of the page, above what it is for
-  box = UI.EditBox(page, 210, "Search an item on all characters", function(text)
-    terms = BE.ParseSearch(text)
-    BE.Once("chars.search", 0.2, G.Refresh)
-  end)
-  box:SetPoint("RIGHT", forget, "LEFT", -UI.GAP, 0)
-  valuables = UI.Button(page, "Valuables", 90, function()
-    valuing = not valuing
-    G.Refresh()
-  end)
-  valuables:SetPoint("RIGHT", box, "LEFT", -UI.GAP, 0)
   UI.Tip(valuables, "Valuables", "What in the bags and banks of all your characters would bring more at the auction "
     .. "house than at a merchant, the most valuable first, and where it is. The prices are those of your searches and "
     .. "scans there.\n\nBound items are left out. Rare items without a price stand at the end.",
@@ -859,8 +860,6 @@ function G.BuildPage(parent, top)
   BE.Summary.Watch(function()                             -- new prices
     if valuing then BE.Once("chars.worth", 0.3, G.Refresh) end
   end)
-  UI.Tip(forget, "Remove character",
-    "Takes the chosen character off this list, for example after you have deleted it. Asks first.")
 
   page.Refresh = G.Refresh
   function page:OnClose() detail.note:ClearFocus() end

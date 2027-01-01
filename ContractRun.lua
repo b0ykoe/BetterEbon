@@ -565,12 +565,31 @@ local function buildEnter()
   enter:SetFrameStrata("HIGH")
   enter:SetAttribute("type", "click")
   enter:SetAttribute("clickbutton", LFDDungeonReadyDialogEnterDungeonButton)
-  UI.Skin(enter, 0.38, 0.15, 0.53, 1, 0.45)
+  local function dress(hover)                        -- like a button of ours that is selected
+    local r, g, b = UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3]
+    UI.Skin(enter, r * 0.55, g * 0.55, b * 0.55, 1, 0.32)
+    if hover then enter:SetBackdropBorderColor(r, g, b, 1) end
+  end
+  dress()
   local text = UI.Text(enter, "GameFontHighlightSmall", "CENTER")
   text:SetPoint("CENTER")
   text:SetText("Enter")
-  enter:SetScript("OnEnter", function(self) self:SetBackdropColor(0.52, 0.21, 0.73, 1) end)
-  enter:SetScript("OnLeave", function(self) self:SetBackdropColor(0.38, 0.15, 0.53, 1) end)
+  enter:SetScript("OnEnter", function(self)
+    dress(true)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Enter", 1, 0.82, 0)
+    GameTooltip:AddLine("The Dungeon Finder has found a group. The same as \"Enter Dungeon\" in its own window.", 1, 1, 1, true)
+    UI.Hint("Click: go in")
+    GameTooltip:Show()
+  end)
+  enter:SetScript("OnLeave", function()
+    dress()
+    GameTooltip:Hide()
+  end)
+  enter:SetScript("OnHide", function(self)           -- it goes away under the mouse with the click
+    dress()
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end)
   enter:Hide()
 end
 
@@ -613,24 +632,26 @@ local function build()
   bar.go:SetPoint("BOTTOMLEFT", 8, 6)
   bar.auto = UI.Button(bar, "", 62, toggleAuto)
   bar.auto:SetPoint("LEFT", bar.go, "RIGHT", UI.GAP, 0)
-  UI.Tip(bar.auto, "Auto",
-    "Searches and leaves by itself until you are in the dungeon of your contract. You only click \"Enter\" for each invitation. Click again to stop.")
   bar.take = UI.Button(bar, "", 136, function()
     stopAuto("you stay here.")
     BE.Board.TakeAnyway()
   end)
   bar.take:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
   UI.Tip(bar.take, "Accept them anyway",
-    "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.")
+    "Accepts the Hero's Call Board contracts of this dungeon, although your Spirit Healer's contract is for another one. Only for this visit.",
+    "Click: accept them")
   bar.tier = UI.Choice(bar, "Tier: ", 136, tiers, function() return wanted or held end, pickTier,
     "The difficulty of the next dungeon, the same as in the Dungeon Finder. The bar searches at exactly this one, without the question of the finder. It cannot be changed while you search or while Auto runs.")
   bar.tier:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)      -- in the place of the one above, which is only for inside
 end
 
+local HINTS = { leave = "Click: leave the dungeon", cancel = "Click: give it up", again = "Click: go in", search = "Click: search" }
+
 local function setStep(step, label, active, tip)
   bar.step = step
   bar.go:SetLabel(label)
   bar.go:SetActive(active)
+  bar.go.tipHint = tip and HINTS[step]
   UI.Tip(bar.go, label, tip)
 end
 
@@ -677,6 +698,8 @@ local function paint(contract, where)
   bar.auto:SetLabel(auto and "Stop" or "Auto")
   bar.auto:SetSelected(auto)
   bar.auto:SetActive(auto or (possible ~= false and canSearch()))
+  UI.Tip(bar.auto, auto and "Stop" or "Auto", "Searches and leaves by itself until you are in the dungeon of your contract. You only "
+    .. "click \"Enter\" for each invitation.", auto and "Click: stop it" or "Click: start it")
 
   local mode, answer = GetLFGMode()
   local rest, free = BE.Limit.Wait()

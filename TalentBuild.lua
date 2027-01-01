@@ -391,6 +391,17 @@ BE.Share.Add({ key = "talents", name = "Talents", icon = "Interface\\Icons\\Abil
 
 -- -------------------------------------------------------------- change --
 
+StaticPopupDialogs["BETTEREBON_TALENTS_CLEAR"] = {
+  text = "Forget the talent build of %s?\n\nThe talents you have learned stay.",
+  button1 = YES, button2 = NO,
+  OnAccept = function(_, number)
+    local own = BE.db.talents[character]
+    if own then own[number] = nil end
+    changed()
+  end,
+  timeout = 0, whileDead = 1, hideOnEscape = 1,
+}
+
 StaticPopupDialogs["BETTEREBON_TALENTS"] = {
   text = "Change your talents to the build?\n\n%s\n%s",
   button1 = YES, button2 = NO,
@@ -555,13 +566,13 @@ function T.BuildPage(parent, top)
   end)
   page:Put(box, max(1, page.columns - 2))
   UI.Tip(page:Put(UI.Button(page, "Open talents", 0, function() ToggleTalentFrame() end)), "Open talents",
-    "The talent window of the server.")
-  local clear = page:Put(UI.Button(page, "Clear", 0, function()
-    local own, number = BE.db.talents[character], spec()
-    if own and number then own[number] = nil end
-    changed()
+    "The talent window of the server.", "Click: show or hide it")
+  local clear = page:Put(UI.Button(page, "Clear build", 0, function()
+    local number = spec()
+    if number then StaticPopup_Show("BETTEREBON_TALENTS_CLEAR", specName(number), nil, number) end
   end))
-  UI.Tip(clear, "Clear", "Forgets the build of this specialization. The talents you have learned stay.")
+  UI.Tip(clear, "Clear build", "Forgets the build of this specialization. The talents you have learned stay.",
+    "Click: forget it, it asks before")
 
   local button = page:Put(UI.Button(page, "", 0, press))
   function button:tipMore()
@@ -651,7 +662,7 @@ local function lookShort()
     item.text = points(state.wrong) .. " not in the build"
     item.label, item.run, item.hint = "Change", press, "take them back, it asks before"
   elseif #state.steps > 0 then
-    item.label, item.run, item.now, item.hint = "Put in " .. #state.steps, press, true, "learn them"
+    item.label, item.run, item.now, item.hint = "Learn " .. #state.steps, press, true, "learn them"
     item.more = "Now: " .. describe(state, 12) .. "."
   elseif state.have == state.build.total then
     item.text, item.done = "All " .. points(state.build.total) .. " are in", true

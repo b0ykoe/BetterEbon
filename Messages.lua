@@ -413,6 +413,7 @@ local function buildFill()
   UI.Tip(fill.post, "Post", "Once. The values are kept for the next time.", "Click, or Enter: post it")
   local cancel = UI.Button(fill, "Cancel", half, function() fill:Hide() end)
   cancel:SetPoint("LEFT", fill.post, "RIGHT", UI.GAP, 0)
+  UI.Tip(cancel, "Cancel", "Nothing is posted. What you have typed is kept for the next time.", "Click: close this window")
   function fill:Refresh()
     local vars = varsOf(self.message)
     local _, why = look(self.message)
@@ -658,7 +659,7 @@ local function newPlayerButtons(parent, width)
   local target = UI.Button(parent, "Add target", width, addTarget)
   UI.Tip(target, "Add target", "The player you have targeted.", "Click: add them")
   local clear = UI.Button(parent, "Clear list", width, function() StaticPopup_Show("BETTEREBON_MESSAGES_CLEAR") end)
-  UI.Tip(clear, "Clear list", "For the next run: takes everybody off the list. It asks before.", "Click: clear it")
+  UI.Tip(clear, "Clear list", "For the next run: takes everybody off the list.", "Click: clear it, it asks before")
   function clear:Paint() self:SetActive(#cfg().players > 0) end
   return group, target, clear
 end
@@ -706,6 +707,14 @@ function M.BuildPage(parent, top)
     row.line:SetPoint("RIGHT", -6, 0)
     row.line:SetHeight(12)
     row:SetScript("OnClick", function(self) choose(self.item) end)
+    row:SetScript("OnEnter", function(self)
+      if not self.item then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(nameOf(self.item), 1, 0.82, 0)
+      UI.Hint("Click: change it below")
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end, function(row, message)
     paintPost(row.post, message, message.ask and #varsOf(message) > 0 and "Post ..." or "Post")
     row.name:SetText(nameOf(message))
@@ -741,10 +750,10 @@ function M.BuildPage(parent, top)
     paint()
   end, "A small window asks for the values of its variables each time you post it. A right click on its button opens that window "
     .. "in any case, and so does a click as long as a value is missing."))
-  local delete = part(UI.Button(page, "Delete", 0, function()
+  local delete = part(UI.Button(page, "Delete message", 0, function()
     if chosen then StaticPopup_Show("BETTEREBON_MESSAGES_DELETE", nameOf(chosen), nil, chosen) end
   end))
-  UI.Tip(delete, "Delete", "\"Default messages\" brings back those that were there from the start.", "Click: delete it, it asks "
+  UI.Tip(delete, "Delete message", "\"Default messages\" brings back those that were there from the start.", "Click: delete it, it asks "
     .. "before")
   page.text = part(UI.TextBox(page, 0, BOX, "What to post, for example: Starting in {minutes}", function(text)
     if not chosen then return end

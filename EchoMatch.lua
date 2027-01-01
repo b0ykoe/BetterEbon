@@ -695,13 +695,19 @@ local function newButton(frame, press)
   return button
 end
 
+-- What a click does, in the words of the button.
+local function stepHint(step)
+  local text = step.label:gsub(" %(.-%)$", "")          -- without its numbers
+  return "Click: " .. text:sub(1, 1):lower() .. text:sub(2)
+end
+
 local function paintButton(button, frame, step, busy)
   button:SetFrameLevel(frame:GetFrameLevel() + 12)         -- above the card, which rises under the mouse
   button:SetLabel(step.label)
   button.note:SetText(step.note or "")
   button:SetSelected(step.wanted)
   button:SetActive(step.run ~= nil and not busy)
-  UI.Tip(button, step.label, step.text)
+  UI.Tip(button, step.label, step.text, stepHint(step))
   if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end
 end
 
@@ -801,6 +807,8 @@ local function paintWindow(state, busy)
   window.next:SetText(busy and "|cff909090Waiting for the server ...|r" or forget and forget.text or why)
   window.button:SetLabel(forget and forget.label or "Nothing to do")
   window.button:SetActive(forget ~= nil and not busy)
+  window.button.tipHint = forget and stepHint(forget)
+  UI.Tip(window.button, forget and forget.label or "Nothing to do", forget and forget.text or why)
   window:Show()
 end
 
@@ -837,12 +845,12 @@ local function buildBar()
   bar.text:SetHeight(12)
   bar.auto = UI.Button(bar, "", 62, toggleAuto)
   bar.auto:SetPoint("BOTTOMLEFT", 8, 51)
-  UI.Tip(bar.auto, "Auto", "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
+  bar.auto.tip = "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
     .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. A souvenir and the choice of your "
     .. "specialization are left to you. So is a choice where nothing fits, unless you check the box below.\n\nIt stops when "
     .. "the build is complete, when it has spent what you allow, when you take a step yourself or change the build, or with "
     .. "another click. With that box checked, a complete build only ends it at level 80. It goes on in a fight. Should the "
-    .. "server not answer there, it waits until that is over." .. BE.Always.RISK)
+    .. "server not answer there, it waits until that is over." .. BE.Always.RISK
   bar.orbs = limitBox("orbs", "Orbs", 80, "So many Orbs of Lost Memories \"Auto\" may spend each time you start it, to forget "
     .. "echoes and to redraw what comes for them.")
   bar.orbs:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
@@ -868,6 +876,7 @@ local function paintBar()
   local limited = auto ~= nil
   bar.auto:SetLabel(auto and "Stop" or "Auto")
   bar.auto:SetSelected(auto)
+  UI.Tip(bar.auto, auto and "Stop" or "Auto", bar.auto.tip, auto and "Click: stop it" or "Click: start it")
   bar.stray:Sync()
   bar.ban:Sync()
   UI.Show(bar.orbs, not limited)

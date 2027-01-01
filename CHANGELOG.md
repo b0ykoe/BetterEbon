@@ -3,6 +3,34 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.30.1 - not released yet
+
+### Changed
+- Every button now says in its tooltip what a click does, in green, and whether it asks before. Many had no tooltip, or one without
+  that line. A gray button still says what it is for. The same goes for boxes, for the rows of lists and for the menus of friends and
+  waystones.
+- Buttons for the same thing have the same name everywhere, and the name says what it is about: "Check all" and "Uncheck all" in Mass
+  Abandon, "Mark all shown" in Clean Up Bags, "Clear build" for talents and echoes, "Delete template", "Delete message", "Delete
+  statistics", "Browse affixes", "Show its materials" in the craft list, "Check who is online" for friends, and "Learn 3" for talents
+  in the Twink helper.
+- "Clear build" for talents and echoes asks before.
+- Characters: the search and "Valuables" are above the table, like on the other pages. "Remove character" is in the lower right corner
+  of the character it is about.
+- Statistics: the charts and lists use the whole height of the window.
+- Waystones: the numbers have a column of their own, so all names begin below each other.
+- AutoHeroBoard: the choice beside "Accept automatically" says what it is for.
+- "Pull from bank" is gray when there is nothing to take.
+
+### Fixed
+- The buttons below the cards of "Options", "Twink helper" and "Colors" stood out of line and had sizes of their own.
+- A long text in an empty list was cut off. It now goes on in the next line.
+- A button lost its light under the mouse when its name changed after a click.
+- Gray buttons in the windows of the game did not show their tooltip.
+- The last date below a chart ran over its edge.
+- The heads of a table that can be sorted by a click all say so now.
+- "Enter" on the bar of the contract has the color you have chosen for our windows.
+- Boxes for a text could look empty until you clicked into them: the notes of your waystones, and the words a raid goes by.
+
 ## 1.30.0 - 2027-01-01
 
 ### Added

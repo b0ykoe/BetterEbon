@@ -20,10 +20,16 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
 - The BetterEbon window has one entry at the left side for each topic, in the groups Quests, Character, Account and
   BetterEbon. What belongs together is one topic with tabs, never two entries, and a page that gets too full is split into
   tabs as well (the maintainer, 2026-12-31).
-- Controls of a page are placed with its grid (`page:Put`, `page:Break`, `page:Heading`, `page:Fill`), never with
-  positions of their own. A new option is a card on the page "Options" that says what it does (`listOptions` in
-  `Panel.lua`); if a new player should decide about it, `Setup.lua` shows the same card. A new mark or color gets an
-  entry in `BE.COLORS` and a card on the page "Colors".
+- Controls of a page are placed with its grid (`page:Put`, `page:Break`, `page:Heading`, `page:Fill`, and `page:Below` for
+  what comes below the cards), never with positions of their own. A new option is a card on the page "Options" that says
+  what it does (`listOptions` in `Panel.lua`); if a new player should decide about it, `Setup.lua` shows the same card. A
+  new mark or color gets an entry in `BE.COLORS` and a card on the page "Colors".
+- Every button says what it does (the maintainer has asked for it, 2027-01-01). Its label names the action and what it is for
+  ("Delete template", not "Delete"), and the same action has the same words everywhere. Its tooltip (`UI.Tip`) has the label as
+  its title, what it is in white and "Click: ..." in green; if it asks before, that line says so. A label that changes takes its
+  tooltip along. Whatever else can be clicked, like a row, a box or an entry of a menu, has the "Click: ..." line as well. A button
+  that can do nothing right now is gray, and hides its "Click: ..." by itself.
+- Whatever deletes a build, a template, a message, a list or a character of the player asks before.
 - `/reload` is enough to load changed and new files.
 - The rules of the server forbid bots, scripts and automation (project-ebonhold.com/rules). The maintainer has
   stated (2026-12-26) that Ebonhold allows the auto mode of the contract bar (`ContractRun.lua`): searching in the

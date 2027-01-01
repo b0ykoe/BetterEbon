@@ -400,9 +400,10 @@ local function build()
     field:Focus()
   end))
   UI.Tip(use, "Use as wishlist", "Makes this list the wishlist of your affix plan: its affixes get their places first. What "
-    .. "else is on the wishlist is taken off, what you have left out of the plan stays out. Nothing is engraved by that.")
-  UI.Tip(add, "Add to wishlist", "Puts these affixes on the wishlist, too, and keeps what is on it.")
-  UI.Tip(clear, "Clear text", "Empties the box to paste another list. Your wishlist stays as it is.")
+    .. "else is on the wishlist is taken off, what you have left out of the plan stays out. Nothing is engraved by that.",
+    "Click: make it your wishlist")
+  UI.Tip(add, "Add to wishlist", "Puts these affixes on the wishlist, too, and keeps what is on it.", "Click: add them")
+  UI.Tip(clear, "Clear text", "Empties the box to paste another list. Your wishlist stays as it is.", "Click: empty it")
   page:Show()
   window:SetScript("OnHide", function() BE.Cancel("affixlist.read") end)
 end

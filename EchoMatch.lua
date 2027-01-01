@@ -787,8 +787,7 @@ end
 -- Whether it decides about a souvenir, for the same two.
 M.SOUVENIR_TEXT = "A souvenir is an echo of your last finished build, with three hidden cards beside it. \"Auto\" keeps it if your "
   .. "build needs it or if it is an upgrade. Any other it gives up for the three cards, without asking you.\n\nA souvenir that is "
-  .. "given up is lost for this run, and only comes back once that build is finished again.\n\n|cffff9040The rules of the server "
-  .. "forbid automation. This is newer than what the GMs have looked at so far. Use it at your own risk.|r"
+  .. "given up is lost for this run, and only comes back once that build is finished again." .. BE.Always.RISK
 function M.TakesSouvenirs() return settings().souvenir end
 function M.SetTakesSouvenirs(value)
   settings().souvenir = value
@@ -800,8 +799,7 @@ M.SPEC_TEXT = "Once in a run every card stands for a specialization. \"Auto\" ta
   .. "of, mandatory ones first. If a souvenir hides these cards, it gives that up without asking, even if your build needs it: a "
   .. "specialization brings more than one echo.\n\nIt waits for you if the souvenir is mandatory, if two specializations are equal, "
   .. "or if your build needs none or avoids the echo on the card.\n\nThe choice holds for the whole run."
-  .. "\n\n|cffff9040The rules of the server forbid automation. This is newer than what the GMs have looked at so far. Use it at your "
-  .. "own risk.|r"
+  .. BE.Always.RISK
 function M.TakesSpec() return settings().spec end
 function M.SetTakesSpec(value)
   settings().spec = value

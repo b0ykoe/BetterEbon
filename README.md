@@ -95,7 +95,7 @@ None of them runs before you turn it on or start it, and BetterEbon works withou
 | --- | --- | --- |
 | [AutoHeroBoard](#autoheroboard) | accepts and turns in contracts | does that without a click for each contract, as long as it is on |
 | "Auto" of the [contract bar](#contract-bar) | searches in the Dungeon Finder and leaves a wrong dungeon | repeats that until the right one comes; only "Enter" is yours |
-| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes, also in a fight. Three options are newer than the assessment of the GMs: it can give up souvenirs, choose the specialization, and hide the cards meanwhile | decides for you and spends Orbs and rerolls, as many as you allow |
+| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes, also in a fight. With a box for each, it also gives up souvenirs and chooses the specialization, and it can hide the cards meanwhile | decides for you and spends Orbs and rerolls, as many as you allow |
 | [Auto banish](#echo-draws) | banishes echoes that come up often and are not in your build | uses up banishes without a click, while "Auto" of Match run is on |
 | ["Disenchant all"](#loot-cards) | disenchants the loot cards of every choice that waits | one click and one question for any number of choices |
 | [Always on](#always-on) | puts new talent points into your build | spends them without a click, also after a logout |
@@ -896,8 +896,8 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
 - "Hide this session", on the same bar, keeps the cards off your screen while "Auto" runs. It chooses all the same, and the chat says
   what it takes, gives up or banishes. The cards come up when it is your turn, and when "Auto" ends.
   It stays like this until you click again, reload or log out.
-- The rules of the server forbid automation. The GMs found "Auto" fine so far, in a first assessment that is not final. "Decide
-  about souvenirs", "Choose the specialization" and "Hide this session" are newer than that. Use it at your own risk.
+- The rules of the server forbid automation. The GMs found "Auto" with all of these options fine so far, in a first assessment that
+  is not final. Use it at your own risk.
 - "For" says whose build it is: all characters of your class share one, or this character has its own. Both are kept, so
   you can go back and forth. It stays saved, so there is no need to paste it again after a relog.
 

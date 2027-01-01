@@ -50,7 +50,7 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
     whenever two are equal (the maintainer, 2027-01-01). For that it gives up the souvenir in front of them even if the
     build needs it, as the mark above the cards has it, but not a mandatory one. All three boxes are off at first. "Hide
     this session" keeps the cards off the screen while it runs, but never when it is the player's turn (the maintainer,
-    2027-01-01). These last three are newer than the assessment of the GMs.
+    2027-01-01). The GMs found these fine so far as well (the maintainer, 2027-01-01).
   - "Disenchant all" for loot cards (`LootCards.lua`): the maintainer wants it to take all and everything, upgrades and
     gear caches included (2026-12-31). It asks once before it starts and names both, shows a bar with "Stop" as long as it
     runs, and leaves a choice to the player if something in it can not be disenchanted.

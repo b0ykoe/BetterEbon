@@ -3,6 +3,12 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.35.1 - 2027-01-01
+
+### Changed
+- Match run: the GMs found "Decide about souvenirs", "Choose the specialization" and "Hide this session" fine so far as well. Their
+  tooltips and the readme say so now. It is not a final answer.
+
 ## 1.35.0 - 2027-01-01
 
 ### Added

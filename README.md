@@ -85,8 +85,9 @@ contracts.
 
 > [!WARNING]
 > BetterEbon is not an official addon of Ebonhold, and the [rules of the server](https://project-ebonhold.com/rules) forbid bots,
-> scripts and automation. Some functions do several steps without a click for each, so they could count as that. **I am going to
-> have the Ebonhold team check them. That is still open:** until then, use them at your own risk, or leave them off.
+> scripts and automation. Some functions do several steps without a click for each, so they could count as that. **I have talked to
+> the GMs, and their first assessment was that everything is fine so far (January 1, 2027). That is not a final answer:** it can
+> still change, so use them at your own risk, or leave them off.
 
 None of them runs before you turn it on or start it, and BetterEbon works without them: you do the same steps by hand then.
 
@@ -121,7 +122,7 @@ several that do the same, or a part of it:
 | **Material Grabber** | select a recipe and click "Grab materials": it counts what is in your bags, pulls what is missing from your Personal, Extended and Warband Bank, and tells you what you still need | "Pull from bank" of the [Quest Summary](#quest-summary), and the [Craft list](#craft-list) |
 
 So functions like these are common on Ebonhold. That alone does not make them allowed: only the Ebonhold team can say that, and that is
-why I am going to ask them.
+why I have asked them. Their answer so far is at the top of this section.
 
 **What BetterEbon does differently** is how it is built. It aims for a clean, simple structure, and I try to make every feature as easy
 and simple to use as I can, while you can still configure it to the bone:
@@ -587,7 +588,8 @@ waiting already. "Disenchant all" takes all and everything, **upgrades and gear 
 - It sets the server's setting to "Always choose" while it runs, and brings yours back afterwards, after a logout with
   your next login.
 - "Skip Card Animations" below the cards makes it a good deal faster.
-- The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+- The rules of the server forbid automation. The GMs found this fine so far, in a first assessment that is not final. Use it at your
+  own risk.
 
 </details>
 
@@ -780,7 +782,8 @@ have no build.
 - It stays on for this character until you turn it off, also after a reload or a logout. The chat names what it learns.
 - It never takes a talent point back. That is yours.
 - Echoes are not a part of it: "Auto" of "Match run" is started by hand, see [Echo Build](#echo-build).
-- The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+- The rules of the server forbid automation. The GMs found this fine so far, in a first assessment that is not final. Use it at your
+  own risk.
 
 ### Talents
 
@@ -870,15 +873,19 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
 - "Auto", on the bar that comes up with "Match run", does these steps by itself: it takes what your build needs, then
   upgrades, redraws other choices, and forgets what is wrong or overflow. "Orbs" and "Rerolls" beside it say how many it
   may spend each time you start it. While it runs, the bar counts its hits: the cards it took because your build needs
-  them or as an upgrade. It leaves a souvenir and the choice of your specialization to you, and a choice where
-  nothing fits once it may not redraw any more. It stops when the build is complete, when the Orbs you allowed are spent
-  at level 80, or when you take a step yourself or change the build, and it is off after a reload.
+  them or as an upgrade, but not one that is no better than the echo it has just forgotten for it. It leaves a souvenir and
+  the choice of your specialization to you, and a choice where nothing fits once it may not redraw any more. It stops when
+  the build is complete, when the Orbs you allowed are spent at level 80, or when you take a step yourself or change the
+  build, and it is off after a reload.
+- "Stop on next hit", on the same bar, lets "Auto" go on until it has taken the next of those cards, and stops it then. Another
+  click takes that back. "Stop" ends it at once, even when it has just forgotten an echo and has no card for it yet.
 - "Auto" goes on in a fight. Should the server not answer there, it waits until the fight is over and goes on then. The box beside
   "Echoes" in the Twink helper (`/be twink`) turns it on and off as well.
 - "Take the best card when nothing fits", on the same bar and on the page "Twink Helper", is for leveling: "Auto" then takes
   the card of the highest quality instead of waiting for you, and goes on up to level 80 even once your build is complete.
   With 0 Orbs it only takes cards and forgets nothing. Cards your build avoids are still left to you.
-- The rules of the server forbid automation, and nobody has said yet that "Auto" is allowed. Use it at your own risk.
+- The rules of the server forbid automation. The GMs found "Auto" fine so far, in a first assessment that is not final. Use it at your
+  own risk.
 - "For" says whose build it is: all characters of your class share one, or this character has its own. Both are kept, so
   you can go back and forth. It stays saved, so there is no need to paste it again after a relog.
 
@@ -912,7 +919,8 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
     are left alone.
   - It is off until you check it, here or on the bar of "Match run", for each character. "Export / Import" takes the numbers
     to another character of the class, so that it does not begin at nothing.
-  - The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at your own risk.
+  - The rules of the server forbid automation. The GMs found this fine so far, in a first assessment that is not final. Use it at
+    your own risk.
 - Without that it only counts. Nothing is banished without you.
 
 </details>
@@ -1373,7 +1381,7 @@ Most of BetterEbon waits for your click. These things do not, once you have star
 | ⚠️ [Auto banish](#echo-draws) banishes what comes up often and is not in your build, while that runs | you check it for a character | you uncheck it |
 | ⚠️ ["Disenchant all"](#loot-cards) for your loot cards | a click and a question | "Stop", or your bags are full |
 
-⚠️ **At your own risk:** nobody has said yet that these four are allowed, see
+⚠️ **At your own risk:** the GMs found these four fine so far, in a first assessment that is not final, see
 [Could this count as automation?](#could-this-count-as-automation). Without them every step has a button.
 
 ## What leaves your computer

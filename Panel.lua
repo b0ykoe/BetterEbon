@@ -168,8 +168,7 @@ local function buildTwinkPage(top)
   UI.Tip(page:Put(UI.Button(page, "Load action bars", 0, function() BE.Bars.Load() end)), "Load action bars", BE.Bars.LOAD_TEXT,
     "Click: load them")
   page:Break(6)
-  page:Status(2):SetText(DIM .. "The rules of the server forbid automation, and nobody has said yet that following a build by "
-    .. "itself is allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.|r")
+  page:Status(2):SetText(DIM .. BE.Always.RULES .. " Without it, the Twink helper has a button for each next step.|r")
   page.Refresh = page.Sync
   return page
 end

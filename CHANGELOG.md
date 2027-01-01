@@ -3,6 +3,17 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.32.0 - 2027-01-01
+
+### Added
+- Match run: "Stop on next hit" on its bar. "Auto" goes on until it has taken the next card your build needs, or an upgrade, and
+  stops then, not between forgetting an echo and the card for it. Another click takes it back.
+
+### Changed
+- Match run: a card that is no better than the echo "Auto" has just forgotten for it no longer counts as a hit.
+- The functions that do steps by themselves now say in their tooltips, like the readme, what the GMs think of them: fine so far, in a
+  first assessment that is not final. Using them is still at your own risk.
+
 ## 1.31.1 - 2027-01-01
 
 ### Fixed

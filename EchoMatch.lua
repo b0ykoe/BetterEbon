@@ -59,10 +59,10 @@ local waiting               -- the step the server has not answered yet: { done,
                             -- fight = it was done in one
 local counted               -- the list of echoes from when the last choice was on the table
 local bar                   -- what the auto mode may spend, and the button that starts and stops it
-local auto                  -- while it runs: { orbs, rerolls, hits, waits, rests, scene, unfolded, spared }; the first two are what
-                            -- it may still spend, hits the cards it took for the build, waits says what it waits for, rests
-                            -- is true after a step without an answer until the fight is over, the others are choices it has
-                            -- seen. spared = the one where a banish did not work
+local auto                  -- while it runs: { orbs, rerolls, hits, once, waits, rests, scene, unfolded, spared }; the first two are
+                            -- what it may still spend, hits the cards it took for the build, once is true if the next of them
+                            -- ends it, waits says what it waits for, rests is true after a step without an answer until the fight
+                            -- is over, the others are choices it has seen. spared = the one where a banish did not work
 local acting = false        -- true while the auto mode does a step, not the player
 local given                 -- { key, quality, missing } of an echo of the build that was forgotten to get it better, until its
                             -- place is filled again. missing = how many the build was missing before that
@@ -99,9 +99,9 @@ end
 -- A step: { label, text, wanted, note, run(), done(), reveal, recount, asks }. Without run() its button only says why
 -- there is none. The note stands above the button. asks: it only brings up a question of the server's UI, so there is no
 -- answer to wait for. recount: it takes an echo away, so the list is asked for again. spends: "orbs" or "rerolls", one.
--- gives: it forgets an echo of the build, see given. falls: takes something worse for its place than what was there.
--- stray: takes a card the build has no use for, so it is no hit of the auto mode. banish: neither is that. must: for an echo
--- the player has marked as mandatory, it goes before all others.
+-- gives: it forgets an echo of the build, see given. falls: takes something worse for its place than what was there. even: takes
+-- nothing better than that, so it is no hit of the auto mode. stray: takes a card the build has no use for, no hit either, nor is
+-- banish. must: for an echo the player has marked as mandatory, it goes before all others.
 
 local function areFolded()
   local frame = _G.ProjectEbonholdPerkFrame
@@ -302,10 +302,10 @@ local function specSteps(choice, state)
   return steps
 end
 
--- Whether the build needs this card, but would be worse off with it than with the echo that was given up for it. What is
--- mandatory counts in any quality.
-local function isWorse(card, echo)
-  return given ~= nil and card.quality < given.quality and not echo.must and not E.HasPlaceFor(echo, card.quality)
+-- Whether the build needs this card, but is no better off with it than with the echo that was given up for it. What is mandatory
+-- counts in any quality.
+local function isNoGain(card, echo)
+  return given ~= nil and card.quality <= given.quality and not echo.must and not E.HasPlaceFor(echo, card.quality)
 end
 
 -- What the button above each card does, by the card's place in the choice. hidden: the one above the hidden cards.
@@ -319,7 +319,8 @@ local function cardSteps(choice, state)
     local echo = state.byKey[E.KeyOf(card.spellId)]
     if echo and echo.missing > 0 and not state.avoided[card.spellId] then
       steps[i] = neededStep(card, i, echo)
-      if isWorse(card, echo) then
+      steps[i].even = isNoGain(card, echo)
+      if steps[i].even and card.quality < given.quality then
         steps[i].falls, falls = true, true
         steps[i].text = format("%s You gave up %s that was %s.", steps[i].text,
           given.key == E.KeyOf(card.spellId) and "one" or "another echo", E.QualityName(given.quality))
@@ -500,7 +501,10 @@ local function isWaiting()
   local now = GetTime()
   if not waiting.free and waiting.done() then
     waiting.free, waiting.list = now + SETTLE, listNow()
-    if waiting.hit and auto then auto.hits = auto.hits + 1 end
+    if waiting.hit and auto then
+      auto.hits = auto.hits + 1
+      if auto.once then stopAuto("That was the hit you wanted it to stop on.") end
+    end
     BE.After("match.wait", SETTLE, refresh)          -- also when it is settled before: the rerolls left may come later
     if waiting.reveal then BE.After("match.reveal", REVEAL, reveal) end
     if waiting.recount and service().RequestGrantedPerks then service().RequestGrantedPerks() end
@@ -543,8 +547,8 @@ local function act(step, shown, byItself)
       if step.banish then BE.Print(step.text) end
       if step.gives then given = step.gives end
       waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER,
-        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.banish), banish = step.banish,
-        fight = InCombatLockdown() }
+        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.even or step.banish),
+        banish = step.banish, fight = InCombatLockdown() }
       BE.After("match.wait", ANSWER, refresh)
     end
   end
@@ -843,7 +847,16 @@ end
 local function showHelp()
   GameTooltip:SetText("Match run", 1, 0.82, 0)
   GameTooltip:AddLine("\"Auto\" does the steps of \"Match run\" by itself, until it has spent what you allow here. A hit "
-    .. "is a card it took because your build needs it, or as an upgrade.", 1, 1, 1, true)
+    .. "is a card it took because your build needs it, or as an upgrade. One that is no better than the echo it has just forgotten "
+    .. "for it is none.", 1, 1, 1, true)
+end
+
+-- Whether "Auto" stops with its next hit; each start begins without.
+local function toggleOnce(button)
+  if not auto then return end
+  auto.once = not auto.once
+  refresh()
+  if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end         -- its "Click: ..." has changed
 end
 
 -- A box for how many of something the auto mode may spend; empty is none.
@@ -889,6 +902,8 @@ local function buildBar()
   bar.ban = UI.Check(bar, "Auto banish what comes up most", BE.Draws.BansItself, BE.Draws.SetBansItself,
     BE.Draws.BAN_TEXT .. BE.Always.RISK)
   bar.ban:SetPoint("BOTTOMLEFT", 8, 5)
+  bar.once = UI.Button(bar, "Stop on next hit", 112, toggleOnce)
+  bar.once:SetPoint("BOTTOMRIGHT", -8, 5)
 end
 
 local function paintBar()
@@ -900,13 +915,19 @@ local function paintBar()
   UI.Tip(bar.auto, auto and "Stop" or "Auto", bar.auto.tip, auto and "Click: stop it" or "Click: start it")
   bar.stray:Sync()
   bar.ban:Sync()
+  bar.once:SetActive(auto)
+  bar.once:SetSelected(auto and auto.once)
+  UI.Tip(bar.once, "Stop on next hit", "\"Auto\" goes on until it has taken the next card your build needs, or an upgrade, and stops "
+    .. "then. So it does not end between forgetting an echo and the card for it. It can stop before that, for example when it has "
+    .. "spent what you allow.", auto and auto.once and "Click: go on after the next hit" or "Click: stop on the next hit")
   UI.Show(bar.orbs, not limited)
   UI.Show(bar.rerolls, not limited)
   UI.Show(bar.state, limited)
   if auto then
     bar.text:SetText(format("|cff40ff40%s|r, left to spend: %s, %s", hitsOf(auto.hits),
       BE.Count(auto.orbs, "Orb"), BE.Count(auto.rerolls, "reroll")))
-    bar.state:SetText(auto.waits and "|cffffd100" .. auto.waits .. "|r" or "Matching your run ...")
+    bar.state:SetText(auto.waits and "|cffffd100" .. auto.waits .. "|r"
+      or auto.once and "Matching your run until the next hit ..." or "Matching your run ...")
   else
     bar.text:SetText("|cffffd100Match run|r by itself, for at most:")
   end

@@ -19,8 +19,10 @@ local character
 
 A.TEXT = "Every new talent point goes into your talent build while you level, without a click. It never takes a point back, "
   .. "and does nothing where you have no build. It stays on for this character until you turn it off."
-A.RISK = "\n\n|cffff9040The rules of the server forbid automation, and nobody has said yet that this is allowed. Use it at "
-  .. "your own risk.|r"
+-- What Ebonhold says about the functions that do steps by themselves. It is the same for all of them.
+A.RULES = "The rules of the server forbid automation. The GMs found this fine so far, in a first assessment that is not final. Use "
+  .. "it at your own risk."
+A.RISK = "\n\n|cffff9040" .. A.RULES .. "|r"
 
 function A.Add(part) parts[#parts + 1] = part end
 

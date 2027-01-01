@@ -38,8 +38,9 @@ is the addon folder itself: `Interface/AddOns/BetterEbon`. It builds on the serv
   click for each auction bought and for each item posted; only the price scan goes on by itself, because it spends
   nothing (2026-12-27). At a merchant one click sells every stack the player has marked before (`CleanUp.lua`). It
   destroys the marked ones all at once as well, but only after a window that lists every one of them and asks (2026-12-31).
-  There are four other exceptions. Nobody has said that Ebonhold allows them, so their tooltips and the readme say that as
-  well. The first two are started by hand and do not survive a `/reload`, the others are off until the player turns them on:
+  There are four other exceptions. The GMs found everything fine so far, in a first assessment that is not final (the
+  maintainer, 2027-01-01). The tooltips (`RULES` in `AlwaysOn.lua`) and the readme say just that, and not that it is allowed.
+  The first two are started by hand and do not survive a `/reload`, the others are off until the player turns them on:
   - The auto mode of "Match run" (`EchoMatch.lua`): the maintainer has decided on it (2026-12-29) because other addons
     have one, too. It spends no more Orbs and rerolls than the player has set, leaves souvenirs and the specialization to
     the player, and stops when the player takes a step. If the player checks the box for it, it also takes the best card
@@ -153,8 +154,9 @@ details". So a new feature needs
 - a row in "I want to ...", and one in the tables of "Where is what" that it shows up in
 - its own section under "Features": how to open it, two or three sentences, and the details folded
 - a row in "What goes on by itself" if it does anything without a click, and in "What leaves your computer" if it sends anything
-- a row in "Could this count as automation?" if it does several steps without a click for each. The maintainer is going to have
-  the Ebonhold team check all of these (2026-12-31); once there is an answer, that section and the tooltips have to say it
+- a row in "Could this count as automation?" if it does several steps without a click for each. The GMs found
+  everything fine so far, in a first assessment that is not final (the maintainer, 2027-01-01). A new function is not covered
+  by that. Once there is a final answer, that section and the tooltips have to say it
 - a second look at "Your data never leaves the Ebonhold server" if it sends anything: that has to stay true
 - its slash command under "Commands"
 

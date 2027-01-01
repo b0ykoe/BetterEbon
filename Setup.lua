@@ -172,8 +172,7 @@ local function buildLeveling()
   local left = UI.Cards(page, 1, { { "At the side of the screen", o.side }, { "By itself", o.always, o.follow } })
   local right = UI.Cards(page, 2, { { "Echo choices", o.bans, o.stray }, { "Bars", o.contract } })
   page.y = min(left, right)
-  page:Status(3):SetText("The rules of the server forbid automation, and nobody has said yet that following a build by itself "
-    .. "is allowed. Use it at your own risk. Without it, the Twink helper has a button for each next step.")
+  page:Status(3):SetText(BE.Always.RULES .. " Without it, the Twink helper has a button for each next step.")
   return page
 end
 

@@ -1,7 +1,7 @@
--- BetterEbon - Clean Up Bags: sells or destroys what the player has marked.
+-- BetterEbon - Clean Up Bags: sells, destroys or breaks down what the player has marked.
 --
--- Two pages with the same list. A click marks an item, for this character and for good: the next one of it is marked as
--- well. It is marked either to be sold or to be destroyed, never both.
+-- Three pages with the same list. A click marks an item, for this character and for good: the next one of it is marked as
+-- well. It is marked for one of the three, never for two.
 --
 -- "Sell" lists what a merchant buys. There, one click sells every marked stack, one after the other, from the page or from
 -- the button below his window. Both say before what that is.
@@ -9,7 +9,10 @@
 -- "Destroy" lists everything, what is worth nothing first. One click opens a window with all that is marked, and only its
 -- button destroys it, exactly what it has named. If the bags or the marks have changed meanwhile, it asks again.
 --
--- reasonOf() says what is protected: neither page offers it, and there is no way around that here. Everything is looked at
+-- "Break Down" lists what this character can mill, prospect or disenchant. BreakDown.lua knows what that is, and has the
+-- button that does it; the list, the marks and what is protected are from here.
+--
+-- reasonOf() says what is protected: no page offers it, and there is no way around that here. Everything is looked at
 -- once more right before it is sold or destroyed.
 
 local _, BE = ...
@@ -22,7 +25,11 @@ local match, lower, format = string.match, string.lower, string.format
 local max, min, sort = math.max, math.min, table.sort
 local GetItemInfo, GetContainerItemLink, GetContainerItemInfo = GetItemInfo, GetContainerItemLink, GetContainerItemInfo
 
-local SELL, DESTROY, KEEP = 1, 2, -1    -- the marks of the player
+local SELL, DESTROY, BREAK, KEEP = 1, 2, 3, -1      -- the marks of the player
+local MARKED = { [SELL] = "marked to be sold", [DESTROY] = "marked to be destroyed", [BREAK] = "marked to be broken down" }
+local HINTS = { [SELL] = "Click: mark it, to be sold at a merchant", [DESTROY] = "Click: mark it, to be destroyed",
+  [BREAK] = "Click: mark it, to be broken down" }
+local EPIC = 4
 local LEGENDARY = 5         -- the merchants of the server do not take these in bulk either
 local HEARTHSTONE = 6948
 local QUEST = select(12, GetAuctionItemClasses())
@@ -35,13 +42,13 @@ local KEY = "item:(%d+:%-?%d+:%-?%d+:%-?%d+:%-?%d+:%-?%d+:%-?%d+)"      -- item,
 local QUALITIES = { { -1, "all" }, { 0, "poor" }, { 1, "common" }, { 2, "uncommon" }, { 3, "rare" }, { 4, "epic" } }
 
 local cfg                   -- our settings, set at login
-local marks                 -- this character's: key of an item -> SELL, DESTROY or KEEP
-local sellPage, destroyPage
+local marks                 -- this character's: key of an item -> SELL, DESTROY, BREAK or KEEP
+local sellPage, destroyPage, breakPage
 local button                -- the one below the merchant's window
 local open = false          -- a merchant is there
-local watching = 0          -- how many of the two pages and the merchant want to know about the bags
+local watching = 0          -- how many of the pages, the merchant and the bar of BreakDown.lua want to know about the bags
 local stacks = {}           -- what lies in the bags, see readBags
-local toSell, toDestroy = {}, {}        -- the marked ones of them
+local toSell, toDestroy, toBreak = {}, {}, {}       -- the marked ones of them
 local worth = 0             -- copper for all that is to be sold
 local run                   -- while it sells or destroys: { mark = which of the two, list, at, ending, reason }
 
@@ -84,7 +91,7 @@ local function canReturn(bag, slot)
   return left ~= nil and (money or 0) + (honor or 0) + (arena or 0) + (items or 0) > 0
 end
 
--- Why a stack is neither sold nor destroyed, nil if nothing speaks against it. wanted: a quest or the wishlist counts on it.
+-- Why a stack is left alone, nil if nothing speaks against it. wanted: a quest or the wishlist counts on it.
 local function reasonOf(stack, kind, facts, wanted)
   if marks[stack.key] == KEEP then return "you want to keep it" end
   if not kind then return "the game does not know it yet" end
@@ -119,8 +126,9 @@ local function auctionPrice(bag, slot, link, name)
 end
 
 -- { bag, slot, link, id, key, name, icon, quality, count, vendor = copper for one at a merchant, each = the same at the
--- auction house, worth = all of it at the better one of them, why = see reasonOf }. key: the item with its affix,
--- enchantment and gems, so that the mark of a plain one never counts for one the player has improved.
+-- auction house, worth = all of it at the better one of them, why = see reasonOf, how and no = what it can be broken down
+-- by, and why not right now, see BE.Break.HowOf }. key: the item with its affix, enchantment and gems, so that the mark of a
+-- plain one never counts for one the player has improved.
 local function readBags()
   local found, left = {}, {}
   local needed = S.Needed()
@@ -142,6 +150,7 @@ local function readBags()
         local wanted = left[id] > 0
         left[id] = left[id] - stack.count
         stack.why = reasonOf(stack, kind, facts, wanted)
+        stack.how, stack.no = BE.Break.HowOf(stack, kind)
         found[#found + 1] = stack
       end
     end
@@ -150,7 +159,7 @@ local function readBags()
 end
 
 local function look()
-  stacks, toSell, toDestroy, worth = readBags(), {}, {}, 0
+  stacks, toSell, toDestroy, toBreak, worth = readBags(), {}, {}, {}, 0
   for _, stack in ipairs(stacks) do
     local mark = not stack.why and marks[stack.key]
     if mark == SELL and stack.vendor > 0 then
@@ -158,6 +167,8 @@ local function look()
       worth = worth + stack.vendor * stack.count
     elseif mark == DESTROY then
       toDestroy[#toDestroy + 1] = stack
+    elseif mark == BREAK and stack.how and not stack.no then
+      toBreak[#toBreak + 1] = stack
     end
   end
 end
@@ -310,13 +321,21 @@ local function dearFirst(a, b)
   return byQuality(a, b)
 end
 
+-- Whether a stack belongs on the page for this mark.
+local function isFor(stack, mark)
+  if mark == SELL then return stack.vendor > 0 end
+  return mark == DESTROY or stack.how ~= nil
+end
+
 local function pageRows(mark, terms)
   local shown, nothing, free, kept, rows = {}, {}, {}, {}, {}
+  local byKind = {}                     -- for the page "Break Down": [one of its kinds] = its rows
+  for _, kind in ipairs(BE.Break.KINDS) do byKind[kind] = {} end
   for _, stack in ipairs(stacks) do
-    if (mark == DESTROY or stack.vendor > 0) and fits(stack, terms) then shown[#shown + 1] = stack end
+    if isFor(stack, mark) and fits(stack, terms) then shown[#shown + 1] = stack end
   end
   for _, row in ipairs(join(shown)) do
-    local group = row.why and kept or row.worth == 0 and nothing or free
+    local group = row.why and kept or mark == BREAK and byKind[row.how] or row.worth == 0 and nothing or free
     group[#group + 1] = row
   end
   local function add(title, note, list, order)
@@ -326,12 +345,14 @@ local function pageRows(mark, terms)
     for _, row in ipairs(list) do rows[#rows + 1] = row end
   end
   add("Worth nothing", "no merchant buys it, and no price at the auction house is known", nothing, byQuality)
-  if mark == SELL then
+  if mark == BREAK then
+    for _, kind in ipairs(BE.Break.KINDS) do add(kind.title, kind.about, byKind[kind], byQuality) end
+  elseif mark == SELL then
     add("In your bags", "click what the merchant shall get", free, byQuality)
   else
     add("Worth something", "the cheapest first; most of it a merchant would buy", free, cheapFirst)
   end
-  add("Protected", "neither sold nor destroyed here, point at one to see why", kept, byQuality)
+  add("Protected", "left alone here, point at one to see why", kept, byQuality)
   return rows
 end
 
@@ -345,7 +366,8 @@ end
 local function noteOf(item, mark)
   if item.why then return item.why end
   local other = marks[item.key]
-  if other and other ~= mark then return other == SELL and "marked to be sold" or "marked to be destroyed" end
+  if other and other ~= mark then return MARKED[other] end
+  if mark == BREAK then return BE.Break.NoteOf(item, priceNote(item)) end
   return priceNote(item)
 end
 
@@ -367,8 +389,7 @@ local function showTip(row)
     if item.why then
       GameTooltip:AddLine("Protected: " .. item.why .. ".", 1, 0.55, 0.25, true)
     else
-      UI.Hint(marks[item.key] == mark and "Click: take the mark back" or mark == SELL
-        and "Click: mark it, to be sold at a merchant" or "Click: mark it, to be destroyed")
+      UI.Hint(marks[item.key] == mark and "Click: take the mark back" or HINTS[mark])
     end
     UI.Hint(marks[item.key] == KEEP and "Right click: no longer protect it" or "Right click: always keep it")
     UI.Hint("Shift click: link it in the chat")
@@ -403,7 +424,7 @@ local function buildList(page, mark)
   return UI.List(page, 34, function(row)
     createRow(row)
     row.mark = mark
-    row.check = mark == SELL and UI.CheckMark(row) or UI.AbandonMark(row)
+    row.check = mark == DESTROY and UI.AbandonMark(row) or UI.CheckMark(row)
     row.check:SetPoint("RIGHT", -5, 0)
     row.check:EnableMouse(false)
     row.count:ClearAllPoints()
@@ -524,14 +545,26 @@ function paintButtons()
     act.tipHint = destroying and "Click: stop" or #toDestroy == 0 and "Mark something in the list first"
       or "Click: show the list, and ask"
   end
+  if breakPage then
+    local act, shown = breakPage.act, BE.Break.IsOpen()
+    act:SetLabel(shown and "Hide the bar" or "Show the bar")
+    act:SetSelected(shown)
+    act:SetActive(shown or #toBreak > 0)
+    act.tipTitle = shown and "Hide the bar" or "Show the bar"
+    act.tipHint = shown and "Click: hide it" or #toBreak == 0 and "Mark something in the list first"
+      or "Click: show it, and close this window"
+  end
+  BE.Break.Paint(toBreak)
 end
 
 -- reset: back to the top of the list.
 function C.Refresh(reset)
-  local page = sellPage and sellPage:IsVisible() and sellPage or destroyPage and destroyPage:IsVisible() and destroyPage
-  if page then return page:Refresh(reset) end
-  if not (open and button and cfg.button) then return end
-  if anyMarked() then look() else toSell, worth = {}, 0 end
+  for _, page in pairs({ sellPage, destroyPage, breakPage }) do
+    if page:IsVisible() then return page:Refresh(reset) end
+  end
+  local breaking = BE.Break.IsOpen()
+  if not (breaking or open and button and cfg.button) then return end
+  if breaking or anyMarked() then look() else toSell, worth = {}, 0 end
   paintButtons()
 end
 
@@ -546,6 +579,7 @@ local function watch()
   Q.Open()
   A.Ensure()
   BE.ForgetBound()
+  BE.Break.Forget()
   BE.On("BAG_UPDATE", refreshSoon)
   BE.On("QUEST_LOG_UPDATE", refreshSoon)
 end
@@ -580,9 +614,10 @@ local function addMarked()
   end
 end
 
--- Both pages are the same but for their mark. all: the name and the tooltip of the button that marks many, and which rows
--- it takes; act: the same for the one that does it, and its click; status() -> the line above the list.
-local function buildPage(parent, top, mark, all, act, status, empty)
+-- The pages are the same but for their mark. all: the name and the tooltip of the button that marks many, and which rows
+-- it takes; act: the same for the one that does it, and its click; status() -> the line above the list; more(page): puts
+-- other controls below these.
+local function buildPage(parent, top, mark, all, act, status, empty, more)
   local page = UI.Page(parent, top)
   local terms, timer = {}, "clean.search" .. mark
   page:Put(UI.EditBox(page, 0, "Search name", function(text)
@@ -594,7 +629,7 @@ local function buildPage(parent, top, mark, all, act, status, empty)
   page:Put(UI.Choice(page, "Quality: ", 0, QUALITIES, function() return cfg.quality end, function(value)
     cfg.quality = value
     page:Refresh(true)
-  end, "Only items of this quality, on both tabs. What you have marked counts in any case."))
+  end, "Only items of this quality, on all tabs. What you have marked counts in any case."))
   local many = page:Put(UI.Button(page, all[1], 0, function()
     for _, row in ipairs(page.list.data) do
       if not row.header and not row.why and not marks[row.key] and all[3](row) then marks[row.key] = mark end
@@ -612,6 +647,7 @@ local function buildPage(parent, top, mark, all, act, status, empty)
     .. "always keep stays protected.", "Click: take them back")
   page.act = page:Put(UI.Button(page, "", 0, act[3]))
   UI.Tip(page.act, act[1], act[2])
+  if more then more(page) end
   local line = page:Status(2)
   page.list = page:Fill(buildList(page, mark))
 
@@ -665,6 +701,35 @@ function C.BuildDestroy(parent, top)
       return format("|cffff6060Marked: %s to be destroyed.|r You see the list before it happens.", BE.Count(#toDestroy, "stack"))
     end, "Nothing in your bags fits.")
   return destroyPage
+end
+
+function C.BuildBreak(parent, top)
+  breakPage = buildPage(parent, top, BREAK,
+    { "Mark all shown", "Marks everything the search and the quality leave in the list, but no epic gear: that takes a click on "
+      .. "each.", function(row) return not row.no and (row.how.takes > 1 or row.quality < EPIC) end },
+    { "Show the bar", "A bar on the screen with one button. It names what comes next of all you have marked, and each click on "
+      .. "it, each press of your key or turn of the mouse wheel does one step. The game does not let an addon go on by itself. "
+      .. "What is protected stays.", function()
+      local shown = BE.Break.IsOpen()
+      BE.Break.SetOpen(not shown)
+      if not shown and BE.Break.IsOpen() then BE.TogglePage("breakdown") end        -- the bar would lie behind it
+    end },
+    function()
+      local text = BE.Break.Status(toBreak)
+      if not text then return "Nothing in your bags is marked to be broken down." end
+      return format("|cffffd100Marked: %s|r, one click for each", text)
+    end, "Nothing in your bags that this character can mill, prospect or disenchant, and that fits.",
+    function(page) page:Put(BE.Break.KeyButton(page)) end)
+  return breakPage
+end
+
+-- ------------------------------------------------------ for BreakDown.lua --
+
+C.Watch, C.Unwatch, C.IsThere = watch, unwatch, isThere
+
+function C.Unmark(key)
+  marks[key] = nil
+  C.Refresh()
 end
 
 -- ------------------------------------------------------------ merchant --

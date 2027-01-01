@@ -3,6 +3,19 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.31.0 - 2027-01-01
+
+### Added
+- Clean Up Bags, tab "Break Down" (`/be breakdown`): mill herbs, prospect ore and disenchant gear. Mark what you do not need, and
+  a bar with one button goes through all of it. The button says what comes next, and does one step for each click.
+  - Point at the button and turn the mouse wheel, that is a step for each turn. Or choose a key of your own on the page; it only does
+    that while the bar is there.
+  - What comes out goes into your bags, also without the game's "Auto Loot". Stacks that are too small are put together first.
+  - It lists only what your character can do. What your quests and your wishlist need, equipment sets, gear with an affix you
+    have not learned and everything else Clean Up Bags protects stays.
+  - The game does not let an addon cast by itself, so each step takes a click, a key or a turn of the wheel. In a fight the bar
+    is away.
+
 ## 1.30.1 - 2027-01-01
 
 ### Changed

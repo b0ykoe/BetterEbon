@@ -113,8 +113,10 @@ end
 
 -- --------------------------------------------------------------- button --
 
-function UI.Button(parent, label, width, onClick)
-  local button = CreateFrame("Button", nil, parent)
+-- secure: the name of a button of the game's secure kind, for what only a click of the player may do, like a spell. What it
+-- does is in its attributes, and its click belongs to the game: there is no onClick.
+function UI.Button(parent, label, width, onClick, secure)
+  local button = CreateFrame("Button", secure, parent, secure and "SecureActionButtonTemplate" or nil)
   button:SetSize(width or 110, 22)
   UI.Skin(button, 0.15, 0.15, 0.19, 1, 0.32)
   local text = UI.Text(button, "GameFontHighlightSmall", "CENTER")
@@ -166,10 +168,12 @@ function UI.Button(parent, label, width, onClick)
     hover = false
     paint()
   end)
-  button:SetScript("OnClick", function(self, mouse)
-    PlaySound("igMainMenuOptionCheckBoxOn")
-    if onClick then onClick(self, mouse) end
-  end)
+  if not secure then
+    button:SetScript("OnClick", function(self, mouse)
+      PlaySound("igMainMenuOptionCheckBoxOn")
+      if onClick then onClick(self, mouse) end
+    end)
+  end
   -- a gray button can still say why it is gray
   if button.SetMotionScriptsWhileDisabled then button:SetMotionScriptsWhileDisabled(true) end
   return button
@@ -1457,7 +1461,8 @@ function UI.Bar(height, saved, fill, onClose, closeTip, onMoved)
   bar:SetScript("OnEnter", bar.ShowTip)
   bar:SetScript("OnLeave", hideTip)
   UI.Close(bar, 20, onClose, closeTip):SetPoint("TOPRIGHT")
-  UI.Gear(bar, 14):SetPoint("TOPRIGHT", -22, -4)
+  bar.gear = UI.Gear(bar, 14)
+  bar.gear:SetPoint("TOPRIGHT", -22, -4)
   place()
   return bar
 end

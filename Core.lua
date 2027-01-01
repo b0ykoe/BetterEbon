@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.30.1"
+BE.version = "1.31.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -102,7 +102,10 @@ local DEFAULTS = {
   clean = {                  -- CleanUp.lua
     button = true,           -- its button below the merchant's window
     quality = -1,            -- only items of this quality in its lists; -1 = all
-    marks = {} },            -- [character - realm][item, enchantment, gems and affix, as in its link] = 1 sell, 2 destroy, -1 keep
+    marks = {} },            -- [character - realm][item, enchantment, gems and affix, as in its link] = 1 sell, 2 destroy,
+                             -- 3 break down, -1 keep
+  breakdown = { x = 0, y = -232,               -- the bar of BreakDown.lua, and the key for its button: "" = none,
+    key = "" },              -- "MOUSEWHEEL" = both directions of it
   affixes = {
     rank = 5,                -- an affix is done once this rank or a higher one is learned
     category = 0,            -- 0 = every one, else 1 to 5 as in the Affix Book

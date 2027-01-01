@@ -37,7 +37,7 @@ your profession, small bars for dungeons and portals, and one window with everyt
 | --- | --- |
 | 📜 **Quests** | accepts and turns in contracts, and lists every material you still need and the cheapest way to get it |
 | ⚔️ **Dungeons and raids** | gets you into the dungeon of your contract, counts the dungeons of the hour, points to Demonic Portals |
-| 💰 **Gold and bags** | prices in every tooltip, help with buying and selling at the auction house, one click to clean up your bags |
+| 💰 **Gold and bags** | prices in every tooltip, help with buying and selling at the auction house, one click to clean up your bags, one button to mill, prospect and disenchant |
 | 🧙 **Your build** | compares talents, echoes, affixes and action bars with the build you want, and brings them there |
 | 👥 **Your account** | what all your characters have, what you earn in an hour, and one friends list for all of them |
 | ⚙️ **Good to know** | needs no other addon, and does longer work in small steps, so it does not cost you frames |
@@ -102,6 +102,9 @@ None of them runs before you turn it on or start it, and BetterEbon works withou
 Three more are smaller. "Scan prices" at the [auction house](#auction-house) does many searches after one click, but only reads.
 [Clean Up Bags](#clean-up-bags) sells or destroys everything you have marked with one click, and asks before it destroys. Your
 [action bars](#action-bars) get a spell of their template once you learn it, and a new one that is not in it comes off again.
+
+[Break Down](#break-down) is none of them: every herb, ore or item you mill, prospect or disenchant takes a click, a key or a turn of
+the mouse wheel from you.
 
 By itself, BetterEbon never moves or fights for you, buys something, or posts an auction or an ad. How each of these functions starts
 and ends is listed under [What goes on by itself](#what-goes-on-by-itself).
@@ -179,6 +182,7 @@ list: [Friends](#friends).
 | **Gold and bags** | | |
 | buy cheaply and sell well | [Auction house](#auction-house) | the auction house |
 | empty my bags | [Clean Up Bags](#clean-up-bags) | `/be clean` |
+| mill herbs, prospect ore or disenchant gear | [Break Down](#break-down) | `/be breakdown` |
 | know what an item is worth | [Prices in tooltips](#auction-house) | point at it |
 | find an item on one of my characters | [Characters](#characters) | `/be chars` |
 | **My character** | | |
@@ -217,7 +221,8 @@ list: [Friends](#friends).
 | | [Prices](#auction-house) in the tooltip of every item | once you have searched or scanned it | Options |
 
 Bars and windows can be dragged where you like. Three more bars are only there while something runs: "Match run" for your
-[echoes](#echo-build), "Disenchant all" for your [loot cards](#loot-cards), and a [timer](#messages--notes).
+[echoes](#echo-build), "Disenchant all" for your [loot cards](#loot-cards), and a [timer](#messages--notes). The bar of
+[Break Down](#break-down) is there from "Show the bar" until you close it.
 
 ### In the BetterEbon window
 
@@ -235,7 +240,7 @@ Bars and windows can be dragged where you like. Three more bars are only there w
 | Echoes | [Echo Build](#echo-build), [Echo Draws](#echo-draws) | your run against a build, and what to banish |
 | [Affixes](#affixes) | To Learn, Affix Plan, Copy Affixes | which to learn, where to put them, copies to trade |
 | [Action Bars](#action-bars) | | templates for your bars |
-| [Clean Up Bags](#clean-up-bags) | Sell, Destroy | what you do not need, sold or destroyed at once |
+| [Clean Up Bags](#clean-up-bags) | Sell, Destroy, [Break Down](#break-down) | what you do not need, sold, destroyed, or milled, prospected and disenchanted |
 | [Waystones](#waystones-and-raids) | Toolbelt, Raids | travelling, with your notes |
 | **Account** | | |
 | [Characters](#characters) | | gear, gold, raids, bags and banks of all characters |
@@ -283,7 +288,7 @@ Each one in short. Click "All details" to read everything about it.
 [AutoHeroBoard](#autoheroboard) · [Mass Abandon](#mass-abandon)<br>
 **Dungeons and raids:** [Contract bar](#contract-bar) · [Dungeon limit](#dungeon-limit) · [Demonic Portals](#demonic-portals) ·
 [Waystones and raids](#waystones-and-raids) · [Loot cards](#loot-cards)<br>
-**Gold and bags:** [Auction house](#auction-house) · [Clean Up Bags](#clean-up-bags)<br>
+**Gold and bags:** [Auction house](#auction-house) · [Clean Up Bags](#clean-up-bags) · [Break Down](#break-down)<br>
 **Your character:** [Side window](#side-window) · [Twink Helper](#twink-helper) · [Talents](#talents) ·
 [Echo Build](#echo-build) · [Echo Draws](#echo-draws) · [Affixes](#affixes) · [Action Bars](#action-bars) ·
 [Export / Import](#export--import) · [Skill tree and Node Ranks](#skill-tree-and-node-ranks)<br>
@@ -670,8 +675,8 @@ equipment sets, legendary items, and whatever you right click.
     destroys every stack on that list, one after the other, and nothing brings them back. A click on "Stop" ends it early.
   - If your bags or your marks have changed since the window came up, nothing is destroyed and it asks again.
   - "Mark worthless" marks what no merchant buys and what has no known price at the auction house.
-  - An item is marked either to be sold or to be destroyed. The last click counts.
-- **Protected** items stand at the end of both, and are neither sold nor destroyed here. Point at one to see why:
+  - An item is marked to be sold, to be destroyed or to be [broken down](#break-down), never for two of them. The last click counts.
+- **Protected** items stand at the end of every tab, and are left alone here. Point at one to see why:
   - quest items, and as many as your quests and your wishlist need of anything
   - gear with an affix you have not learned in that rank
   - pieces of an equipment set, legendary items, heirlooms and the Hearthstone
@@ -681,6 +686,40 @@ equipment sets, legendary items, and whatever you right click.
 - If an item is worth more at the auction house than at a merchant, the list says so. That price is from your searches and scans.
 - "Sell junk" of the server's Toolbelt is something else: it sells by the rules you have set there.
 - Options turns the button below the merchant's window off.
+
+</details>
+
+### Break Down
+
+`/be breakdown` · the third tab of Clean Up Bags · a bar with one button
+
+Mills herbs, prospects ore and disenchants gear. Mark in the list what you do not need, and click "Show the bar". Its **one button goes
+through all of it**: it says what comes next, and every click does one step. You do not have to look for anything in your bags.
+
+Faster than clicking: point at the button and **turn the mouse wheel**, or choose a key for it.
+
+<details>
+<summary><b>All details</b></summary>
+
+- **The list** has what this character can mill, prospect or disenchant, with how often and with the price at the auction house. What
+  your profession is not high enough for is there as well, and says so.
+  - "Mark all shown" marks everything the search and the quality leave, but no epic gear: that takes a click on each.
+  - Marks stay for the character, so the next herb of the same kind is marked, too. An item that is marked here is not marked to be
+    sold or to be destroyed.
+- **The bar** has the button, and "Choose items" leads back to the list. A right click on the button takes the mark of that item back.
+  - One step is five herbs, five ore or one piece of gear. First it mills, then it prospects, then it disenchants.
+  - Stacks with fewer than five are put together first, if that makes five. That is a click as well.
+  - What comes out goes into your bags, also without the game's own "Auto Loot". The button waits until it is there, so nothing is
+    lost if you turn the wheel too fast. It needs up to three free places in your bags.
+  - If the game says that an item cannot be disenchanted, or that your skill is too low, the button goes on with the next one.
+- **A key:** "Key" on the page takes any key, a button of your mouse or its wheel. It only does that while the bar is there.
+- **Protected** is the same as in [Clean Up Bags](#clean-up-bags): what your quests and your wishlist need, equipment sets, gear with an
+  affix you have not learned, legendary items, and whatever you right click in the list.
+- **Nothing goes on by itself.** The game lets no addon cast a spell without a click, a key or the wheel, and BetterEbon does not work
+  around that. In a fight the bar is away, and it comes back after it.
+- Disenchanting destroys the item, and nothing brings it back.
+- Tormented Herbs have a recipe of the server: "Mill Tormented Herb", also for 10 and 100 at once. The search of the
+  [Craft list](#craft-list) finds it, and if your character knows it, one click there makes any number.
 
 </details>
 
@@ -1377,6 +1416,7 @@ Your nicknames for others, your notes about friends, players and characters, and
 | `/be load` | brings your action bars up to date with your template |
 | `/be clean` | Clean Up Bags, to sell; `/be sell` does the same |
 | `/be destroy` | Clean Up Bags, to destroy |
+| `/be breakdown` | Break Down: mill, prospect and disenchant; `/be mill`, `/be prospect` and `/be disenchant` do the same |
 | `/be tree` | the skill tree |
 
 | Account | |

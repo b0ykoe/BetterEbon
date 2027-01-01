@@ -30,10 +30,10 @@ local DELAY = 5             -- of /bedev shot
 local MANY = 300            -- a frame with more regions than this only has pictures: the skill tree has thousands, its lines
 
 local PAGES = { "summary", "settings", "custom", "abandon", "twink", "talents", "echoes", "draws", "affixes", "plan", "copy",
-  "bars", "clean", "destroy", "ways", "raids", "characters", "stats", "friends", "ranks", "messages", "notes", "options",
+  "bars", "clean", "destroy", "breakdown", "ways", "raids", "characters", "stats", "friends", "ranks", "messages", "notes", "options",
   "windows", "colors", "info", "quick", "share", "import" }
 local TABS = { "twink", "ways", "raids", "setups", "messages" }      -- of the side window: "side:twink" and so on
-local WINDOWS = { "win:info", "win:bars", "win:menu", "win:setup", "win:friends", "win:quests", "win:map", "win:board",
+local WINDOWS = { "win:info", "win:bars", "win:break", "win:menu", "win:setup", "win:friends", "win:quests", "win:map", "win:board",
   "win:echoes", "win:tree", "win:found" }                            -- see SCENES
 local WATCHED = { "merchant", "auction", "bank", "craft", "healer", "choice", "loot", "anvil", "talentwindow" }
 local AUCTION = { "quests", "affixes", "echoes", "buy", "sell" }     -- the pages of our list there
@@ -261,6 +261,7 @@ end
 
 SCENES["win:info"] = switched(BE.Info, { frames = function() return { BetterEbonInfoBar } end })
 SCENES["win:bars"] = switched(BE.Portals, { bars = "MEDIUM" })
+SCENES["win:break"] = switched({ IsEnabled = BE.Break.IsOpen, SetEnabled = BE.Break.SetOpen }, { bars = "MEDIUM" })
 SCENES["win:menu"] = {
   open = function() BetterEbonMinimapButton:Click("RightButton") end,
   frames = function() return { BetterEbonMenu } end,

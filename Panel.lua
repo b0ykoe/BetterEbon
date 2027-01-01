@@ -111,6 +111,8 @@ local function listOptions()
       BE.Always.TEXT .. " /be always does the same." .. BE.Always.RISK },
     bans = { "Auto banish", "Bans echoes that come up often and are not in your build.", BE.Draws.BansItself,
       BE.Draws.SetBansItself, BE.Draws.BAN_TEXT .. BE.Always.RISK },
+    follow = { "Bars follow their template", "New spells go to their button, and come off any other.", BE.Bars.IsFollowing,
+      BE.Bars.SetFollowing, BE.Bars.FOLLOW_TEXT .. " The box beside \"Action bars\" in the Twink helper does the same." },
     stray = { "Auto: best card when nothing fits", "\"Match run\" takes a card your build does not need, too.",
       BE.Match.TakesStray, BE.Match.SetTakesStray, "For leveling: \"Auto\" does not wait for you "
         .. "when your build needs none of the cards, but takes the one of the highest quality. The bar has the same box." },
@@ -153,6 +155,7 @@ local function buildTwinkPage(top)
   local left = cards(page, 1, {
     { "At the side of the screen", o.side },
     { "A new character", o.asks },
+    { "Action bars", o.follow },
   })
   local right = cards(page, 2, {
     { "By itself, for this character", o.always },

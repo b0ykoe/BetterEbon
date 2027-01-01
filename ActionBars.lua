@@ -6,8 +6,12 @@
 --   pet (by its spell), e = an equipment set (by its name), m = a macro with its name, its icon and its text.
 -- The page "Export / Import" (ShareBuild.lua) has them in its code, and adds the template of a pasted one.
 --
+-- It also says which of the bars are shown, as the interface options of the game have it.
+--
 -- One click and a question replace the bars. What was there is kept for "Undo". A spell the character has not learned yet
--- waits: it goes to its button as soon as it is learned, if that is still empty. Nothing polls for it.
+-- waits: it goes to its button as soon as it is learned. The game puts a new spell on the first free button by itself, which is
+-- often one that waits for another: follow() takes it off again if the template does not have it there. It only touches what
+-- was learned just now, never what the player has put there. Nothing polls for it, and a box turns it off.
 --
 -- "Load action bars" (B.Load, an icon of the info bar, in the menu of the minimap button and in the Twink helper) brings the
 -- bars up to date with the template that is on them: it fills empty buttons and puts new ranks in the place of old ones, and
@@ -26,7 +30,7 @@ BE.Bars = B
 
 local _G, ipairs, pairs, next, tonumber, type = _G, ipairs, pairs, next, tonumber, type
 local format, gsub, sub, concat, sort = string.format, string.gsub, string.sub, table.concat, table.sort
-local max, time = math.max, time
+local max, time, GetTime = math.max, time, GetTime
 
 local BOOK, PET = "spell", "pet"
 local ACCOUNT_MACROS, OWN_MACROS = 36, 18      -- as many as the game has room for
@@ -35,6 +39,8 @@ local EXTRA = 200
 local ICONS = "Interface\\Icons\\"
 local UNKNOWN = "INV_Misc_QuestionMark"
 local GREEN, RED, GRAY = "|cff40ff40", "|cffff6060", "|cff909090"
+local LAST = 144                               -- the last slot of the game
+local CALM = 3                                 -- seconds until the spells and bars of a specialization have all arrived
 
 -- { first slot, last slot, name }, in the order of the list
 local BARS = {
@@ -59,12 +65,26 @@ for _, bar in ipairs(BARS) do
   end
 end
 
+-- Those that can be hidden: { first slot, its name and its box in the interface options, its name in the server's UI }
+local HIDEABLE = {
+  { 61, "Bottom Left Bar", "BottomLeft", "bottom_left" },
+  { 49, "Bottom Right Bar", "BottomRight", "bottom_right" },
+  { 25, "Right Bar", "Right", "right" },
+  { 37, "Right Bar 2", "RightTwo", "left" },        -- only together with the one before it
+  { EXTRA + 1, "Extra Bar" },                       -- an option of the server's UI alone
+}
+local RIGHT, RIGHT_TWO, EXTRA_BAR = 3, 4, 5
+
 local EMPTY = "Set up your bars, type a name above and click \"Save my bars\". The template is there on all of your characters, "
   .. "and the page \"Export / Import\" makes a code of it for somebody else."
 
 local character, class
 local chosen                -- the template that is shown
 local view
+local known                 -- { spec, names = of the spells in the book, slots = [slot] = the spell on it } when it was last
+                            -- looked at; nil = not known for this specialization
+local calm = 0              -- until then they are still on their way, see CALM
+local late = false          -- whether a fight or a vehicle was in the way of new spells
 
 -- ---------------------------------------------------------- spellbook --
 
@@ -199,10 +219,116 @@ local function look(text)
     pick = place and function() PickupMacro(place) end, why = "no room for its macro" }
 end
 
-local function sameThing(a, b)
-  if a == b then return true end
-  if not a or not b or sub(a, 1, 1) ~= "s" or sub(b, 1, 1) ~= "s" then return false end
-  return GetSpellInfo(tonumber(sub(a, 2))) == GetSpellInfo(tonumber(sub(b, 2)))      -- another rank of the same spell
+local function spellName(text) return (GetSpellInfo(tonumber(sub(text, 2)))) end
+
+-- Whether what a template wants is what lies there.
+local function sameThing(want, now)
+  if want == now then return true end
+  if not want or not now then return false end
+  local a, b = sub(want, 1, 1), sub(now, 1, 1)
+  if a == "m" and b == "m" then return BE.Trim(want:match("\t.-\t(.*)$")) == BE.Trim(now:match("\t.-\t(.*)$")) end
+  if b ~= "s" then return false end
+  if a == "r" then return sub(want, 2) == sub(now, 2) end        -- there is no higher rank than that one yet
+  return a == "s" and spellName(want) == spellName(now)          -- another rank of the same spell
+end
+
+-- Whether there is only a lower rank of what a template wants.
+local function isOlder(want, now)
+  return sub(want or "", 1, 1) == "s" and sub(now or "", 1, 1) == "r" and spellName(want) == spellName(now)
+end
+
+-- ------------------------------------------------- which bars are shown --
+-- As a text with a 1 or a 0 for each of HIDEABLE. The first four are the boxes in the interface options of the game: the
+-- server's UI goes by them and has settings of its own for the same, so both are brought in line.
+
+local function serverUI()
+  local ui = _G.DragonUI
+  return type(ui) == "table" and ui or {}
+end
+
+-- The setting of the server's UI for the extra bar; nil if it has none.
+local function extraSetting()
+  local ui = serverUI()
+  local modules = type(ui.RefreshExtrabarSystem) == "function" and ui.db and ui.db.profile and ui.db.profile.modules
+  return modules and modules.extrabar1 or nil
+end
+
+local function isShown(number)
+  if number == EXTRA_BAR then return (extraSetting() or {}).enabled end
+  local ask = serverUI().IsSecondaryBarEnabled
+  if type(ask) == "function" then return ask(HIDEABLE[number][4]) end
+  return (select(number, GetActionBarToggles()))
+end
+
+local function isOn(shown, number) return sub(shown, number, number) == "1" end
+
+-- is(number) says it for each.
+local function shownText(is)
+  local text = ""
+  for number in ipairs(HIDEABLE) do text = text .. (is(number) and "1" or "0") end
+  return text
+end
+
+local function shownNow() return shownText(isShown) end
+
+-- Not in combat.
+local function setShown(want)
+  local now = shownNow()
+  if sub(want, 1, RIGHT_TWO) ~= sub(now, 1, RIGHT_TWO) then
+    for number = 1, RIGHT_TWO do
+      local box = _G["InterfaceOptionsActionBarsPanel" .. HIDEABLE[number][3]]
+      if box and type(box.SetValue) == "function" then
+        box:SetValue(sub(want, number, number))
+        BlizzardOptionsPanel_CheckButton_Refresh(box)
+      end
+      _G["SHOW_MULTI_ACTIONBAR_" .. number] = isOn(want, number) and "1" or nil
+    end
+    InterfaceOptions_UpdateMultiActionBars()               -- what the boxes do; the server's UI listens to it
+    local sync = serverUI().SyncBarCVarsFromProfile
+    if type(sync) == "function" then sync() end
+  end
+  local extra = extraSetting()
+  if extra and isOn(want, EXTRA_BAR) ~= isOn(now, EXTRA_BAR) then
+    extra.enabled = isOn(want, EXTRA_BAR)
+    serverUI().RefreshExtrabarSystem()
+  end
+end
+
+-- Which ones are shown with a template on them. If it does not say so, because it is an old one: those it has buttons for,
+-- and the others as they are. The extra bar is never hidden.
+local function barsFor(template)
+  local now, want = shownNow(), {}
+  for number, bar in ipairs(HIDEABLE) do
+    local used = false
+    for slot = bar[1], bar[1] + 11 do used = used or template.slots[slot] ~= nil end
+    if number ~= EXTRA_BAR and template.shown then
+      want[number] = isOn(template.shown, number)
+    else
+      want[number] = isOn(now, number) or used and (number ~= EXTRA_BAR or extraSetting() ~= nil)
+    end
+  end
+  if want[RIGHT_TWO] and not template.shown then want[RIGHT] = true end
+  want[RIGHT_TWO] = want[RIGHT_TWO] and want[RIGHT]
+  return shownText(function(number) return want[number] end)
+end
+
+-- The names of those that would be shown and hidden by that.
+local function barChanges(want)
+  local now, on, off = shownNow(), {}, {}
+  for number, bar in ipairs(HIDEABLE) do
+    if isOn(want, number) ~= isOn(now, number) then
+      local list = isOn(want, number) and on or off
+      list[#list + 1] = bar[2]
+    end
+  end
+  return on, off
+end
+
+local function showBars(want)
+  local on, off = barChanges(want)
+  if #on + #off == 0 or not BE.Safe(setShown, want) then return end
+  if #on > 0 then BE.Print("Shown now: " .. concat(on, ", ") .. ".") end
+  if #off > 0 then BE.Print("Hidden now: " .. concat(off, ", ") .. ".") end
 end
 
 -- ------------------------------------------------------------- changing --
@@ -263,7 +389,8 @@ local function locked(reading)
 end
 
 -- Each specialization has bars of its own, so what belongs to them is kept for each.
--- { open = [slot] = what waits for its spell, from = the name of its template, before = { slots, open, from } for "Undo" }
+-- { open = [slot] = what waits for its spell, from = the name of its template, saved = true: that was saved from these bars,
+-- not put on them, barsSet = true: the bars it has are shown, before = { slots, open, from, saved, shown } for "Undo" }
 local function mine(create)
   local key = character .. " - " .. (BE.Talents.Spec() or 0)
   local own = BE.db.bars.mine[key]
@@ -274,10 +401,51 @@ local function mine(create)
   return own
 end
 
--- The server's UI fills empty buttons with what it has saved; after that these are the bars as they are now.
-local function tellServer()
+-- Whether these bars are to become what their template says. Not if it only was saved from them.
+local function isFollowing(own) return own ~= nil and own.from ~= nil and own.before ~= nil and not own.saved end
+
+local function saveOnServer()
   local saver = ProjectEbonhold.ActionBarSaver
   if type(saver) == "table" and type(saver.SaveProfile) == "function" then BE.Safe(saver.SaveProfile, saver, "AutoSave") end
+end
+
+-- The server's UI fills empty buttons with what it has saved, half a second after a spell was learned. So it has to know the
+-- bars as they are now at once, and again when the game has all names of the items on them.
+local function tellServer()
+  saveOnServer()
+  BE.After("bars.server", 1, saveOnServer)
+end
+
+-- ------------------------------------------------------- what is new there --
+
+local function spellOn(slot)
+  local kind, id, more, spell = GetActionInfo(slot)
+  if kind ~= "spell" or more == PET then return nil end
+  return (id or 0) > 0 and GetSpellName(id, BOOK) or spell and GetSpellInfo(spell) or nil
+end
+
+-- Remembers the spells and where they lie, with the book as fresh() has read it.
+local function takeStock()
+  local names, slots = books[BOOK].names, {}
+  for slot = 1, LAST do slots[slot] = spellOn(slot) end
+  known = next(names) and { spec = BE.Talents.Spec(), names = names, slots = slots } or nil
+end
+
+-- Takes off what was learned since then and lies where the template has something else, or nothing.
+local function takeOff(template)
+  local off = {}
+  if not known or known.spec ~= BE.Talents.Spec() then return off end
+  for _, slot in ipairs(SLOTS) do
+    local name = slot <= EXTRA and spellOn(slot)
+    if name and not known.names[name] and known.slots[slot] ~= name then
+      local want = template.slots[slot]
+      if not (want and want:find("^[sr]") and spellName(want) == name) then
+        clean(slot)
+        off[#off + 1] = { name = name }
+      end
+    end
+  end
+  return off
 end
 
 -- Makes the bars look like slots. Returns how many buttons have changed, what waits for its spell, and what is missing for
@@ -307,7 +475,8 @@ local function apply(slots)
     end
   end
   if MacroFrame and MacroFrame:IsShown() and MacroFrame_Update then MacroFrame_Update() end
-  BE.After("bars.server", 1, tellServer)
+  tellServer()
+  takeStock()
   return changed, open, missing
 end
 
@@ -332,17 +501,29 @@ local function namesOf(parts, most)
   return concat(names, ", ")
 end
 
+local function find(name)
+  for i, template in ipairs(BE.db.bars.list) do
+    if template.name == name then return template, i end
+  end
+end
+
+-- How a spell that is not learned yet gets to its button.
+local function laterText()
+  return BE.db.bars.follow and "by itself once you have" or "with \"Load action bars\" once you have"
+end
+
 local function putOn(template)
   local why = B.WhyNot()
   if why then return BE.Print(why) end
   local own = mine(true)
-  own.before = { slots = readAll(), open = own.open, from = own.from }
+  own.before = { slots = readAll(), open = own.open, from = own.from, saved = own.saved, shown = shownNow() }
+  showBars(barsFor(template))                    -- first: the extra bar has no buttons before it is shown
   local changed, open, missing = apply(template.slots)
-  own.open, own.from = next(open) and open or nil, template.name
+  own.open, own.from, own.saved, own.barsSet = next(open) and open or nil, template.name, nil, true
   BE.Print(format("The template \"%s\" is on your bars, %s changed. \"Undo\" on /be bars takes it back.", template.name,
     buttons(changed)))
   if own.open then
-    BE.Print(format("%s wait for a spell you have not learned yet. It comes by itself once you have.", buttons(count(open))))
+    BE.Print(format("%s wait for a spell you have not learned yet. It comes %s.", buttons(count(open)), laterText()))
   end
   if #missing > 0 then BE.Print("Left empty, because you do not have it: " .. namesOf(missing, 8) .. ".") end
   B.Refresh()
@@ -353,21 +534,18 @@ local function undo()
   if why then return BE.Print(why) end
   if not (own and own.before) then return end
   local before = own.before
-  own.before = { slots = readAll(), open = own.open, from = own.from }
+  own.before = { slots = readAll(), open = own.open, from = own.from, saved = own.saved, shown = shownNow() }
+  if before.shown then showBars(before.shown) end
   apply(before.slots)
-  own.open, own.from = before.open, before.from
+  own.open, own.from, own.saved = before.open, before.from, before.saved
   BE.Print("Your bars are as they were before. \"Undo\" again brings the others back.")
   B.Refresh()
 end
 
--- A spell was learned, or something has ended that was in the way.
-local function fillOpen()
-  local own = BE.Talents.IsSure() and mine()      -- while the specialization changes, these may be the bars of another one
-  if not (own and own.open) or locked() then return end
-  if GetCursorInfo() then return BE.After("bars.open", 3, fillOpen) end         -- the player is moving something
-  fresh()
+-- Puts what has waited for its spell on its button. Returns what that was.
+local function fillOpen(own)
   local done = {}
-  for slot, text in pairs(own.open) do
+  for slot, text in pairs(own.open or {}) do
     local part = look(text)
     if slot > EXTRA and not extraButton(slot) then
       own.open[slot] = nil
@@ -377,23 +555,61 @@ local function fillOpen()
       own.open[slot] = nil
     end
   end
-  if not next(own.open) then own.open = nil end
-  if #done > 0 then
-    BE.Print("On your bars now: " .. namesOf(done, 8) .. ".")
-    B.Refresh()
-  end
+  if own.open and not next(own.open) then own.open = nil end
+  return done
 end
 
-local function onSpells()
+local onSpells
+
+-- After spells were learned: what is new and does not belong there comes off, then what has waited goes to its button.
+local function follow()
+  local own = BE.Talents.IsSure() and mine()      -- while the specialization changes, these may be the bars of another one
+  if not (own and own.from) or not BE.db.bars.follow then return end
+  late = locked() ~= nil
+  if late then return end
+  if GetTime() < calm then return onSpells() end
+  fresh()
+  if GetCursorInfo() then
+    takeStock()                -- the player is moving something, maybe just what is new: that stays
+    return BE.After("bars.open", 3, follow)
+  end
+  local template = isFollowing(own) and find(own.from)
+  local off = template and takeOff(template) or {}
+  local done = fillOpen(own)
+  takeStock()
+  if #off + #done == 0 then return end
+  tellServer()
+  if #off > 0 then
+    BE.Print(format("Taken off your bars again: %s. \"%s\" has %s elsewhere or not at all.", namesOf(off, 8), own.from,
+      #off == 1 and "it" or "them"))
+  end
+  if #done > 0 then BE.Print("On your bars now: " .. namesOf(done, 8) .. ".") end
+  B.Refresh()
+end
+
+function onSpells()
   local own = mine()
-  if own and own.open then BE.Once("bars.open", 1, fillOpen) end
+  if own and own.from and BE.db.bars.follow then BE.Once("bars.open", max(1, calm - GetTime()), follow) end
 end
 
 -- The server has said which specialization is active: what had to wait for that.
 function B.Settled()
+  if not known or known.spec ~= BE.Talents.Spec() then known, calm = nil, GetTime() + CALM end
   onSpells()
   B.Refresh()
 end
+
+-- Whether the bars follow their template by themselves, for all characters.
+function B.IsFollowing() return BE.db.bars.follow end
+function B.SetFollowing(value)
+  BE.db.bars.follow = value
+  known = nil                  -- what has come in the meantime may be there on purpose
+  onSpells()
+  B.Refresh()
+end
+B.FOLLOW_TEXT = "Once you learn a spell, it goes to the button your template has for it. The game puts new spells on any free "
+  .. "button: they come off again if the template does not have them there. What you put on your bars yourself stays. It only "
+  .. "does so for a template you have put on your bars, out of combat, and the chat says what it did."
 
 -- What a template can still do on these bars without taking anything away: { slot, part } for each empty button and each
 -- lower rank of the same spell; and what waits until it is learned.
@@ -405,9 +621,7 @@ local function gapsOf(template)
     if want and (slot <= EXTRA or extraButton(slot)) then
       local now = read(slot)
       local empty = not now and (slot > EXTRA or not HasAction(slot))
-      local old = now and sub(want, 1, 1) == "s" and sub(now, 1, 1) == "r"
-        and GetSpellInfo(tonumber(sub(want, 2))) == GetSpellInfo(tonumber(sub(now, 2)))
-      local part = (empty or old) and look(want)
+      local part = (empty or isOlder(want, now)) and look(want)
       if part and part.pick then
         ready[#ready + 1] = { slot = slot, part = part }
       elseif part and empty and part.waits then
@@ -418,13 +632,26 @@ local function gapsOf(template)
   return ready, waits
 end
 
--- ------------------------------------------------------------ templates --
-
-local function find(name)
-  for i, template in ipairs(BE.db.bars.list) do
-    if template.name == name then return template, i end
+-- What lies on these bars, but not in the template. With the book as fresh() has read it.
+local function strangersOf(template)
+  local parts, extra = {}, false
+  for slot in pairs(template.slots) do extra = extra or slot > EXTRA end
+  for _, slot in ipairs(SLOTS) do
+    local want, now = template.slots[slot], (slot <= EXTRA or extra and extraButton(slot)) and read(slot)
+    if now and not sameThing(want, now) and not isOlder(want, now) then parts[#parts + 1] = look(now) end
   end
+  return parts
 end
+
+-- The bars a template has that are hidden here, and all that should be shown then. Only once: then it is up to the player.
+local function hiddenOf(template, own)
+  if not isFollowing(own) or own.barsSet then return {} end
+  local now, want = shownNow(), barsFor(template)
+  local all = shownText(function(number) return isOn(now, number) or isOn(want, number) end)
+  return (barChanges(all)), all
+end
+
+-- ------------------------------------------------------------ templates --
 
 -- "Name", or "Name 2" if there is one already.
 local function freeName(name)
@@ -453,9 +680,10 @@ local function save(name, sure)
   if not next(slots) then return BE.Print("There is nothing on your bars to save.") end
   if BE.Talents.IsSure() then
     local own = mine(true)
-    if not own.open then own.from = name end         -- it is on them already
+    if not own.open then own.from, own.saved = name, true end         -- it is on them already
   end
-  add({ name = name, class = class, from = UnitName("player"), at = time(), slots = slots })
+  add({ name = name, class = class, from = UnitName("player"), at = time(), slots = slots,
+    shown = sub(shownNow(), 1, RIGHT_TWO) })
   BE.Print(format("The template \"%s\" is saved: %s.", name, buttons(count(slots))))
 end
 
@@ -477,7 +705,7 @@ local function preview(template)
       local body = "\n" .. part.body:lower()
       if body:find("\n%s*/run") or body:find("\n%s*/script") then result.scripts = result.scripts + 1 end
     end
-    if slot > EXTRA and not extraButton(slot) then
+    if slot > EXTRA and not (extraButton(slot) or extraSetting()) then
       result.missing = result.missing + 1
     elseif part.pick or (part.make and result.make <= own + account) then
       result.ready = result.ready + 1
@@ -498,6 +726,13 @@ local function ask(template)
     .. "\"Undo\" brings that back.", now.ready, buttons(now.all)) }
   if now.open > 0 then
     lines[#lines + 1] = format("%s wait until you have learned the spell.", buttons(now.open))
+  end
+  local others = strangersOf(template)
+  if #others > 0 then lines[#lines + 1] = "Comes off your bars: " .. namesOf(others, 8) .. "." end
+  local on, off = barChanges(barsFor(template))
+  if #on + #off > 0 then
+    lines[#lines + 1] = format("In your interface options it %s%s%s.", #on > 0 and "turns on: " .. concat(on, ", ") or "",
+      #on > 0 and #off > 0 and ". It turns off: " or #off > 0 and "turns off: " or "", concat(off, ", "))
   end
   if now.make > 0 then
     lines[#lines + 1] = format("It makes %s you do not have yet: %s.", BE.Count(now.make, "macro"), namesOf(now.macros, 8))
@@ -529,8 +764,8 @@ local function partsOf(gaps)
 end
 
 B.LOAD_TEXT = "Brings your bars up to date with your template: fills the buttons that are still empty and puts new ranks in the "
-  .. "place of old ones. What you have put there yourself stays. The first time it asks whether to replace your bars. The page "
-  .. "\"Action Bars\" has the templates. /be load does it, too."
+  .. "place of old ones. What you have put there yourself stays. The first time it asks whether to replace your bars, and turns on "
+  .. "the bars the template has. The page \"Action Bars\" has the templates. /be load does it, too."
 
 function B.Load()
   local why = B.WhyNot()
@@ -542,6 +777,9 @@ function B.Load()
   end
   if not used then return ask(template) end
   local own, done = mine(true), {}
+  local hidden, all = hiddenOf(template, own)
+  if #hidden > 0 then showBars(all) end
+  own.barsSet = isFollowing(own) or nil
   for _, gap in ipairs((gapsOf(template))) do
     if put(gap.slot, gap.part) then
       done[#done + 1] = gap.part
@@ -549,10 +787,14 @@ function B.Load()
     end
   end
   if own.open and not next(own.open) then own.open = nil end
-  if #done == 0 then
+  local others = #done == 0 and isFollowing(own) and #strangersOf(template) or 0
+  if others > 0 then
+    BE.Print(format("%s on your bars %s something else than \"%s\". \"Put on my bars\" on the page \"Action Bars\" changes "
+      .. "that.", buttons(others), others == 1 and "has" or "have", template.name))
+  elseif #done == 0 then
     BE.Print(format("Your bars have all of \"%s\" that you can use now.", template.name))
   else
-    BE.After("bars.server", 1, tellServer)
+    tellServer()
     BE.Print("On your bars now: " .. namesOf(done, 8) .. ".")
   end
   B.Refresh()
@@ -578,23 +820,42 @@ function B.Look()
       .. "learned by now follows as you level.", template.name), label = "Load", now = true, hint = "see what it does, it asks "
       .. "before", run = B.Load }
   end
-  local ready, waits = gapsOf(template)
-  if #ready > 0 then
-    return { text = buttons(#ready) .. " to fill", more = format("From \"%s\": %s. What you "
-      .. "have put on your bars yourself stays.", template.name, namesOf(partsOf(ready), 12)), label = "Load " .. #ready,
-      now = true, hint = "put them on your bars", run = B.Load }
-  elseif #waits > 0 then
-    return { text = #waits .. " wait for their spell", more = format("From \"%s\", as soon as you have learned them: %s.",
-      template.name, namesOf(waits, 12)) }
+  local own, ready, waits = mine(), gapsOf(template)
+  local hidden = hiddenOf(template, own)
+  if #ready + #hidden > 0 then
+    local texts, more = {}, {}
+    if #ready > 0 then
+      texts[1] = buttons(#ready) .. " to fill"
+      more[1] = format("From \"%s\": %s. What you have put on your bars yourself stays.", template.name,
+        namesOf(partsOf(ready), 12))
+    end
+    if #hidden > 0 then
+      texts[#texts + 1] = #texts > 0 and #hidden .. " hidden" or BE.Count(#hidden, "bar") .. " hidden"
+      more[#more + 1] = format("\"%s\" has buttons on bars you do not see: %s.", template.name, concat(hidden, ", "))
+    end
+    return { text = concat(texts, ", "), more = concat(more, "\n\n"), label = #ready > 0 and "Load " .. #ready or "Show bars",
+      now = true, hint = #ready == 0 and "turn them on in your interface options" or #hidden == 0 and "put them on your bars"
+      or "put them on your bars, and turn these bars on", run = B.Load }
+  end
+  local others = isFollowing(own) and strangersOf(template) or {}
+  local wait = #waits > 0 and format("From \"%s\", as soon as you have learned them: %s.", template.name, namesOf(waits, 12))
+  if #others > 0 then
+    return { text = #waits > 0 and format("%d wait, %d not in it", #waits, #others) or #others .. " not in your template",
+      more = format("%s\"%s\" does not have these where they are: %s.", wait and wait .. "\n\n" or "", template.name,
+        namesOf(others, 12)),
+      label = "Tidy up", hint = "make your bars look like the template, it asks before", run = function() ask(template) end }
+  elseif wait then
+    return { text = BE.Count(#waits, "spell") .. " still to learn", more = wait }
   end
   return { text = "All of it is there", more = format("Your bars have all of \"%s\" that you can use.", template.name),
     done = true }
 end
 
 BE.Twink.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Book_09", page = "bars", calm = true,
-  about = "Your bars, by a template of another character. New spells go to their buttons by themselves; \"Load\" also fills what "
-    .. "is still empty and puts new ranks in the place of old ones.", look = function() return B.Look() end,
-  events = { "SPELLS_CHANGED", "ACTIONBAR_SLOT_CHANGED", "UNIT_EXITED_VEHICLE" } })
+  about = "Your bars, by a template of another character. \"Load\" fills what is still empty, puts new ranks in the place of old "
+    .. "ones, and shows the bars the template has.", look = function() return B.Look() end,
+  events = { "SPELLS_CHANGED", "ACTIONBAR_SLOT_CHANGED", "UNIT_EXITED_VEHICLE" },
+  auto = { get = B.IsFollowing, set = B.SetFollowing, tip = B.FOLLOW_TEXT .. "\n\nFor all of your characters.", mild = true } })
 
 StaticPopupDialogs["BETTEREBON_BARS_PUT"] = {
   text = "Put the template \"%s\" on your bars?\n\n%s",
@@ -661,14 +922,17 @@ local function collect(template)
   for _, bar in ipairs(BARS) do
     local head = {}
     rows[#rows + 1] = head
-    local all, ready = 0, 0
+    local all, ready, hidden = 0, 0, false
+    for number, one in ipairs(HIDEABLE) do hidden = hidden or one[1] == bar[1] and not isShown(number) end
     for slot = bar[1], bar[2] do
       local text = template.slots[slot]
       if text then
         local part = look(text)
         local usable = (part.pick or part.make) and true or false
         local state = usable and (part.make and "makes the macro" or "") or RED .. part.why .. "|r"
-        if slot > EXTRA and not extraButton(slot) then usable, state = false, RED .. "you do not use this bar|r" end
+        if slot > EXTRA and not (extraButton(slot) or extraSetting()) then
+          usable, state = false, RED .. "you do not use this bar|r"
+        end
         if usable and sameThing(text, read(slot)) then state = GREEN .. "on your bars|r" end
         all, ready = all + 1, ready + (usable and 1 or 0)
         rows[#rows + 1] = { part = part, usable = usable, state = state,
@@ -678,7 +942,8 @@ local function collect(template)
     if all == 0 then
       rows[#rows] = nil
     else
-      head.header = ready == all and format("%s: %d", bar[3], all) or format("%s: %d of %d", bar[3], ready, all)
+      head.header = (ready == all and format("%s: %d", bar[3], all) or format("%s: %d of %d", bar[3], ready, all))
+        .. (hidden and GRAY .. "  you do not see this bar now|r" or "")
     end
   end
   return rows
@@ -692,8 +957,8 @@ local function summary(template)
     text = format("%s\n%sIt is for another class: %s. Most of its spells are nothing you can learn.|r", text, RED,
       LOCALIZED_CLASS_NAMES_MALE[template.class] or template.class)
   elseif now.open > 0 then
-    text = format("%s\n%s need a spell you have not learned yet. It comes to its button by itself once you have.", text,
-      buttons(now.open))
+    text = format("%s\n%s need a spell you have not learned yet. It comes to its button %s.", text, buttons(now.open),
+      laterText())
   end
   if own and own.open then
     text = format("%s\n%sYour bars still wait for %s of \"%s\".|r", text, GREEN,
@@ -752,12 +1017,14 @@ function B.NewSource(page, changed)
   return choice
 end
 
--- "CLASS;name;number of buttons;slot=text;slot=text ..."
+-- "CLASS;name;number of buttons;slot=text;slot=text ...;shown.1100". The last one is which bars are shown: versions before 1.29.1
+-- do not write it, and read over it.
 local function write()
   local template = find(source)
   local why = not template and locked(true)
   if why then return nil, why end
-  template = template or { name = UnitClass("player"), class = class, slots = readAll() }
+  template = template or { name = UnitClass("player"), class = class, slots = readAll(),
+    shown = sub(shownNow(), 1, RIGHT_TWO) }
   local escape, pieces = BE.Share.Escape, {}
   for _, slot in ipairs(SLOTS) do
     local text = template.slots[slot]
@@ -773,7 +1040,8 @@ local function write()
     end
   end
   if #pieces == 0 then return nil, "there is nothing on your bars." end
-  return format("%s;%s;%d;%s", template.class, escape(template.name), #pieces, concat(pieces, ";")),
+  local shown = template.shown and ";shown." .. template.shown or ""
+  return format("%s;%s;%d;%s%s", template.class, escape(template.name), #pieces, concat(pieces, ";"), shown),
     (find(source) and "the template \"" .. source .. "\", " or "as they are now, ") .. buttons(#pieces)
 end
 
@@ -805,7 +1073,8 @@ local function readText(text)
   end
   if found ~= tonumber(total) then return nil, "This part cannot be read." end
   name = BE.Cut(BE.Share.Plain(BE.Share.Unescape(name)), LETTERS)
-  local template = { name = name ~= "" and name or "Template", class = who, at = time(), pasted = true, slots = slots }
+  local template = { name = name ~= "" and name or "Template", class = who, at = time(), pasted = true, slots = slots,
+    shown = rest:match(";shown%.([01][01][01][01])$") }
   local now, warning = preview(template), nil
   if who ~= class then
     warning = BE.Share.OtherClass(who) .. " Most of its spells are nothing you can learn."
@@ -865,11 +1134,12 @@ function B.BuildPage(parent, top)
     local template = find(chosen)
     if template then ask(template) end
   end))
-  UI.Tip(use, "Put on my bars", "Makes your bars look like this template. It says before what it can do and asks once. What "
-    .. "you have not learned yet goes to its button as soon as you learn it, if nothing else is there by then.",
-    "Click: see what it does")
+  UI.Tip(use, "Put on my bars", "Makes your bars look like this template, and shows the same bars in your interface options. It "
+    .. "says before what it can do and asks once. What you have not learned yet goes to its button as soon as you learn it, if "
+    .. "nothing else is there by then.", "Click: see what it does")
   local back = page:Put(UI.Button(page, "Undo", 0, undo))
-  UI.Tip(back, "Undo", "Puts back what was on your bars before the last template, for this specialization. Another click "
+  UI.Tip(back, "Undo", "Puts back what was on your bars before the last template, and which bars there were, for this "
+    .. "specialization. Another click "
     .. "changes it again. Macros that were made stay in your macro list.", "Click: change your bars back")
   local delete = page:Put(UI.Button(page, "Delete", 0, function()
     if find(chosen) then StaticPopup_Show("BETTEREBON_BARS_DELETE", chosen, nil, chosen) end
@@ -885,8 +1155,9 @@ function B.BuildPage(parent, top)
     name:SetText("")
     name:ClearFocus()
   end))
-  UI.Tip(store, "Save my bars", "Keeps what is on all of your bars now, also those of your stances and forms, as a template "
-    .. "for all characters. With the name of one you have it asks whether to replace that. Key bindings are not in it.",
+  UI.Tip(store, "Save my bars", "Keeps what is on all of your bars now, also those of your stances and forms, and which bars "
+    .. "are shown, as a template for all characters. With the name of one you have it asks whether to replace that. Key bindings "
+    .. "are not in it.",
     "Click: save them")
 
   local status = page:Status(3)
@@ -913,10 +1184,15 @@ end
 BE.OnReady(function()
   character = BE.me
   class = select(2, UnitClass("player"))
+  calm = GetTime() + CALM
   BE.On("SPELLS_CHANGED", onSpells)
   BE.On("LEARNED_SPELL_IN_TAB", onSpells)
-  BE.On("PLAYER_REGEN_ENABLED", onSpells)
-  BE.On("UNIT_EXITED_VEHICLE", onSpells)
+  for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "UNIT_EXITED_VEHICLE" }) do
+    BE.On(event, function()
+      if late then onSpells() end
+    end)
+  end
+  onSpells()
   local function repaint()
     if view and view:IsVisible() then BE.Once("bars.page", 0.3, B.Refresh) end
   end

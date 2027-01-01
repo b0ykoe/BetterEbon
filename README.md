@@ -94,14 +94,14 @@ None of them runs before you turn it on or start it, and BetterEbon works withou
 | --- | --- | --- |
 | [AutoHeroBoard](#autoheroboard) | accepts and turns in contracts | does that without a click for each contract, as long as it is on |
 | "Auto" of the [contract bar](#contract-bar) | searches in the Dungeon Finder and leaves a wrong dungeon | repeats that until the right one comes; only "Enter" is yours |
-| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes | decides for you and spends Orbs and rerolls, as many as you allow |
+| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes, also in a fight | decides for you and spends Orbs and rerolls, as many as you allow |
 | [Auto banish](#echo-draws) | banishes echoes that come up often and are not in your build | uses up banishes without a click, while "Auto" of Match run is on |
 | ["Disenchant all"](#loot-cards) | disenchants the loot cards of every choice that waits | one click and one question for any number of choices |
 | [Always on](#always-on) | puts new talent points into your build | spends them without a click, also after a logout |
 
 Three more are smaller. "Scan prices" at the [auction house](#auction-house) does many searches after one click, but only reads.
 [Clean Up Bags](#clean-up-bags) sells or destroys everything you have marked with one click, and asks before it destroys. Your
-[action bars](#action-bars) get a spell of their template once you learn it.
+[action bars](#action-bars) get a spell of their template once you learn it, and a new one that is not in it comes off again.
 
 By itself, BetterEbon never moves or fights for you, buys something, or posts an auction or an ad. How each of these functions starts
 and ends is listed under [What goes on by itself](#what-goes-on-by-itself).
@@ -712,8 +712,12 @@ bars. When you log in with a new character, a setup offers to take over the buil
 - **The tab "Twink"** of the side window has the next steps.
   A line each for talents, echoes, banishes, affixes and action bars says how far it is, and its button does the next step:
   "Put in 3" puts your free points into the build, "Engrave 2" engraves the affixes of your plan, "Load" brings the bars up to
-  date. The button says before what it will do. Without anything to do it is gray.
-- The box beside talents and banishes lets that go on by itself, see [Always on](#always-on) and "Auto banish" under [Echo Draws](#echo-draws).
+  date. The button says before what it will do. It is gray when a part is done, or waits for your next levels.
+- The box beside a line lets that go on by itself:
+  - Talents: see [Always on](#always-on).
+  - Echoes: "Auto" of "Match run", see [Echo Build](#echo-build). Check it again after a reload. Its bar comes up with it.
+  - Ban echoes: "Auto banish", see [Echo Draws](#echo-draws).
+  - Action bars: new spells go to their button and come off any other, see [Action Bars](#action-bars). It is on from the start.
 - **A new character:** when you log in with one that was never played with BetterEbon, a setup comes up once. It takes over the
   builds of another character of the same class, a template or a code (see [Export / Import](#export--import)), and shows before what each part
   will do. Then it asks what shall go on by itself. `/be new` opens it at any time, "Ask on a new character" turns it off.
@@ -819,7 +823,9 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
   may spend each time you start it. While it runs, the bar counts its hits: the cards it took because your build needs
   them or as an upgrade. It leaves a souvenir and the choice of your specialization to you, and a choice where
   nothing fits once it may not redraw any more. It stops when the build is complete, when the Orbs you allowed are spent
-  at level 80, or when you take a step yourself or change the build, and it is off after a reload. In a fight it waits until that is over.
+  at level 80, or when you take a step yourself or change the build, and it is off after a reload.
+- "Auto" goes on in a fight. Should the server not answer there, it waits until the fight is over and goes on then. The box beside
+  "Echoes" in the Twink helper (`/be twink`) turns it on and off as well.
 - "Take the best card when nothing fits", on the same bar and on the page "Twink Helper", is for leveling: "Auto" then takes
   the card of the highest quality instead of waiting for you, and goes on up to level 80 even once your build is complete.
   With 0 Orbs it only takes cards and forgets nothing. Cards your build avoids are still left to you.
@@ -938,18 +944,24 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
 
 `/be bars` · `/be load` brings your bars up to date
 
-Your bars as templates, for all of your characters. Spells you have not learned yet go to their button by themselves once you
-have them, and "Undo" brings back what was there before.
+Your bars as templates, for all of your characters, with the extra bars that are shown. Spells you have not learned yet go to their
+button by themselves once you have them, and "Undo" brings back what was there before.
 
 <details>
 <summary><b>All details</b></summary>
 
 - "Save my bars" keeps what is on all of your bars: spells, items, macros, mounts and small pets, and equipment sets, also
   on the bars of your stances and forms and on the extra bar of the server's UI. Key bindings are not in it.
-- "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and asks once.
-  It works out of combat and not in a vehicle.
+- "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and what comes off,
+  and asks once. It works out of combat and not in a vehicle.
+- A template also knows which bars are shown: the boxes for the bottom left, bottom right and the two right bars in the interface
+  options of the game are set the same way. One that was saved before version 1.29.1 turns on every bar it has buttons for.
 - Spells come in the highest rank you have, unless you had put a lower one on your bars on purpose. What you have not
   learned yet goes to its button by itself once you have learned it, if nothing else is there by then.
+- While you level, the game puts every new spell on the first free button. If your template does not have it there, it comes off
+  again and the button stays free. What you put on your bars yourself stays. The box beside "Action bars" in the Twink helper, or
+  "Bars follow their template" on the page "Twink Helper", turns both off.
+- "Tidy up" in the Twink helper is there when something lies on your bars that is not in the template. It asks before.
 - A macro this character does not have is made. There has to be room for it in your macro list.
 - "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
   up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have
@@ -1305,7 +1317,7 @@ Most of BetterEbon waits for your click. These things do not, once you have star
 | [AutoHeroBoard](#autoheroboard) accepts and turns in contracts | you turn it on | `/be toggle` |
 | "Auto" of the [contract bar](#contract-bar) searches and leaves dungeons | a click, each time | a click, a declined invitation, and more |
 | "Scan prices" at the [auction house](#auction-house), which only reads | a click, each time | a click, or when it is done |
-| Spells of your [action bars](#action-bars) go to their button once you learn them | you put a template on your bars | when all of them are there |
+| Spells of your [action bars](#action-bars) go to their button once you learn them, and new ones that are not in the template come off | you put a template on your bars | you uncheck the box beside "Action bars" in the Twink helper |
 | ⚠️ [Always on](#always-on) puts new talent points into your build | you turn it on for a character | `/be always` |
 | ⚠️ "Auto" of [Match run](#echo-build) picks cards and spends Orbs and rerolls, as many as you allow | a click, each time | a click, a step of your own, or a reload |
 | ⚠️ [Auto banish](#echo-draws) banishes what comes up often and is not in your build, while that runs | you check it for a character | you uncheck it |

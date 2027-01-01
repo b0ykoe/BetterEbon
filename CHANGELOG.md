@@ -3,6 +3,31 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.29.1 - 2027-01-01
+
+### Added
+- Twink helper: a box beside "Echoes" and the button "Start auto" turn "Auto" of "Match run" on, and off again. You no longer have
+  to look for its bar after a reload.
+- Action Bars: a template also knows which of the extra bars are shown, and turns on the same ones in your interface options. The
+  question before says which. A template from before this version turns on every bar it has buttons for. Codes of
+  "Export / Import" have it as well, and "Undo" brings back what you had.
+- Action Bars: while you level, the game puts every new spell on the first free button. If your template does not have it there,
+  it comes off again. What you put on your bars yourself stays. The new box beside "Action bars" in the Twink helper turns that
+  off, and with it that new spells go to their button.
+- Twink helper: "Tidy up" when something lies on your bars that is not in the template, and "Show bars" when the template has
+  buttons on a bar you do not see. "Tidy up" says what comes off and asks first.
+
+### Changed
+- "Auto" of "Match run" now goes on in a fight: it takes cards, rerolls and forgets echoes there, too. Should the server not answer,
+  it waits until the fight is over and goes on then, instead of turning itself off.
+- Twink helper: the button says "Waiting" and no longer "Nothing" when a part waits for your next levels.
+
+### Fixed
+- Action Bars: a template put on a new character looked incomplete, because the bars it uses were turned off there.
+- Action Bars: a button that waited for its spell stayed empty or kept the wrong one, because the game had put another new spell there.
+- Action Bars: spells from before could come back right after a template was put on.
+- "Match run": after a reroll the server had not answered, every other one was refused until the next choice.
+
 ## 1.29.0 - 2026-12-31
 
 ### Added

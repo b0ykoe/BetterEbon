@@ -166,7 +166,7 @@ local function buildBuilds() return BE.Share.BuildImport(window, HEAD, true) end
 
 local function buildLeveling()
   local page, o = UI.Page(window, HEAD, 2), BE.Options
-  local left = UI.Cards(page, 1, { { "At the side of the screen", o.side }, { "By itself", o.always } })
+  local left = UI.Cards(page, 1, { { "At the side of the screen", o.side }, { "By itself", o.always, o.follow } })
   local right = UI.Cards(page, 2, { { "Echo choices", o.bans, o.stray }, { "Bars", o.contract } })
   page.y = min(left, right)
   page:Status(3):SetText("The rules of the server forbid automation, and nobody has said yet that following a build by itself "

@@ -22,8 +22,9 @@ local ORDER = { "talents", "echoes", "bans", "affixes", "bars" }
 
 -- { key, name, icon, page = the one it belongs to, about = what the line is for,
 --   look() -> { text = how far it is, in up to 28 letters; more = the same with all there is to say; label, run() = its
---     button, without them there is nothing to do; now = that can be done right now; done = nothing is left },
---   auto = { get, set, tip } = the box beside it,
+--     button, hint = what a click does. Without them it waits for something, or is done: nothing is left; now = it can be
+--     done right now },
+--   auto = { get, set, tip, mild } = the box beside it; mild = it is not what the rules of the server could mean,
 --   events = what may change it, calm = only looked at out of combat }
 local parts = {}
 local pane                   -- the frame of the tab
@@ -76,7 +77,7 @@ local function newRow(key, y)
     row.check:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(part.name .. " by itself", 1, 0.82, 0)
-      GameTooltip:AddLine(part.auto.tip .. BE.Always.RISK, 1, 1, 1, true)
+      GameTooltip:AddLine(part.auto.tip .. (part.auto.mild and "" or BE.Always.RISK), 1, 1, 1, true)
       GameTooltip:Show()
     end)
     row.check:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -108,7 +109,7 @@ local function paint()
       item = ok and item or { text = "Not known right now" }
       row.item = item
       row.text:SetText((item.done and "|cff40ff40" or item.now and "|cffffd100" or "|cffb0b0b6") .. item.text .. "|r")
-      row.button:SetLabel(item.label or item.done and "Done" or "Nothing")
+      row.button:SetLabel(item.label or item.done and "Done" or "Waiting")
       row.button:SetActive(item.run ~= nil)
       row.button:SetSelected(item.run and item.now)
       row.button.tipHint = nil
@@ -116,7 +117,7 @@ local function paint()
     end
     if not row.item then
       row.text:SetText("|cffb0b0b6After the fight|r")
-      row.button:SetLabel("Nothing")
+      row.button:SetLabel("Waiting")
       row.button:SetActive(false)
     end
     if row.check then row.check:SetChecked(part.auto.get() and true or false) end

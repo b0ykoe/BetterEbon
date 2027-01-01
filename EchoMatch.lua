@@ -15,8 +15,9 @@
 -- stops when something is not as expected or the player takes a step. If the player wants it, it also takes the best card
 -- of a choice where nothing fits, so that it does not wait at every level.
 --
--- In a fight "Auto" keeps still and goes on after it. If the server does not answer a reroll, its UI waits for the answer and
--- takes no other one before the next choice, so nothing is asked for when that is likely.
+-- "Auto" goes on in a fight as well. Should the server leave a step there without an answer, it rests until the fight is over
+-- instead of stopping. The server's UI takes no other reroll before it has the answer to the last one, so it is asked for the
+-- choice again then.
 --
 -- With "Auto banish" (EchoDraws.lua) it banishes the cards that come up most and are not in the build before it takes one, as
 -- long as the run has banishes left.
@@ -54,12 +55,14 @@ local active = false        -- whether the player has opened it; it steps aside 
 local folding = false       -- true while we hide it, not the player
 local forget                -- the step its button does, nil if there is nothing to do
 local waiting               -- the step the server has not answered yet: { done, reveal, recount, quiet, till, free,
-                            -- choice, list, hit, banish }; choice and list are what was there before the answer
+                            -- choice, list, hit, banish, fight }; choice and list are what was there before the answer,
+                            -- fight = it was done in one
 local counted               -- the list of echoes from when the last choice was on the table
 local bar                   -- what the auto mode may spend, and the button that starts and stops it
-local auto                  -- while it runs: { orbs, rerolls, hits, waits, scene, unfolded, spared }; the first two are what it
-                            -- may still spend, hits the cards it took for the build, waits says what it waits for, the
-                            -- others are choices it has seen. spared = the one where a banish did not work
+local auto                  -- while it runs: { orbs, rerolls, hits, waits, rests, scene, unfolded, spared }; the first two are what
+                            -- it may still spend, hits the cards it took for the build, waits says what it waits for, rests
+                            -- is true after a step without an answer until the fight is over, the others are choices it has
+                            -- seen. spared = the one where a banish did not work
 local acting = false        -- true while the auto mode does a step, not the player
 local given                 -- { key, quality } of an echo of the build that was forgotten to get it better, until it is back
 local refresh
@@ -434,6 +437,36 @@ end
 -- For a changed build: what was wanted a moment ago may be the next to be forgotten.
 M.Stop = stopAuto
 
+-- Asks for all that an answer would have brought.
+local function askAgain()
+  for _, name in ipairs({ "RequestGrantedPerks", "RequestChoice" }) do
+    if service()[name] then service()[name]() end
+  end
+  if orbs() then orbs().RequestCharges() end
+end
+
+-- The fight is over: with the choice as the server has it now, and not before that is here.
+local function wake()
+  auto.rests = nil
+  local before = choiceNow()
+  if waiting or not before or not service().RequestChoice then return end
+  service().RequestChoice()
+  waiting = { done = function() return choiceNow() ~= before end, quiet = true, till = GetTime() + ANSWER, choice = before }
+  BE.After("match.wait", ANSWER, refresh)
+end
+
+-- A step of the auto mode has come to nothing. fight: it was done in one, so it may work after that.
+local function giveUp(text, reason, fight)
+  askAgain()
+  if not (auto and fight) then
+    BE.Print(text)
+    return stopAuto(reason)
+  end
+  BE.Print(text .. " Auto goes on once the fight is over.")
+  auto.rests = true
+  if not InCombatLockdown() then wake() end
+end
+
 -- Whether all that the next step builds on is here: a new choice, and a new list where one was asked for. A reroll
 -- does not change the list, so its cards need no wait.
 local function isSettled()
@@ -457,17 +490,17 @@ local function isWaiting()
     return false
   end
   if now < (waiting.free or waiting.till) then return true end
-  if not waiting.free then
-    if waiting.banish and auto then
-      auto.spared = waiting.choice          -- it goes on with the cards as they are
-    elseif not waiting.quiet then
-      BE.Print("The server did not answer the last step.")
-      stopAuto("It does not go on without an answer.")
-    end
-    if service().RequestGrantedPerks then service().RequestGrantedPerks() end
-    if orbs() then orbs().RequestCharges() end
-  end
+  local last = waiting
   waiting = nil
+  if last.free then return false end
+  if last.banish and auto then
+    auto.spared = last.choice               -- it goes on with the cards as they are
+  elseif not last.quiet then
+    giveUp("The server did not answer the last step.", "It does not go on without an answer.", last.fight)
+    return waiting ~= nil
+  end
+  if service().RequestGrantedPerks then service().RequestGrantedPerks() end
+  if orbs() then orbs().RequestCharges() end
   return false
 end
 
@@ -480,15 +513,18 @@ local function act(step, shown, byItself)
     acting = false
     if not sent and step.banish and byItself then
       auto.spared = choiceNow()
+    elseif not sent and byItself then
+      giveUp("The server's UI is busy.", "You can start it again.", InCombatLockdown())
     elseif not sent then
+      askAgain()
       BE.Print("The server's UI is busy, try again.")
-      if byItself then stopAuto("You can start it again.") end
     elseif not step.asks then
       if byItself and step.spends then auto[step.spends] = auto[step.spends] - 1 end
       if step.banish then BE.Print(step.text) end
       if step.gives then given = step.gives end
       waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER,
-        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.banish), banish = step.banish }
+        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.banish), banish = step.banish,
+        fight = InCombatLockdown() }
       BE.After("match.wait", ANSWER, refresh)
     end
   end
@@ -564,7 +600,7 @@ end
 
 -- The next step of the auto mode. Or nil, what it waits for, and whether that is the end.
 local function autoPlan(choice, state)
-  if UnitAffectingCombat("player") then return nil, "Waits for the end of the fight" end
+  if auto.rests then return nil, "Waits for the end of the fight" end
   if choice then return autoCard(choice, state) end
   local step, why = forgetStep(state)
   local short = step ~= nil and step.gives ~= nil and auto.orbs < RESERVE
@@ -586,7 +622,7 @@ local function autoStep()
   if not auto or waiting then return end
   local choice = choiceNow()
   local step = autoPlan(choice, E.Compare())
-  if not step then return refresh() end          -- a fight has begun in the meantime: the bar says so
+  if not step then return refresh() end          -- something has changed in the meantime: the bar says so
   if choice and areFolded() then
     if auto.unfolded == choice then return stopAuto("You have folded the cards.") end
     auto.unfolded = choice
@@ -805,8 +841,8 @@ local function buildBar()
     .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. A souvenir and the choice of your "
     .. "specialization are left to you. So is a choice where nothing fits, unless you check the box below.\n\nIt stops when "
     .. "the build is complete, when it has spent what you allow, when you take a step yourself or change the build, or with "
-    .. "another click. With that box checked, a complete build only ends it at level 80. In a fight it waits until that is over."
-    .. BE.Always.RISK)
+    .. "another click. With that box checked, a complete build only ends it at level 80. It goes on in a fight. Should the "
+    .. "server not answer there, it waits until that is over." .. BE.Always.RISK)
   bar.orbs = limitBox("orbs", "Orbs", 80, "So many Orbs of Lost Memories \"Auto\" may spend each time you start it, to forget "
     .. "echoes and to redraw what comes for them.")
   bar.orbs:SetPoint("LEFT", bar.auto, "RIGHT", UI.GAP, 0)
@@ -882,15 +918,30 @@ function refresh()
   paintWindow(state, busy)
 end
 
--- Starts to turn what is too many into new choices; a choice on the table comes first.
-function M.Open()
-  if not E.FitsClass() then return end
+local function open()
   if not window then buildWindow() end
   active = true
   if orbs() then orbs().RequestCharges() end
+end
+
+-- Starts to turn what is too many into new choices; a choice on the table comes first.
+function M.Open()
+  if not E.FitsClass() then return end
+  open()
   if choiceNow() then reveal() end
   refresh()
   window:Raise()
+end
+
+-- "Auto" for the Twink helper. Its bar comes up with it: that says what it does, and stops it.
+function M.SetRunsItself(value)
+  if value == M.RunsItself() then return end
+  if value then
+    if not E.KnowsRun() then return BE.Print("The server has not said yet which echoes you have.") end
+    if not E.FitsClass() then return BE.Print("There is no echo build for your class yet.") end
+    open()
+  end
+  toggleAuto()
 end
 
 -- For the button "Banish" of the Twink helper: what it would do with the cards on the table, and doing it.
@@ -922,26 +973,35 @@ local function lookShort()
   local waits = waitsFor()
   if auto then item.more = format("%s\n\n%s.", item.more, waits or "Matching your run") end
   local step, why = forgetStep(state)
-  if choiceNow() then
-    item.text, item.now = item.text .. ", a choice is open", true
-    item.label, item.hint, item.run = "Show cards", "show the cards, with what your build needs above them", M.Open
-  elseif step and auto then               -- it does the steps, so there is no window for them
-    item.label, item.hint, item.run = "Show bar", "show its bar, with what it may spend", M.Open
-  elseif step then
-    item.now, item.more = true, item.more .. "\n\n" .. step.text
-    item.label, item.hint, item.run = "Match run", "open its window, every step takes a click there", M.Open
-  else
+  local choice = choiceNow()
+  if not step and not choice then
     if not (waits and why:find(waits, 1, true)) then item.more = item.more .. "\n\n" .. why end
     item.done = not canGain(state) and state.closed == 0
   end
-  if state.musts > 0 and not choiceNow() then
+  if choice then
+    item.text, item.now = item.text .. ", a choice is open", true
+    item.label, item.hint, item.run = "Show cards", "show the cards, with what your build needs above them", M.Open
+  elseif auto then                        -- it does the steps, so there is no window for them
+    item.label, item.hint, item.run = "Stop auto", "stop it", function() M.SetRunsItself(false) end
+  elseif step then
+    item.now, item.more = true, item.more .. "\n\n" .. step.text
+    item.label, item.hint, item.run = "Match run", "open its window, every step takes a click there", M.Open
+  elseif UnitLevel("player") < MAX_LEVEL and (settings().stray or canGain(state)) then
+    item.more = item.more .. "\n\n\"Auto\" takes the cards of your next levels by itself." .. BE.Always.RISK
+    item.label, item.hint, item.run = "Start auto", "start it", function() M.SetRunsItself(true) end
+  end
+  if state.musts > 0 and not choice then
     item.text = format("%s, %d of %d mandatory", item.text, state.hits, state.musts)
   end
   return item
 end
 
 BE.Twink.Add({ key = "echoes", name = "Echoes", icon = "Interface\\Icons\\INV_Misc_Rune_01", page = "echoes",
-  about = "The echoes of your run, by the build you have pasted.", look = lookShort })
+  about = "The echoes of your run, by the build you have pasted.", look = lookShort,
+  auto = { get = M.RunsItself, set = M.SetRunsItself,
+    tip = "\"Auto\" of \"Match run\": takes the cards your build needs, then upgrades, and uses Orbs and rerolls for them. Its bar "
+      .. "comes up with it and says how many of these it may spend. It goes on in a fight.\n\nIt is off again once you close that "
+      .. "bar, take a step yourself, or reload, and when there is nothing left to do." } })
 
 -- For every change of the build, the run, the choice on screen or the Orbs. At once if a step waits for just that.
 function M.Refresh() BE.Once("match.refresh", waiting and 0 or 0.1, refresh) end
@@ -961,6 +1021,7 @@ BE.OnReady(function()
   BE.On("PLAYER_REGEN_ENABLED", function()
     if not auto then return end
     auto.unfolded = nil             -- cards folded away for the fight are no reason to stop
+    if auto.rests then wake() end
     M.Refresh()
   end)
   -- the server's UI calls these for a new choice or card, once a choice is made, and when the Orbs change;

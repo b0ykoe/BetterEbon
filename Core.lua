@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.29.1"
+BE.version = "1.30.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -132,6 +132,7 @@ local DEFAULTS = {
   raidChat = {               -- the chats RaidWays.lua looks at
     channels = true, party = true, raid = true, guild = true,
     leader = true,           -- in party and raid only what the leader writes
+    route = true,            -- whether the list keeps the order the leader names
     on = {},                 -- [map of a raid] = true: its messages are highlighted
     words = {} },            -- [map of a raid] = what the player has written instead of the usual words
   messages = {               -- Messages.lua; texts = its messages, once they are there: { name, to, text, ask, vars, at }

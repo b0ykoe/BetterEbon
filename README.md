@@ -551,6 +551,12 @@ side window has the same two, `/be waystones` opens it there.
 - The page also has the boxes for the chats it looks at: channels with say and yell, party, raid, guild.
 - In the chat of your party or raid only what the leader writes is highlighted, and the same goes for raid warnings. Uncheck "Party,
   raid: leader only" on the page if everybody there should count.
+- When somebody in the group asks "mc?" and the leader answers with a short "yes", "ye", "+" or "ja" within half a minute, that counts
+  as if the leader had named the raid.
+- **The order of the evening:** when the leader writes "mc -> gruul -> mag", these raids go to the top of the list with a number, and
+  the next one stays lit. Once you come out of it, the one after that is lit, and the chat names it. Point at a raid for its place, a
+  right click takes one off. The order is gone once you leave the group or reload. The last box on the page turns it off. You still
+  travel with a click of your own.
 
 </details>
 

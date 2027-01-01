@@ -3,6 +3,14 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.30.0 - 2027-01-01
+
+### Added
+- Waystones, tab "Raids": the order your leader names. After "mc -> gruul -> mag" in party or raid these raids are at the top of the
+  list with a number, and the next one stays lit until you were in it. A right click takes one off. A box on the page turns it off.
+- Waystones, tab "Raids": when somebody in the group asks "mc?" and the leader says "yes", "ye", "+", "ja" or the like, the raid is
+  highlighted as if the leader had named it.
+
 ## 1.29.1 - 2027-01-01
 
 ### Added

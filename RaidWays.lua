@@ -8,7 +8,12 @@
 -- own: "icc" is in "ICC25" and "icc 10", but not in "piccolo". What is in a link does not count.
 --
 -- In a party or a raid only the leader says where it goes, so only what the leader writes counts there, unless the player turns
--- that off.
+-- that off. Often somebody else asks, "mc?", and the leader only says "yes": then that raid counts as if the leader had
+-- named it.
+--
+-- A leader who names several raids, "mc -> gruul -> mag", says in which order they come. They go to the top of the list then,
+-- with a number, and the next one stays lit until the character was in it. The order is forgotten once the group is left, or
+-- with a /reload.
 --
 -- It runs with each message of the chats that are checked, and only changes how it looks: nothing is sent or answered, and
 -- nobody travels without a click.
@@ -20,11 +25,14 @@ BE.RaidWays = H
 
 local ipairs, pairs, next, min, max = ipairs, pairs, next, math.min, math.max
 local format, lower, find, sub, gsub, gmatch = string.format, string.lower, string.find, string.sub, string.gsub, string.gmatch
+local remove, sort, GetTime = table.remove, table.sort, GetTime
 
 local LETTERS = 90          -- of the words of a raid
 local ROW = 26
 local MOST = 10             -- rows in the small window, then it scrolls
 local LIT = 60              -- seconds a raid stays lit after somebody has named it
+local ANSWER = 30           -- seconds the leader has to say yes to a question
+local SHORT = 4             -- words a yes has at most: a longer message is about something else
 
 -- The waystone next to each raid, by map. There is none near the Vault of Archavon.
 local STONES = {
@@ -45,6 +53,14 @@ local WORDS = {
   [531] = "aq40, aq 40, temple of ahn'qiraj", [724] = "rs, ruby sanctum, halion", [580] = "swp, sunwell",
   [624] = "voa, vault of archavon, archavon",
 }
+
+-- How a leader says yes or no, as the first word of a short answer. YES_LIKE is for "yeees" and "jaaa".
+local YES, NO = {}, {}
+for word in gmatch("y yup ya jo joa jap jup klar sure ok okay k + +1 ++ si oui aye correct exactly genau passt", "%S+") do
+  YES[word] = true
+end
+for word in gmatch("n no nop nope nah nein ne nee - not", "%S+") do NO[word] = true end
+local YES_LIKE = { "^y+e+[aeps]*h*$", "^ja+$" }
 
 -- { key in the settings, name of its box, what it is }, and the events of the game for each.
 local CHATS = {
@@ -67,6 +83,10 @@ local function wordsOf(raid) return cfg().words[raid.map] or usual(raid) end
 
 local lists = {}            -- the one of the page and the one of the window
 local named = {}            -- [map] = when somebody has named that raid
+local asked                 -- the last question of somebody else that names a raid: { maps, either, at = when }
+local route                 -- the order the leader has named: { maps, at = the place of the next one, inside = true while the
+                            -- character is in that one, since = when it was named }
+local refresh
 
 local function paintLists()
   for _, list in ipairs(lists) do
@@ -76,47 +96,76 @@ end
 
 -- ------------------------------------------------------------ messages --
 
-local wanted                -- { { word, map }, ... } of all raids that are picked, nil after a change
-local lastText, lastNew     -- every chat window asks for the same message again
-local lastMaps
+local words                 -- { { word, map }, ... } of all raids, nil after a change
+local lastText, lastMaps    -- every chat window asks for the same message again
 
-local function forget() wanted, lastText = nil, nil end
+local function forget() words, lastText = nil, nil end
 
-local function listWanted()
-  wanted = {}
+local function listWords()
+  words = {}
   for _, raid in ipairs(R.All()) do
-    if cfg().on[raid.map] then
-      for word in gmatch(lower(wordsOf(raid)), "[^,]+") do
-        word = BE.Trim(word)
-        if #word > 1 then wanted[#wanted + 1] = { word, raid.map } end
-      end
+    for word in gmatch(lower(wordsOf(raid)), "[^,]+") do
+      word = BE.Trim(word)
+      if #word > 1 then words[#words + 1] = { word, raid.map } end
     end
   end
 end
 
 local function isLetter(text, place) return find(sub(text, place, place), "^[%a\128-\255]") ~= nil end
 
-local function has(text, word)
+-- Where a text has a word, or nil.
+local function placeOf(text, word)
   local from, to = find(text, word, 1, true)
   while from do
-    if (from == 1 or not isLetter(text, from - 1)) and not isLetter(text, to + 1) then return true end
+    if (from == 1 or not isLetter(text, from - 1)) and not isLetter(text, to + 1) then return from end
     from, to = find(text, word, from + 1, true)
   end
-  return false
 end
 
--- The maps of the raids a message names, or nil.
-local function mapsIn(text)
+-- Without links and colors, in small letters.
+local function plain(text)
   text = gsub(gsub(text, "|H.-|h.-|h", " "), "|c%x%x%x%x%x%x%x%x", "")
-  text = lower((gsub(text, "|r", "")))
-  local maps
-  for _, one in ipairs(wanted) do
-    if has(text, one[1]) then
-      maps = maps or {}
-      maps[one[2]] = true
+  return lower((gsub(text, "|r", "")))
+end
+
+-- The maps of the raids a message names, in the order it names them. Nobody changes that table.
+local function mapsIn(text)
+  if text == lastText then return lastMaps end
+  if not words then listWords() end
+  local maps, places, short = {}, {}, plain(text)
+  for _, one in ipairs(words) do
+    local place, map = placeOf(short, one[1]), one[2]
+    if place then
+      if not places[map] then maps[#maps + 1] = map end
+      places[map] = min(places[map] or place, place)
     end
   end
+  sort(maps, function(a, b) return places[a] < places[b] end)
+  lastText, lastMaps = text, maps
   return maps
+end
+
+-- "mc or gruul": that is no order.
+local function isEither(text)
+  text = plain(text)
+  return (placeOf(text, "or") or placeOf(text, "oder")) ~= nil
+end
+
+-- Whether a message begins with a yes or a no: true, false or nil. Only a short one can be an answer.
+local function answerOf(text)
+  local _, count = gsub(text, "%S+", "")
+  local first = count <= SHORT and plain(text):match("^%s*([^%s,%.!%?]+)")
+  if not first then return nil end
+  for _, pattern in ipairs(YES_LIKE) do
+    if find(first, pattern) then return true end
+  end
+  if YES[first] then return true end
+  if NO[first] then return false end
+end
+
+-- The question a message of the leader says yes to, or nil.
+local function answered(text)
+  return asked and GetTime() - asked.at < ANSWER and answerOf(text) and asked or nil
 end
 
 local function colorCode()
@@ -124,31 +173,161 @@ local function colorCode()
   return format("|cff%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255)
 end
 
--- Whether this is in a party or a raid and not from its leader, while only the leader counts. A raid warning can be from an
--- assistant as well.
-local function notLeader(event, author)
-  local chat = EVENTS[event]
-  return cfg().leader and (chat == "party" or chat == "raid") and not find(event, "LEADER", 1, true)
-    and not UnitIsPartyLeader(author)
+local function isGroup(event) return EVENTS[event] == "party" or EVENTS[event] == "raid" end
+
+-- A raid warning can be from an assistant as well, and does not say so.
+local function isLeader(event, author)
+  return find(event, "LEADER", 1, true) ~= nil or UnitIsPartyLeader(author) and true or false
+end
+
+-- Whether this is in a party or a raid and not from its leader, while only the leader counts.
+local function notLeader(event, author) return cfg().leader and isGroup(event) and not isLeader(event, author) end
+
+-- Lights up those of the raids that are picked. Returns whether there is one.
+local function lightUp(maps)
+  local any = false
+  for _, map in ipairs(maps) do
+    if cfg().on[map] then named[map], any = GetTime(), true end
+  end
+  return any
 end
 
 -- A link in the message keeps its own color.
 local function filter(_, event, text, author, ...)
-  if not wanted then listWanted() end
-  if #wanted == 0 or not text or not cfg()[EVENTS[event]] or author == UnitName("player") then return false end
+  if not text or not next(cfg().on) or not cfg()[EVENTS[event]] or author == UnitName("player") then return false end
   if notLeader(event, author) then return false end
-  if text ~= lastText then
-    lastText, lastMaps = text, mapsIn(text)
-    if lastMaps then
-      local code = colorCode()
-      lastNew = code .. gsub(text, "|r", "|r" .. code) .. "|r"
-    end
-  end
-  if not lastMaps then return false end
-  for map in pairs(lastMaps) do named[map] = GetTime() end
+  local any = lightUp(mapsIn(text))
+  local question = isGroup(event) and isLeader(event, author) and answered(text)
+  if question then any = lightUp(question.maps) or any end
+  if not any then return false end
   BE.Once("raidways.lit", 0.1, paintLists)
   BE.After("raidways.dark", LIT + 0.2, paintLists)
-  return false, lastNew, author, ...
+  local code = colorCode()
+  return false, code .. gsub(text, "|r", "|r" .. code) .. "|r", author, ...
+end
+
+-- --------------------------------------------------------------- order --
+
+local function repaint() BE.Once("raidways.route", 0.1, function() refresh() end) end
+
+local function endRoute()
+  route = nil
+  repaint()
+end
+
+local function placeIn(maps, map)
+  for i, one in ipairs(maps) do
+    if one == map then return i end
+  end
+end
+
+-- The open raid of the realm with that map, or nil.
+local function openRaid(map)
+  for _, raid in ipairs(R.Open()) do
+    if raid.map == map then return raid end
+  end
+end
+
+-- Whether maps are all in the order we have, one after the other: then the leader only speaks of it again.
+local function isPartOf(maps)
+  local last = 0
+  for _, map in ipairs(maps) do
+    local place = placeIn(route.maps, map)
+    if not place or place < last then return false end
+    last = place
+  end
+  return true
+end
+
+-- The map of the raid the character is in, or nil.
+local function here()
+  local inside, kind = IsInInstance()
+  if not inside or kind ~= "raid" then return nil end
+  local name = lower((GetInstanceInfo()) or "")
+  if name == "" then return nil end
+  for _, raid in ipairs(R.All()) do
+    if find(name, lower(raid.name), 1, true) then return raid.map end
+  end
+end
+
+-- After a loading screen: into a raid of the order, or out of it again. A ghost outside is going to go back in.
+local function moved()
+  if not route or UnitIsGhost("player") then return end
+  local place = placeIn(route.maps, here())
+  if place then
+    route.at, route.inside = place, true
+  elseif route.inside then
+    route.at, route.inside = route.at + 1, nil
+    local raid = openRaid(route.maps[route.at])
+    if not raid then return endRoute() end              -- that was the last one
+    BE.Print(format("Next raid, as your leader has said: %s.", raid.name))
+  end
+  repaint()
+end
+
+-- The leader names the raids of maps. either: one of them, and it is not said which.
+local function follow(maps, either)
+  if either or not cfg().route then return end
+  local open = {}
+  for _, map in ipairs(maps) do
+    if openRaid(map) and not placeIn(open, map) then open[#open + 1] = map end
+  end
+  if #open < 2 or route and isPartOf(open) then return end
+  local at = 1                 -- what was done of the order before, if the new one begins with it
+  while route and at < #open and (placeIn(route.maps, open[at]) or route.at) < route.at do at = at + 1 end
+  route = { maps = open, at = at, since = GetTime() }
+  moved()
+  repaint()
+end
+
+-- Every message of the party or the raid, once. Also what the player writes: as the leader, or to ask.
+local function hear(event, text, author)
+  if not text or not cfg()[EVENTS[event]] then return end
+  local maps = mapsIn(text)
+  if not isLeader(event, author) then
+    if find(text, "?", 1, true) then
+      asked = #maps > 0 and { maps = maps, either = isEither(text), at = GetTime() } or nil
+    end
+    return
+  end
+  local question, either = answered(text), isEither(text)
+  if question then
+    local all = {}
+    for _, map in ipairs(question.maps) do all[#all + 1] = map end
+    for _, map in ipairs(maps) do all[#all + 1] = map end
+    maps, either = all, either or question.either
+  elseif answerOf(text) == false then
+    asked = nil
+  end
+  follow(maps, either)
+end
+
+-- Takes a raid off the order: it is left out, or done already.
+local function leaveOut(map)
+  local place = route and placeIn(route.maps, map)
+  if not place then return end
+  remove(route.maps, place)
+  if place == route.at then route.inside = nil end
+  if place < route.at then route.at = route.at - 1 end
+  if route.at > #route.maps then return endRoute() end
+  repaint()
+end
+
+-- All open raids, those of the order first.
+local function inOrder()
+  local raids = {}
+  for _, map in ipairs(route and route.maps or {}) do raids[#raids + 1] = openRaid(map) end
+  for _, raid in ipairs(R.Open()) do
+    if not (route and placeIn(route.maps, raid.map)) then raids[#raids + 1] = raid end
+  end
+  return raids
+end
+
+-- Whether a raid is lit. One of the order if it is the next, or if it was named again since then.
+local function isLit(map, place)
+  local at = cfg().on[map] and named[map]
+  if place and place == route.at then return true end
+  return at and GetTime() - at < LIT and not (place and at - route.since < 1) or false
 end
 
 -- ---------------------------------------------------------------- list --
@@ -169,7 +348,11 @@ end
 local function newList(parent, name, state, onPick)
   local list
   list = UI.List(parent, ROW, function(row)
-    row.go = UI.Button(row, "", name, function() W.TravelTo(STONES[row.item.map]) end)
+    row.go = UI.Button(row, "", name, function(_, mouse)
+      if mouse == "RightButton" then return leaveOut(row.item.map) end
+      W.TravelTo(STONES[row.item.map])
+    end)
+    row.go:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.go:SetPoint("LEFT", 2, 0)
     row.go.text:ClearAllPoints()               -- like a list, not like a button
     row.go.text:SetPoint("LEFT", 8, 0)
@@ -217,12 +400,20 @@ local function newList(parent, name, state, onPick)
     local id, on = STONES[raid.map], cfg().on[raid.map]
     local stone = id and W.StoneOf(id)
     local open = stone and stone.unlocked and true or false
-    local lit = on and named[raid.map] and GetTime() - named[raid.map] < LIT
-    row.go:SetLabel(raid.name)
+    local place = route and placeIn(route.maps, raid.map)
+    local lit = isLit(raid.map, place)
+    row.go:SetLabel(not place and raid.name or format("%s%d. %s%s", place < route.at and "|cff909090" or "", place, raid.name,
+      place < route.at and "|r" or ""))
     row.go:SetActive(open)
-    UI.Tip(row.go, raid.name, open and "Its waystone: " .. stone.name .. ". Not in combat and not in flight."
-      or stone and "You have not discovered its waystone yet: " .. stone.name .. "." or "There is no waystone near it.")
-    row.go.tipHint = open and "Click: travel there" or nil
+    local tip = open and "Its waystone: " .. stone.name .. ". Not in combat and not in flight."
+      or stone and "You have not discovered its waystone yet: " .. stone.name .. "." or "There is no waystone near it."
+    if place then
+      tip = format("%d of %d in the order your leader has named: %s.\n\n%s", place, #route.maps, place < route.at and "done"
+        or place > route.at and "still to come" or route.inside and "you are in it" or "the next one", tip)
+    end
+    UI.Tip(row.go, raid.name, tip)
+    row.go.tipHint = open and (place and "Click: travel there. Right click: take it off the order"
+      or "Click: travel there") or nil
     local color = BE.Color("raidchat")
     row.lit:SetTexture(color[1], color[2], color[3], 0.35)
     UI.Show(row.lit, lit)
@@ -237,7 +428,10 @@ local function newList(parent, name, state, onPick)
     if not row.box:HasFocus() then row.box:SetText(wordsOf(raid)) end
   end)
   lists[#lists + 1] = list
-  function list:Fill() self:SetData(R.Open(), true, "The server has not sent its raids.") end
+  function list:Fill()
+    self:SetData(inOrder(), self.route == route, "The server has not sent its raids.")      -- a new order: back to the top
+    self.route = route
+  end
   return list
 end
 
@@ -265,7 +459,7 @@ end
 
 local page, side             -- side: the tab of the small window
 
-local function refresh()
+function refresh()
   if page and page:IsVisible() then page:Refresh() end
   if side and side:IsVisible() then side:Refresh() end
 end
@@ -286,8 +480,15 @@ function H.BuildPage(parent, top)
   end))
   UI.Tip(words, "Default words", "Takes back what you have changed in the words of all raids.", "Click: take it back")
   page:Put(UI.Check(page, "Party, raid: leader only", function() return cfg().leader end, function(on) cfg().leader = on end,
-    "In the chat of your party or raid a raid is only highlighted if the leader names it. Unchecked: whoever names it. The "
-    .. "other chats are not affected."))
+    "In the chat of your party or raid a raid is only highlighted if the leader names it, or says yes when somebody asks "
+    .. "\"mc?\". Unchecked: whoever names it. The other chats are not affected."))
+  page:Put(UI.Check(page, "Party, raid: keep the order the leader names, like \"mc -> gruul -> mag\"", function()
+    return cfg().route
+  end, function(on)
+    cfg().route = on
+    if not on then endRoute() end
+  end, "These raids go to the top of the list with a number, and the next one stays lit until you were in it. A right click "
+    .. "takes one off. It is forgotten once you leave the group."), 4)
   page:Break()
 
   local heads, name, state = page.y, 200, 110
@@ -348,5 +549,22 @@ BE.OnReady(function()
     refresh()
   end)
   BE.OnServer("SEND_CHECKPOINTS_DATA", function() BE.Once("raidways.stones", 0.1, refresh) end)      -- one more is discovered
-  for event in pairs(EVENTS) do ChatFrame_AddMessageEventFilter(event, filter) end
+  for event in pairs(EVENTS) do
+    ChatFrame_AddMessageEventFilter(event, filter)
+    if isGroup(event) then BE.On(event, function(text, author) hear(event, text, author) end) end
+  end
+  for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UNGHOST" }) do
+    BE.On(event, function()
+      if route then BE.Once("raidways.moved", 1, moved) end
+    end)
+  end
+  local function onGroup()
+    if route then
+      BE.Once("raidways.group", 3, function()
+        if route and GetNumRaidMembers() == 0 and GetNumPartyMembers() == 0 then endRoute() end
+      end)
+    end
+  end
+  BE.On("PARTY_MEMBERS_CHANGED", onGroup)
+  BE.On("RAID_ROSTER_UPDATE", onGroup)
 end)

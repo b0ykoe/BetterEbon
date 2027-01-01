@@ -768,9 +768,10 @@ bars. When you log in with a new character, a setup offers to take over the buil
   - Echoes: "Auto" of "Match run", see [Echo Build](#echo-build). Check it again after a reload. Its bar comes up with it.
   - Ban echoes: "Auto banish", see [Echo Draws](#echo-draws).
   - Action bars: new spells go to their button and come off any other, see [Action Bars](#action-bars). It is on from the start.
-- **A new character:** when you log in with one that was never played with BetterEbon, a setup comes up once. It takes over the
-  builds of another character of the same class, a template or a code (see [Export / Import](#export--import)), and shows before what each part
-  will do. Then it asks what shall go on by itself. `/be new` opens it at any time, "Ask on a new character" turns it off.
+- **A new character:** when you log in with one that was never played with BetterEbon, a setup comes up once. It takes over a
+  template, the builds of another character of the same class, or a code (see [Export / Import](#export--import)), and shows before
+  what each part will do. It begins with your newest template for the class. Then it asks what shall go on by itself. `/be new` opens
+  it at any time, "Ask on a new character" turns it off.
 
 </details>
 
@@ -807,6 +808,7 @@ puts all your free points into the build, and "Change to build" moves points tha
   in one go and without a reset. It says how many points that are and asks before. It does not work in combat.
 - The list shows every talent of the build with what you have and what it wants, and marks what can be learned now.
 - Each of your five specializations has a build of its own. A link for another class is refused.
+- Loading a setup (see [Export / Import](#export--import)) learns your free points by its build with the same click.
 
 </details>
 
@@ -1024,7 +1026,8 @@ button by themselves once you have them, and "Undo" brings back what was there b
 <summary><b>All details</b></summary>
 
 - "Save my bars" keeps what is on all of your bars: spells, items, macros, mounts and small pets, and equipment sets, also
-  on the bars of your stances and forms and on the extra bar of the server's UI. Key bindings are not in it.
+  on the bars of your stances and forms and on the extra bar of the server's UI. Buttons that still wait for a spell you have not
+  learned are in it as well. Key bindings are not.
 - "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and what comes off,
   and asks once. It works out of combat and not in a vehicle.
 - A template also knows which bars are shown: the boxes for the bottom left, bottom right and the two right bars in the interface
@@ -1067,9 +1070,9 @@ else, or keep it as a template for your own characters. You see what each part w
 - "Save as template" keeps the same for all characters of your account, under a name you choose. No code is needed for that.
 - The tab "Templates" lists everything you have saved, of all classes, with what is in it. Click a template to choose it, then:
   - "Load template" opens it on the tab "Import", where you can leave parts out before you take it.
-  - "Update template" replaces what is in it with what this character has now, after a question that says what each part gets. It
-    takes the same parts as before, and "Talents:" and "Bars:" choose which ones, as on the tab "Export". Only a character of the same
-    class can do that.
+  - "Update template" replaces what is in it with what this character has now, after a question that says what each part gets, and what
+    will no longer be on its bars. It takes the same parts as before, and "Talents:" and "Bars:" choose which ones, as on the tab
+    "Export". Only a character of the same class can do that.
   - "Rename template" gives it the name you have typed in the box beside it.
   - "Copy code" shows its code, to send it to somebody.
   - "Delete template" takes it off the list, after a question. What your characters have taken from it stays.
@@ -1077,6 +1080,10 @@ else, or keep it as a template for your own characters. You see what each part w
   see what each part of it will do. It also says when a template has changed since you loaded it.
 - On the tab "Import" choose where it comes from: a pasted code, a template, or another character of the same class. You see
   what is in it and what each part will do before anything changes. Click a row to leave that part out, then "Import".
+- The talents become your build, and your free points are learned by it right away. No point is taken back.
+- Another character gives you its builds and the bars it had when you played it last. BetterEbon knows these bars once you have logged
+  in with it since version 1.36.0; until then you get one of your templates, and it says if that is not its own.
+- If a part cannot be loaded, the chat names it and says why.
 - The bars become a template of the page "Action Bars" with the name of the setup, unless you have one with the same buttons. It asks
   before it puts them on yours. In a fight it cannot, and Escape closes the question: then "Load action bars" asks again. If the code
   is from somebody else, read its macros on the page "Action Bars" before you use them; it warns you if one of them runs a script.

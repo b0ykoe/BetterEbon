@@ -9,7 +9,8 @@
 -- the second asks before. The order is that of the trees, from top to bottom, so every point is allowed when it is learned.
 --
 -- "Always on" (AlwaysOn.lua) does the first as soon as there is a free point. It never takes one back, waits while the
--- talent window is open, and tries again only after something has changed.
+-- talent window is open, and tries again only after something has changed. Loading a setup (ShareBuild.lua) does it once as well: the
+-- click on "Load" or "Import" is the one that learns the free points.
 --
 -- The server has five specializations, and each has a build of its own here. Its UI names the new one before the server has
 -- changed it, so nothing is learned until the server has said itself which one is active.
@@ -46,6 +47,7 @@ local settled = 0           -- when that is long enough ago
 local tried                 -- the free points nothing could be learned with
 local waiting               -- { free, text, till }: what was learned just now, until the client knows it
 local asked = false         -- true from a plan until the server's answer
+local loaded                -- the code of a setup that was loaded just now: its free points are still to be learned
 local view
 
 local function group() return GetActiveTalentGroup(false, false) or 1 end
@@ -308,10 +310,12 @@ end
 
 local function auto()
   local entry = saved()
-  if not (BE.Always.Is("talents") and entry and entry.code) or asked or not isSure() then return end
+  local wanted = entry and entry.code and (entry.code == loaded or BE.Always.Is("talents"))
+  if not wanted or asked or not isSure() then return end
   local rest = settled - GetTime()
   if rest > 0 then return BE.After("talents.auto", rest + 0.1, auto) end
   if EbonholdTalentFrame and EbonholdTalentFrame:IsShown() then return end       -- goes on when it is closed
+  loaded = nil
   local free = unspent()
   if free == 0 or free == tried then return end
   tried = free
@@ -402,11 +406,11 @@ local function read(piece, who)
   if not build then return nil, why end
   local number = spec()
   if not number then return nil, "The server has not said yet which specialization is active. Try again in a moment." end
-  local entry = saved()
+  local entry, free = saved(), unspent()
   return { code = code, first = trees[tonumber(first)] and tonumber(first), text = inWords(build),
-    effect = format("Becomes the talent build of %s%s. %s", specName(number),
-      entry and entry.code and entry.code ~= code and ", instead of the one you have" or "", BE.Always.Is("talents")
-      and "\"Always on\" learns your free points by it." or "It learns nothing before you click there.") }
+    effect = format("Becomes the talent build of %s%s. %s It takes none back.", specName(number),
+      entry and entry.code and entry.code ~= code and ", instead of the one you have" or "", free > 0
+      and format("Learns your %s by it right away.", BE.Count(free, "free point")) or "You have no free points right now.") }
 end
 
 BE.Share.Add({ key = "talents", name = "Talents", icon = "Interface\\Icons\\Ability_Marksmanship", write = write, read = read,
@@ -415,6 +419,7 @@ BE.Share.Add({ key = "talents", name = "Talents", icon = "Interface\\Icons\\Abil
   take = function(data)
     local entry = saved(true)
     entry.code, entry.first = data.code, data.first
+    loaded = data.code
     changed()
   end })
 
@@ -719,7 +724,7 @@ end
 -- The server's UI has another specialization, or a name of one was changed.
 local function onSpec(number)
   if number ~= last then
-    last, tried, waiting = number, nil, nil
+    last, tried, waiting, loaded = number, nil, nil, nil
     confirmed = not hears and number or nil
     -- the server says it by itself once it has changed it; if not, we ask
     if hears then BE.After("talents.spec", 3, ProjectEbonhold.SpecService.RequestCurrentSpec) end

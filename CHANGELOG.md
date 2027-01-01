@@ -3,6 +3,21 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.36.0 - 2027-01-01
+
+### Changed
+- Loading a setup learns your free talent points by its build right away, with "Load" in the side window and with "Import". Before, it
+  only kept the build, and the points waited for another click. It never takes a point back, and says before how many it will learn.
+- The setup for a new character begins with your newest template for the class. Before, that was another character, not always the one
+  you play. Without a template it is the one of the highest level you have played last.
+- "Update template", and saving a template under a name you have already, say in their question what will no longer be on its bars.
+
+### Fixed
+- Taking over the setup of another character gives you the bars it really has. Before, it could be any template of your class.
+  BetterEbon knows the bars of a character once you have logged in with it again; until then it says if they are not its own.
+- A template made or updated by a character that still levels no longer loses the buttons that wait for a spell.
+- If a part of a setup cannot be loaded, the chat names it and says why. Before, it was left out without a word.
+
 ## 1.35.1 - 2027-01-01
 
 ### Changed

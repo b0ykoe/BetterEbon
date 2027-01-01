@@ -46,6 +46,7 @@ local TRIES, AGAIN = 5, 2   -- how often a part that cannot be read yet is tried
 --   read(piece, class it was exported by) -> data with text = what is in it, effect = what importing it does and maybe
 --     warning; or nil and why it cannot be used,
 --   from(who) -> data of another character, for a part that does not need the way through a piece,
+--   gone(old piece, new piece) -> the names of what is only in the old one, or nil; not every part can tell,
 --   take(data, the name of the template it comes from; nil for a code or a character) }
 local parts = {}
 
@@ -176,6 +177,21 @@ local function partsIn(code)
   return has
 end
 
+-- What a code of ours has that another one, made of the same parts, does not have any more: a line for each part that can tell.
+local function lostIn(old, new)
+  local function pieceOf(code, key)
+    local body = bodyOf(code:match(HEAD .. ":([%w%+/]+)=") or "")
+    return body and body:match(":" .. key .. "=([^:]*)")
+  end
+  local lines = {}
+  for _, key in ipairs(ORDER) do
+    local part, before, after = parts[key], pieceOf(old, key), pieceOf(new, key)
+    local names = part.gone and before and after and part.gone(before, after)
+    if names then lines[#lines + 1] = part.name .. ": " .. names end
+  end
+  return concat(lines, "\n")
+end
+
 -- What the player has pasted -> { [key] = { part, data or why } }, or nil and why not.
 local function read(text)
   text = gsub(text, "%s", "")
@@ -219,13 +235,17 @@ function X.From(who)
 end
 
 -- Takes over what was found, without the parts in skipped. from: see listSources(). Returns the names of the parts, or nil if
--- there was nothing to take.
+-- there was nothing to take. The chat says which parts it could not take, and why.
 local function take(found, from, skipped)
   local names, name = {}, type(from) == "table" and from.name or nil
   for _, key in ipairs(ORDER) do
     local item = found and found[key]
-    if item and item.data and not (skipped and skipped[key]) and BE.Safe(item.part.take, item.data, name) then
-      names[#names + 1] = item.part.name
+    if item and not (skipped and skipped[key]) then
+      if item.data and BE.Safe(item.part.take, item.data, name) then
+        names[#names + 1] = item.part.name
+      else
+        BE.Print(format("%sNot loaded|r: %s. %s", RED, item.part.name, item.why or "Something went wrong, try it again."))
+      end
     end
   end
   if #names == 0 then return nil end
@@ -378,7 +398,7 @@ local function loadedText(template)
 end
 
 StaticPopupDialogs["BETTEREBON_SHARE_REPLACE"] = {
-  text = "There is a template \"%s\" already.\n\nReplace it with the setup of this character?",
+  text = "There is a template \"%s\" already.\n\nReplace it with the setup of this character?%s",
   button1 = YES, button2 = NO,
   OnAccept = function(_, data)
     keep(data.name, data.code)
@@ -462,8 +482,11 @@ function X.BuildPage(parent, top)
     local code, label = write(), X.Plain(name:GetText())
     if not code then return page:Refresh() end
     if label == "" then label = UnitName("player") end
-    if find(label) then
-      StaticPopup_Show("BETTEREBON_SHARE_REPLACE", label, nil, { name = label, code = code })
+    local same = find(label)
+    if same then
+      local lost = lostIn(same.code, code)
+      StaticPopup_Show("BETTEREBON_SHARE_REPLACE", label, lost ~= "" and "\n\nNo longer in it:\n" .. lost or "",
+        { name = label, code = code })
     else
       keep(label, code)
       page:Kept(label)
@@ -503,14 +526,16 @@ end
 -- -------------------------------------------------------------- import --
 
 -- Where a setup can come from, in this order: a pasted code, templates of this class, characters of this class with those of the
--- highest level first, templates of other classes. The value is false, the template, or the name of the character.
+-- highest level first and of these the one played last, templates of other classes. The value is false, the template, or the name of
+-- the character. Returns the one a new character begins with: the newest template of its class, or the first character.
 local function listSources(sources)
   wipe(sources)
   sources[1] = { false, "a pasted code" }
-  local class, found, others = select(2, UnitClass("player")), {}, {}
+  local class, found, others, newest = select(2, UnitClass("player")), {}, {}, nil
   for _, template in ipairs(templates()) do
     if template.class == class then
       sources[#sources + 1] = { template, template.name .. " (template)" }
+      if not newest or template.at > newest[1].at then newest = sources[#sources] end
     else
       others[#others + 1] = { template, format("%s (template, %s)", template.name, className(template.class)) }
     end
@@ -518,16 +543,17 @@ local function listSources(sources)
   for key, who in pairs(BE.Chars.All()) do
     if key ~= BE.me and who.class == class then
       local ok, has = BE.Safe(X.From, key)
-      if ok and has then found[#found + 1] = { key, who.name or key, level = who.level or 0 } end
+      if ok and has then found[#found + 1] = { key, who.name or key, level = who.level or 0, seen = who.seen or 0 } end
     end
   end
   table.sort(found, function(a, b)
     if a.level ~= b.level then return a.level > b.level end
+    if a.seen ~= b.seen then return a.seen > b.seen end
     return a[1] < b[1]
   end)
   for _, source in ipairs(found) do sources[#sources + 1] = source end
   for _, source in ipairs(others) do sources[#sources + 1] = source end
-  return found[1]
+  return newest or found[1]
 end
 
 -- What there is in a source: { [key] = { part, data or why } }, or nil and why not.
@@ -538,7 +564,7 @@ end
 
 local importPage                       -- the one of the window of /be
 
--- The page for it, also for Setup.lua. fresh: it begins with the character that has come farthest, not with an empty box.
+-- The page for it, also for Setup.lua. fresh: it begins with what listSources() proposes, not with an empty box.
 function X.BuildImport(parent, top, fresh)
   local page = UI.Page(parent, top, 4)
   local timer = fresh and "setup" or "share"
@@ -658,6 +684,8 @@ function X.BuildManage(parent, top)
       note, wrong = nil, "This character has nothing of what is in this template."
       return page:Refresh()
     end
+    local lost = lostIn(template.code, code)
+    if lost ~= "" then none = none ~= "" and none .. "\n" .. lost or lost end
     StaticPopup_Show("BETTEREBON_SHARE_UPDATE", selected, gets .. (none ~= "" and "\n\nNo longer in it:\n" .. none or ""),
       { name = selected, code = code })
   end))
@@ -897,8 +925,8 @@ local function buildSetups(window, top, bottom)
     row.label = type(from) == "table" and from.name or source[2]
     row.name:SetText(row.label)
     row.note:SetText(note)
-    UI.Tip(row.load, "Load \"" .. row.label .. "\"", "Takes over all of it for this character. What you have there now is "
-      .. "replaced, only your bars ask first.", "Click: load it")
+    UI.Tip(row.load, "Load \"" .. row.label .. "\"", "Takes over all of it for this character, and learns your free talent points "
+      .. "by it. What you have there now is replaced, only your bars ask first.", "Click: load it")
   end)
   list:SetPoint("TOPLEFT", UI.PAD, -top)
   list:SetPoint("BOTTOMRIGHT", -UI.PAD, bottom)

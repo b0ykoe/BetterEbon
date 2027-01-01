@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.35.1"
+BE.version = "1.36.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -131,7 +131,8 @@ local DEFAULTS = {
     list = {},               -- the templates: { name, class, from, at, slots = { [slot] = what lies there }, pasted,
                              -- shown = which bars are shown }
     next = {},               -- [character - realm] = the name of one that was imported, but is not on its bars yet
-    mine = {} },             -- [character - realm - specialization] = what waits for its spell, and what "Undo" brings back
+    mine = {} },             -- [character - realm - specialization] = what waits for its spell, what "Undo" brings back, and what
+                             -- was on them last
   share = {                  -- what "Export" of ShareBuild.lua takes
     echoes = true, bans = true, talents = true, affixes = true, ways = true, bars = true,
     list = {},               -- the templates: { name, class, code, at }

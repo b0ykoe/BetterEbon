@@ -8,6 +8,9 @@
 --
 -- It also says which of the bars are shown, as the interface options of the game have it.
 --
+-- The bars of every character are remembered a moment after they have changed, so that another one can take them over as they are
+-- (templateOf). What still waits for its spell counts as being there, or a character that levels would lose it in a template.
+--
 -- One click and a question replace the bars. What was there is kept for "Undo". A spell the character has not learned yet
 -- waits: it goes to its button as soon as it is learned. The game puts a new spell on the first free button by itself, which is
 -- often one that waits for another: follow() takes it off again if the template does not have it there. It only touches what
@@ -44,6 +47,7 @@ local UNKNOWN = "INV_Misc_QuestionMark"
 local GREEN, RED, GRAY = "|cff40ff40", "|cffff6060", "|cff909090"
 local LAST = 144                               -- the last slot of the game
 local CALM = 3                                 -- seconds until the spells and bars of a specialization have all arrived
+local REST = 5                                 -- seconds after a change until the bars are remembered
 
 -- { first slot, last slot, name }, in the order of the list
 local BARS = {
@@ -88,6 +92,7 @@ local known                 -- { spec, names = of the spells in the book, slots 
                             -- looked at; nil = not known for this specialization
 local calm = 0              -- until then they are still on their way, see CALM
 local late = false          -- whether a fight or a vehicle was in the way of new spells
+local unread = false        -- the same for remembering the bars
 
 -- ---------------------------------------------------------- spellbook --
 
@@ -393,7 +398,8 @@ end
 
 -- Each specialization has bars of its own, so what belongs to them is kept for each.
 -- { open = [slot] = what waits for its spell, from = the name of its template, saved = true: that was saved from these bars,
--- not put on them, barsSet = true: the bars it has are shown, before = { slots, open, from, saved, shown } for "Undo" }
+-- not put on them, barsSet = true: the bars it has are shown, before = { slots, open, from, saved, shown } for "Undo",
+-- last = { slots, shown, at }: what was on them when they were last looked at, for the other characters }
 local function mine(create)
   local key = character .. " - " .. (BE.Talents.Spec() or 0)
   local own = BE.db.bars.mine[key]
@@ -406,6 +412,25 @@ end
 
 -- Whether these bars are to become what their template says. Not if it only was saved from them.
 local function isFollowing(own) return own ~= nil and own.from ~= nil and own.before ~= nil and not own.saved end
+
+-- What is on the bars now, with what still waits there for its spell, and how many buttons wait.
+local function barsNow()
+  local slots, own, waits = readAll(), mine(), 0
+  for slot, text in pairs(own and own.open or {}) do
+    if not slots[slot] then slots[slot], waits = text, waits + 1 end
+  end
+  return slots, waits
+end
+
+local function remember()
+  unread = InCombatLockdown() or locked(true) ~= nil or not BE.Talents.IsSure()
+  if unread then return end
+  if GetTime() < calm then return BE.Once("bars.remember", REST, remember) end
+  local slots = barsNow()
+  if next(slots) then mine(true).last = { slots = slots, shown = sub(shownNow(), 1, RIGHT_TWO), at = time() } end
+end
+
+local function rememberSoon() BE.Once("bars.remember", REST, remember) end
 
 local function saveOnServer()
   local saver = ProjectEbonhold.ActionBarSaver
@@ -600,6 +625,7 @@ end
 function B.Settled()
   if not known or known.spec ~= BE.Talents.Spec() then known, calm = nil, GetTime() + CALM end
   onSpells()
+  rememberSoon()
   B.Refresh()
 end
 
@@ -680,7 +706,7 @@ local function save(name, sure)
   local why = locked(true)
   if why then return BE.Print(why) end
   if find(name) and not sure then return StaticPopup_Show("BETTEREBON_BARS_REPLACE", name, nil, name) end
-  local slots = readAll()
+  local slots = barsNow()
   if not next(slots) then return BE.Print("There is nothing on your bars to save.") end
   if BE.Talents.IsSure() then
     local own = mine(true)
@@ -1108,11 +1134,13 @@ end
 -- "CLASS;name;number of buttons;slot=text;slot=text ...;shown.1100". The last one is which bars are shown: versions before 1.29.1
 -- do not write it, and read over it.
 local function write()
-  local template = find(source)
+  local template, waits = find(source), 0
   local why = not template and locked(true)
   if why then return nil, why end
-  template = template or { name = UnitClass("player"), class = class, slots = readAll(),
-    shown = sub(shownNow(), 1, RIGHT_TWO) }
+  if not template then
+    template = { name = UnitClass("player"), class = class, shown = sub(shownNow(), 1, RIGHT_TWO) }
+    template.slots, waits = barsNow()
+  end
   local escape, pieces = BE.Share.Escape, {}
   for _, slot in ipairs(SLOTS) do
     local text = template.slots[slot]
@@ -1131,6 +1159,7 @@ local function write()
   local shown = template.shown and ";shown." .. template.shown or ""
   return format("%s;%s;%d;%s%s", template.class, escape(template.name), #pieces, concat(pieces, ";"), shown),
     (find(source) and "the template \"" .. source .. "\", " or "as they are now, ") .. buttons(#pieces)
+      .. (waits > 0 and format(", %d of them still to be learned", waits) or "")
 end
 
 local function readPiece(kind, rest)
@@ -1177,27 +1206,63 @@ local function readText(text)
       or "Becomes a new template. Then it asks whether to put it on your bars." }
 end
 
--- Another character of this class: the template it has saved last, or any other for the class. They are there for all
--- characters, so nothing has to be copied.
+-- What is on the bars of one piece, but nowhere on those of another: names, or nil if that is nothing.
+local function goneFrom(old, new)
+  local before, after, has, parts = readText(old), readText(new), {}, {}
+  if not before or not after then return nil end
+  local function keyOf(text) return text:find("^[sr]") and spellName(text) or text end
+  for _, text in pairs(after.template.slots) do has[keyOf(text)] = true end
+  for _, slot in ipairs(SLOTS) do
+    local text = before.template.slots[slot]
+    if text and not has[keyOf(text)] then parts[#parts + 1] = look(text) end
+  end
+  return #parts > 0 and namesOf(parts, 8) or nil
+end
+
+-- Another character of this class: its bars as they were last, or the template that is on them.
+local function barsOf(who)
+  local last, used
+  for key, own in pairs(BE.db.bars.mine) do
+    if key:find(who .. " - ", 1, true) == 1 then
+      if own.last and (not last or own.last.at > last.at) then last = own.last end
+      used = used or find(own.from)
+    end
+  end
+  return last, used
+end
+
+-- The same for ShareBuild.lua. A character that was not played since version 1.36.0 has not told its bars yet: then it is the
+-- template that is on them, the one it has saved last, or any other for the class.
 local function templateOf(who)
-  local best
-  for _, template in ipairs(BE.db.bars.list) do
+  local last, best = barsOf(who)
+  if last then
+    local char = BE.Chars.All()[who]
+    local name = char and char.name or "Template"
+    local template = { name = name, class = class, from = name, at = time(), slots = last.slots, shown = last.shown }
+    local now, twin = preview(template), twinOf(template)
+    return { template = template, text = format("%s, you can have %d of them now", buttons(now.all), now.ready),
+      effect = twin and format("You have them as the template \"%s\" already. It asks whether to put it on your bars.", twin.name)
+        or "Becomes a new template. Then it asks whether to put it on your bars." }
+  end
+  local isOwn = best ~= nil
+  for _, template in ipairs(isOwn and {} or BE.db.bars.list) do
     if template.class == class then
-      local own, bestOwn = template.from ~= nil and who:find(template.from .. " - ", 1, true) == 1, best and best.isOwn
-      if not best or own and not bestOwn or own == bestOwn and template.at > best.template.at then
-        best = { template = template, isOwn = own }
-      end
+      local own = template.from ~= nil and who:find(template.from .. " - ", 1, true) == 1
+      if not best or own and not isOwn or own == isOwn and template.at > best.at then best, isOwn = template, own end
     end
   end
   if not best then return nil end
-  local now = preview(best.template)
-  return { template = best.template, isThere = true,
-    text = format("\"%s\", %s, you can have %d of them now", best.template.name, buttons(now.all), now.ready),
-    effect = "Asks whether to put this template on your bars. What you have not learned yet follows by itself." }
+  local now = preview(best)
+  return { template = best, isThere = true,
+    text = format("\"%s\", %s, you can have %d of them now", best.name, buttons(now.all), now.ready),
+    effect = "Asks whether to put this template on your bars. What you have not learned yet follows by itself.",
+    warning = not isOwn and "Not the bars of this character: they are known once you have logged in with it again. This is your "
+      .. "newest template." or nil }
 end
 
 BE.Share.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Book_09", write = write, read = readText,
   from = templateOf,
+  gone = goneFrom,
   tip = "What lies on your bars, with your macros. The button beside it chooses between the bars as they are now and one of "
     .. "your templates.",
   take = function(data, setup)
@@ -1282,11 +1347,15 @@ BE.OnReady(function()
   for _, event in ipairs({ "PLAYER_REGEN_ENABLED", "UNIT_EXITED_VEHICLE" }) do
     BE.On(event, function()
       if late then onSpells() end
+      if unread then rememberSoon() end
     end)
   end
   onSpells()
   local function repaint()
     if view and view:IsVisible() then BE.Once("bars.page", 0.3, B.Refresh) end
   end
-  for _, event in ipairs({ "SPELLS_CHANGED", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS" }) do BE.On(event, repaint) end
+  for _, event in ipairs({ "SPELLS_CHANGED", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS" }) do
+    BE.On(event, repaint)
+    BE.On(event, rememberSoon)
+  end
 end)

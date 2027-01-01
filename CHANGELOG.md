@@ -3,6 +3,13 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.34.1 - 2027-01-01
+
+### Added
+- Twink helper: "Load" in the line of the action bars is always there now, and no longer gray once everything is done. It then lists
+  your templates for this class, and puts the one you choose on your bars after a question. While there is still something to
+  fill or to tidy up, a right click on the button opens the same list.
+
 ## 1.34.0 - 2027-01-01
 
 ### Added

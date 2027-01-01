@@ -17,6 +17,8 @@
 -- bars up to date with the template that is on them: it fills empty buttons and puts new ranks in the place of old ones, and
 -- leaves everything alone that the player has put there. Only the first time it asks whether to replace the bars, and again after
 -- another template was imported: until that question is answered, it is the one B.Load is about (BE.db.bars.next).
+-- B.Choose lists the templates for this class, to put any of them on the bars. The button "Load" of the Twink helper opens it when
+-- there is nothing to bring up to date, and with a right click at any time.
 --
 -- The game lets nobody change buttons in combat, and in a vehicle the bars are not ours. The server's UI keeps the bars as
 -- well (actionBarSaver.lua there): it puts what it has saved on empty buttons, so it is told to save the new ones.
@@ -847,6 +849,39 @@ function B.WhyNot()
     .. "moment." or nil
 end
 
+local MOST = 12                                -- as many templates are in the menu, the newest ones
+local menu
+
+-- A menu at the mouse with the templates for this class: a click on one asks whether to put it on the bars.
+function B.Choose()
+  if menu and menu:IsShown() then return menu:Hide() end
+  local why = B.WhyNot()
+  if why then return BE.Print(why) end
+  local fitting, entries, own = {}, {}, mine()
+  for _, template in ipairs(BE.db.bars.list) do
+    if template.class == class then fitting[#fitting + 1] = template end
+  end
+  sort(fitting, function(a, b) return a.at > b.at end)
+  for i = 1, math.min(MOST, #fitting) do
+    local template = fitting[i]
+    local now = preview(template)
+    entries[i] = { template.name .. (own and own.from == template.name and "  " .. GREEN .. "on your bars|r" or ""),
+      function() ask(template) end, format("%s, you can have %d of them now. %s %s.", buttons(now.all), now.ready,
+        template.pasted and "Imported" or "Saved by " .. (template.from or "?"), UI.Ago(template.at)),
+      "Click: put it on your bars, it asks before" }
+  end
+  entries[#entries + 1] = { "|cffffd100All templates|r", function() BE.OpenPage("bars") end, "The page \"Action Bars\" shows "
+    .. "what is in each of them, and saves your bars as a new one.", "Click: open the page" }
+  menu = menu or UI.Menu("BetterEbonBarsMenu", "Load a template", 260)
+  menu:Fill(entries)
+  local x, y = GetCursorPosition()
+  local scale = UIParent:GetEffectiveScale()
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 12, y / scale + 6 - UIParent:GetBottom())
+  GameTooltip:Hide()
+  menu:Show()
+end
+
 -- How far the bars are, for Twink.lua and QuickButtons.lua.
 function B.Look()
   local why = B.WhyNot()
@@ -859,7 +894,7 @@ function B.Look()
   if not used then
     return { text = "\"" .. template.name .. "\"", more = format("The template \"%s\" is not on your bars yet. What you have not "
       .. "learned by now follows as you level.", template.name), label = "Load", now = true, hint = "see what it does, it asks "
-      .. "before", run = B.Load }
+      .. "before", run = B.Load, right = true }
   end
   local own, ready, waits = mine(), gapsOf(template)
   local hidden = hiddenOf(template, own)
@@ -876,7 +911,7 @@ function B.Look()
     end
     return { text = concat(texts, ", "), more = concat(more, "\n\n"), label = #ready > 0 and "Load " .. #ready or "Show bars",
       now = true, hint = #ready == 0 and "turn them on in your interface options" or #hidden == 0 and "put them on your bars"
-      or "put them on your bars, and turn these bars on", run = B.Load }
+      or "put them on your bars, and turn these bars on", run = B.Load, right = true }
   end
   local others = isFollowing(own) and strangersOf(template) or {}
   local wait = #waits > 0 and format("From \"%s\", as soon as you have learned them: %s.", template.name, namesOf(waits, 12))
@@ -884,17 +919,20 @@ function B.Look()
     return { text = #waits > 0 and format("%d wait, %d not in it", #waits, #others) or #others .. " not in your template",
       more = format("%s\"%s\" does not have these where they are: %s.", wait and wait .. "\n\n" or "", template.name,
         namesOf(others, 12)),
-      label = "Tidy up", hint = "make your bars look like the template, it asks before", run = function() ask(template) end }
-  elseif wait then
-    return { text = BE.Count(#waits, "spell") .. " still to learn", more = wait }
+      label = "Tidy up", hint = "make your bars look like the template, it asks before", run = function() ask(template) end,
+      right = true }
   end
-  return { text = format("All of \"%s\" is there", BE.Cut(template.name, 16)), done = true,
-    more = format("Your bars have all of \"%s\" that you can use.", template.name) }
+  -- nothing to do: another template can be loaded all the same
+  return { text = wait and BE.Count(#waits, "spell") .. " still to learn"
+      or format("All of \"%s\" is there", BE.Cut(template.name, 16)), done = not wait,
+    more = wait or format("Your bars have all of \"%s\" that you can use.", template.name),
+    label = "Load", hint = "choose a template to load", run = B.Choose }
 end
 
 BE.Twink.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Book_09", page = "bars", calm = true,
   about = "Your bars, by a template of another character. \"Load\" fills what is still empty, puts new ranks in the place of old "
-    .. "ones, and shows the bars the template has.", look = function() return B.Look() end,
+    .. "ones, and shows the bars the template has. If nothing is left to do, it lets you choose a template.",
+  look = function() return B.Look() end, right = { run = B.Choose, hint = "choose another template" },
   events = { "SPELLS_CHANGED", "ACTIONBAR_SLOT_CHANGED", "UNIT_EXITED_VEHICLE" },
   auto = { get = B.IsFollowing, set = B.SetFollowing, tip = B.FOLLOW_TEXT .. "\n\nFor all of your characters.", mild = true } })
 

@@ -761,7 +761,8 @@ bars. When you log in with a new character, a setup offers to take over the buil
 - **The tab "Twink"** of the side window has the next steps.
   A line each for talents, echoes, banishes, affixes and action bars says how far it is, and its button does the next step:
   "Learn 3" puts your free points into the build, "Engrave 2" engraves the affixes of your plan, "Load" brings the bars up to
-  date. The button says before what it will do. It is gray when a part is done, or waits for your next levels.
+  date. The button says before what it will do. It is gray when a part is done, or waits for your next levels. Only "Load" is always
+  there: it then lists your templates for this class, to put another one on your bars. A right click on it does that at any time.
 - The box beside a line lets that go on by itself:
   - Talents: see [Always on](#always-on).
   - Echoes: "Auto" of "Match run", see [Echo Build](#echo-build). Check it again after a reload. Its bar comes up with it.
@@ -1024,6 +1025,8 @@ button by themselves once you have them, and "Undo" brings back what was there b
   again and the button stays free. What you put on your bars yourself stays. The box beside "Action bars" in the Twink helper, or
   "Bars follow their template" on the page "Twink Helper", turns both off.
 - "Tidy up" in the Twink helper is there when something lies on your bars that is not in the template. It asks before.
+- To change to another template while you play, click "Load" in the Twink helper, or right click the button if it has something else
+  to do. It lists the newest templates for your class and asks before it puts one on your bars.
 - A macro this character does not have is made. There has to be room for it in your macro list.
 - "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
   up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have

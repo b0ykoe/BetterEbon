@@ -23,7 +23,8 @@ local ORDER = { "talents", "echoes", "bans", "affixes", "bars" }
 -- { key, name, icon, page = the one it belongs to, about = what the line is for,
 --   look() -> { text = how far it is, in up to 28 letters; more = the same with all there is to say; label, run() = its
 --     button, hint = what a click does. Without them it waits for something, or is done: nothing is left; now = it can be
---     done right now },
+--     done right now; done = nothing is left; right = true: the right click of the part is there, too },
+--   right = { run, hint }: what a right click on its button does,
 --   auto = { get, set, tip, mild } = the box beside it; mild = it is not what the rules of the server could mean,
 --   events = what may change it, calm = only looked at out of combat }
 local parts = {}
@@ -60,11 +61,14 @@ local function newRow(key, y)
   icon:SetPoint("LEFT", 2, 0)
   icon:SetTexture(part.icon)
   icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  row.button = UI.Button(row, "", BUTTON, function()
+  row.button = UI.Button(row, "", BUTTON, function(_, mouse)
     local item = part.look()                -- as it is now, not as it was painted
-    if item.run then item.run() else BE.Print(item.more or item.text) end
+    local run = item.run
+    if mouse == "RightButton" and item.right then run = part.right.run end
+    if run then run() else BE.Print(item.more or item.text) end
     K.Refresh(key)
   end)
+  if part.right then row.button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   row.button:SetPoint("RIGHT", 0, 0)
   if part.auto then
     row.check = UI.CheckMark(row)
@@ -114,7 +118,8 @@ local function paint()
       row.button:SetActive(item.run ~= nil)
       row.button:SetSelected(item.run and item.now)
       row.button.tipHint = nil
-      UI.Tip(row.button, item.label or part.name, item.more or item.text, item.run and "Click: " .. item.hint)
+      UI.Tip(row.button, item.label or part.name, item.more or item.text, item.run and "Click: " .. item.hint
+        .. (item.right and "\nRight click: " .. part.right.hint or ""))
     end
     if not row.item then
       row.text:SetText("|cffb0b0b6After the fight|r")

@@ -3,6 +3,16 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.33.0 - 2027-01-01
+
+### Added
+- Export / Import, tab "Templates" (`/be templates`): all setups you have saved, of all classes, and what is in them. There you can
+  load a template, update it with what your character has now, rename it, copy its code and delete it. Updating and deleting ask
+  before.
+
+### Changed
+- "Delete template" has moved from the tab "Import" to the tab "Templates".
+
 ## 1.32.0 - 2027-01-01
 
 ### Added

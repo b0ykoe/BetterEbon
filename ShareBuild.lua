@@ -15,7 +15,8 @@
 --
 -- The setup of a new character (Setup.lua) shows the same page for importing. X.From() reads the parts of another character
 -- of the account without a code. The tab "Setups" of the small window at the side (SideWindow.lua) loads a template or another
--- character again with one click; making a code or a template is only on the page.
+-- character again with one click; making a code or a template is only on the page. Its tab "Templates" lists them all and does
+-- the rest with them: update, rename, copy the code, delete.
 
 local _, BE = ...
 local UI = BE.UI
@@ -131,21 +132,45 @@ end
 -- A name out of a text of somebody else: it must not bring colors, icons or links of its own.
 function X.Plain(text) return BE.Trim(gsub(gsub(text, "|", ""), "\n", " ")) end
 
--- "All of this cannot be used: it is for another class."
-function X.OtherClass(class)
+local function className(class)
   local names = LOCALIZED_CLASS_NAMES_MALE
-  return "It is for another class: " .. (names and names[class] or class) .. "."
+  return names and names[class] or class
 end
 
-local function write()
-  local pieces, class = {}, select(2, UnitClass("player"))
+-- "All of this cannot be used: it is for another class."
+function X.OtherClass(class) return "It is for another class: " .. className(class) .. "." end
+
+-- Writes the setup of this character. only: { [key] = true } for each part to take, without it what is checked on the page. Returns
+-- the code, or nil if there is nothing; the names of what is in it; and a line for each part there is nothing of, with why.
+local function write(only)
+  local pieces, class, names, none = {}, select(2, UnitClass("player")), {}, {}
   for _, key in ipairs(ORDER) do
-    local piece = BE.db.share[key] and parts[key].write()
-    if piece then pieces[#pieces + 1] = key .. "=" .. piece end
+    if (only or BE.db.share)[key] then
+      local piece, text = parts[key].write()
+      if piece then
+        pieces[#pieces + 1], names[#names + 1] = key .. "=" .. piece, parts[key].name
+      else
+        none[#none + 1] = parts[key].name .. ": " .. text
+      end
+    end
   end
   if #pieces == 0 then return nil end
   local body = class .. ":" .. concat(pieces, ":")
-  return HEAD .. ":" .. sumOf(body) .. pack(body) .. "="
+  return HEAD .. ":" .. sumOf(body) .. pack(body) .. "=", concat(names, ", "), concat(none, "\n")
+end
+
+local inCode = {}                       -- the code of a template -> what partsIn() has found in it
+
+-- Which parts a code of ours has: { [key] = true }.
+local function partsIn(code)
+  local has = inCode[code]
+  if not has then
+    has = {}
+    local pieces = (bodyOf(code:match(HEAD .. ":([%w%+/]+)=") or "") or ""):match("^%u+(:.+)$") or ""
+    for key in pieces:gmatch(":(%l+)=") do has[key] = true end
+    inCode[code] = has
+  end
+  return has
 end
 
 -- What the player has pasted -> { [key] = { part, data or why } }, or nil and why not.
@@ -207,7 +232,7 @@ end
 
 -- ----------------------------------------------------------------- list --
 
--- What was found, one row for each part; a click leaves one out. changed() runs after that.
+-- What was found, one row for each part; a click leaves one out. changed() runs after that; without it the list only shows them.
 local function newList(page, changed)
   local skipped, found = {}, nil         -- skipped: [key] = true, the player does not want this part
 
@@ -222,7 +247,7 @@ local function newList(page, changed)
     row.price:SetPoint("TOPRIGHT", -34, -19)
     row:SetScript("OnClick", function(self)
       local item = self.item
-      if not item or not item.data then return end
+      if not changed or not item or not item.data then return end
       PlaySound("igMainMenuOptionCheckBoxOn")
       skipped[item.part.key] = not skipped[item.part.key] or nil
       changed()
@@ -236,7 +261,7 @@ local function newList(page, changed)
       if item.data then
         GameTooltip:AddLine(item.data.effect, 1, 1, 1, true)
         if item.data.warning then GameTooltip:AddLine(item.data.warning, 1, 0.38, 0.38, true) end
-        UI.Hint(skipped[item.part.key] and "Click: take it, too" or "Click: leave it out")
+        if changed then UI.Hint(skipped[item.part.key] and "Click: take it, too" or "Click: leave it out") end
       end
       GameTooltip:Show()
     end)
@@ -252,7 +277,7 @@ local function newList(page, changed)
     row.note:SetText(not data and RED .. item.why .. "|r" or data.warning and RED .. data.warning .. "|r" or data.effect)
     row.count:SetText("")
     row.price:SetText("")
-    UI.Show(row.mark, data ~= nil)
+    UI.Show(row.mark, changed and data ~= nil)
     row.mark:SetChecked(use and true or false)
   end
 
@@ -279,11 +304,48 @@ local function newList(page, changed)
   return list
 end
 
+-- Right after the login the server may not have sent everything yet that a part goes by: looks at the page again then, a few times.
+-- page.tries: how often it has. key: a name for the timer.
+local function lookAgain(page, found, key)
+  for _, item in pairs(found or {}) do
+    if item.why and page.tries < TRIES then
+      page.tries = page.tries + 1
+      return BE.After(key, AGAIN, function() if page:IsVisible() then page:Refresh() end end)
+    end
+  end
+end
+
+-- A box with a code that is only there to be copied. box:Offer(code) shows and selects it, nil empties the box. emptied() runs
+-- when the player has done that.
+local function newCodeBox(page, placeholder, emptied)
+  local box, code
+  box = UI.EditBox(page, 0, placeholder, function(text)
+    if text == "" then
+      if not code then return end
+      code = nil
+      emptied()
+    elseif text ~= code then
+      box:SetText(code or "")
+    end
+  end)
+  box:SetMaxLetters(0)
+  function box:Offer(new)
+    code = new
+    self:SetText(new or "")
+    if not new then return end
+    self:SetFocus()
+    self:HighlightText()
+  end
+  return box
+end
+
 -- ------------------------------------------------------------ templates --
 
-local exports, imports = nil, {}        -- the pages, to bring them up to date
+local exports, manage                   -- the pages "Export" and "Templates"
+local lists = {}                        -- everything that lists the templates, to bring it up to date
 
 local function templates() return BE.db.share.list end
+local function relist() for _, page in ipairs(lists) do page:Relist() end end
 
 -- A template and its place in the list.
 local function find(name)
@@ -292,16 +354,44 @@ local function find(name)
   end
 end
 
+-- Saves the setup of this character. A template with that name stays the same table: a page may have it chosen.
 local function keep(name, code)
-  local _, place = find(name)
-  templates()[place or #templates() + 1] = { name = name, class = select(2, UnitClass("player")), code = code, at = time() }
-  if exports then exports:Kept(name) end
+  local template = find(name)
+  if not template then
+    template = { name = name }
+    templates()[#templates() + 1] = template
+  end
+  template.class, template.code, template.at = select(2, UnitClass("player")), code, time()
+  local last = BE.db.share.taken[BE.me]
+  if last and last.name == name then last.at = time() end         -- it is the setup of this character, so nothing new for it
+  relist()
+end
+
+-- Whether this character has loaded it, in words; "" if not.
+local function loadedText(template)
+  local last = BE.db.share.taken[BE.me]
+  if not last or last.name ~= template.name then return "" end
+  return template.at > last.at and "|cffffd100changed since you loaded it|r" or GREEN .. "loaded|r"
 end
 
 StaticPopupDialogs["BETTEREBON_SHARE_REPLACE"] = {
   text = "There is a template \"%s\" already.\n\nReplace it with the setup of this character?",
   button1 = YES, button2 = NO,
-  OnAccept = function(_, data) keep(data.name, data.code) end,
+  OnAccept = function(_, data)
+    keep(data.name, data.code)
+    exports:Kept(data.name)
+  end,
+  timeout = 0, whileDead = 1, hideOnEscape = 1,
+}
+
+StaticPopupDialogs["BETTEREBON_SHARE_UPDATE"] = {
+  text = "Replace what is in the template \"%s\" with the setup of this character?\n\nIt gets: %s",
+  button1 = YES, button2 = NO,
+  OnAccept = function(_, data)
+    if not find(data.name) then return end                -- it has been deleted or renamed in the meantime
+    keep(data.name, data.code)
+    manage:Say(format("Updated: \"%s\".", data.name))
+  end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
 }
 
@@ -311,7 +401,11 @@ StaticPopupDialogs["BETTEREBON_SHARE_DELETE"] = {
   OnAccept = function(_, name)
     local _, place = find(name)
     if place then table.remove(templates(), place) end
-    for _, page in ipairs(imports) do page:Relist() end
+    local taken = BE.db.share.taken
+    for who, last in pairs(taken) do
+      if last.name == name then taken[who] = nil end           -- another one may get that name later
+    end
+    relist()
   end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
 }
@@ -320,12 +414,11 @@ StaticPopupDialogs["BETTEREBON_SHARE_DELETE"] = {
 
 function X.BuildPage(parent, top)
   local page = UI.Page(parent, top)
-  local own, note                        -- the code that was written, and what was done last
-  local out, name
+  local out, name, note                  -- note: what was done last
 
   local function forget()                -- the code is not what is chosen any more
-    own, note = nil, nil
-    out:SetText("")
+    note = nil
+    out:Offer(nil)
     page:Refresh()
   end
 
@@ -341,23 +434,12 @@ function X.BuildPage(parent, top)
   local contents = page:Status(#ORDER)
 
   page:Heading("As a code, for somebody else or another account")
-  out = UI.EditBox(page, 0, "\"Export\" writes the code here", function(text)
-    if text == "" then
-      if own then forget() end
-    elseif text ~= own then              -- it is only there to be copied
-      out:SetText(own or "")
-    end
-  end)
-  out:SetMaxLetters(0)
+  out = newCodeBox(page, "\"Export\" writes the code here", forget)
   page:Put(out, max(1, page.columns - 1))
   local export = page:Put(UI.Button(page, "Export", 0, function()
-    own = write()
-    note = own and "Copy the code with Ctrl+C."
-    out:SetText(own or "")
-    if own then
-      out:SetFocus()
-      out:HighlightText()
-    end
+    local code = write()
+    note = code and "Copy the code with Ctrl+C."
+    out:Offer(code)
     page:Refresh()
   end))
   UI.Tip(export, "Export", "Makes one code of everything that is checked above. Copy it with Ctrl+C, and paste it on the tab "
@@ -376,6 +458,7 @@ function X.BuildPage(parent, top)
       StaticPopup_Show("BETTEREBON_SHARE_REPLACE", label, nil, { name = label, code = code })
     else
       keep(label, code)
+      page:Kept(label)
     end
   end))
   UI.Tip(save, "Save as template", "Keeps everything that is checked above, as it is now. Your other characters find it on the "
@@ -383,10 +466,9 @@ function X.BuildPage(parent, top)
   local status = page:Status()
 
   function page:Kept(label)
-    note = format("Saved: \"%s\". It is on the tab \"Import\" of all your characters.", label)
+    note = format("Saved: \"%s\". It is on the tabs \"Import\" and \"Templates\" of all your characters.", label)
     name:SetText("")
     name:ClearFocus()
-    for _, other in ipairs(imports) do other:Relist() end
     if self:IsVisible() then self:Refresh() end
   end
   function page:Refresh()
@@ -422,8 +504,7 @@ local function listSources(sources)
     if template.class == class then
       sources[#sources + 1] = { template, template.name .. " (template)" }
     else
-      local names = LOCALIZED_CLASS_NAMES_MALE
-      others[#others + 1] = { template, format("%s (template, %s)", template.name, names and names[template.class] or template.class) }
+      others[#others + 1] = { template, format("%s (template, %s)", template.name, className(template.class)) }
     end
   end
   for key, who in pairs(BE.Chars.All()) do
@@ -455,7 +536,8 @@ function X.BuildImport(parent, top, fresh)
   local timer = fresh and "setup" or "share"
   local sources, from, pasted, note, touched = {}, false, nil, nil, not fresh
   local box, list
-  local listed, tries = false, 0
+  local listed = false
+  page.tries = 0
   sources[1] = { false, "a pasted code" }
 
   local function changed()
@@ -478,7 +560,7 @@ function X.BuildImport(parent, top, fresh)
     if pasted then from, touched = false, true end
     changed()
   end)
-  page:Put(box)
+  page:Put(box, 2)
   local import = page:Put(UI.Button(page, "Import", 0, function()
     list:SetParts((chosen()))
     local names = list:Take(from)
@@ -495,11 +577,6 @@ function X.BuildImport(parent, top, fresh)
   UI.Tip(import, "Import", "Takes over every part that is checked in the list below, each does what its row says. The bars "
     .. "become a template of the page \"Action Bars\" first, and it asks before it puts them on yours.",
     "Click: import what is checked")
-  local delete = page:Put(UI.Button(page, "Delete template", 0, function()
-    if type(from) == "table" then StaticPopup_Show("BETTEREBON_SHARE_DELETE", from.name, nil, from.name) end
-  end))
-  UI.Tip(delete, "Delete template", "Takes the chosen template off the list. What your characters have taken from it stays.",
-    "Click: delete it, it asks before")
   local status = page:Status(2)
   list = page:Fill(newList(page, function() page:Refresh() end))
 
@@ -509,7 +586,7 @@ function X.BuildImport(parent, top, fresh)
   end
   function page:Refresh()
     if not listed then
-      listed, tries = true, 0
+      listed, self.tries = true, 0
       local best = listSources(sources)
       if not touched and best then from = best[1] end
       local there = false
@@ -519,15 +596,7 @@ function X.BuildImport(parent, top, fresh)
     self:Sync()
     local found, why = chosen()
     import:SetActive(list:SetParts(found, EMPTY))
-    delete:SetActive(type(from) == "table")
-    -- right after the login the server may not have sent everything yet that a part goes by
-    for _, item in pairs(found or {}) do
-      if item.why and tries < TRIES then
-        tries = tries + 1
-        BE.After(timer .. ".again", AGAIN, function() if page:IsVisible() then page:Refresh() end end)
-        break
-      end
-    end
+    lookAgain(self, found, timer .. ".again")
     status:SetText(why and RED .. why .. "|r" or note and GREEN .. note .. "|r"
       or found and "Click a row to leave that part out." or #sources == 1 and "No template yet, and none of your other "
         .. "characters of this class has a build. Paste a code, or go on: talents, echoes and bars each have a page of their own."
@@ -542,8 +611,192 @@ function X.BuildImport(parent, top, fresh)
     from, touched = value, true
     changed()
   end
-  imports[#imports + 1] = page
+  lists[#lists + 1] = page
   if not fresh then importPage = page end
+  return page
+end
+
+-- ----------------------------------------------------------- templates --
+
+local SETUP = 38                        -- the height of a row for a template
+local CONTENTS = #ORDER * 34 + 4        -- the height of the list with the parts of one
+
+-- The page with all templates: what is in the chosen one, and what can be done with it.
+function X.BuildManage(parent, top)
+  local page = UI.Page(parent, top, 4)
+  local own = select(2, UnitClass("player"))
+  local selected, note, wrong            -- the name of the chosen one; what was done last, or why it was not
+  local name, out, rename, list, choose
+
+  local function chosen() return (find(selected)) end
+  local function newName()               -- what "Rename template" makes of it, nil if that is no other name
+    local label = X.Plain(name:GetText())
+    return selected and label ~= "" and label ~= selected and label or nil
+  end
+
+  local load = page:Put(UI.Button(page, "Load template", 0, function()
+    local template = chosen()
+    if not template then return end
+    BE.OpenPage("import")
+    importPage:Choose(template)
+  end))
+  UI.Tip(load, "Load template", "Opens the tab \"Import\" with it. There you see what each part would change for this character, and "
+    .. "can leave parts out, before you take it.", "Click: open it on the tab \"Import\"")
+  local update = page:Put(UI.Button(page, "Update template", 0, function()
+    local template = chosen()
+    if not template or template.class ~= own then return end
+    local code, names, none = write(partsIn(template.code))
+    if not code then
+      note, wrong = nil, "This character has nothing of what is in this template."
+      return page:Refresh()
+    end
+    StaticPopup_Show("BETTEREBON_SHARE_UPDATE", selected, names .. (none ~= "" and "\n\nNo longer in it:\n" .. none or ""),
+      { name = selected, code = code })
+  end))
+  local copy = page:Put(UI.Button(page, "Copy code", 0, function()
+    local template = chosen()
+    if not template then return end
+    note, wrong = "Copy the code with Ctrl+C.", nil
+    out:Offer(template.code)
+    page:Refresh()
+  end))
+  UI.Tip(copy, "Copy code", "Shows its code in the box below, already selected, so that you only have to press Ctrl+C. With it "
+    .. "somebody else, or another account of yours, can import the same setup.", "Click: show the code")
+  local delete = page:Put(UI.Button(page, "Delete template", 0, function()
+    if chosen() then StaticPopup_Show("BETTEREBON_SHARE_DELETE", selected, nil, selected) end
+  end))
+  UI.Tip(delete, "Delete template", "Takes the chosen template off the list. What your characters have taken from it stays.",
+    "Click: delete it, it asks before")
+
+  name = UI.EditBox(page, 0, "New name of the template", function() rename:SetActive(newName()) end)
+  name:SetMaxLetters(NAME)
+  page:Put(name, 3)
+  rename = page:Put(UI.Button(page, "Rename template", 0, function()
+    local template, label = chosen(), newName()
+    if not template or not label then return end
+    if find(label) then
+      note, wrong = nil, format("There is a template \"%s\" already.", label)
+      return page:Refresh()
+    end
+    for _, last in pairs(BE.db.share.taken) do
+      if last.name == selected then last.name = label end          -- a character that has loaded it still has
+    end
+    local before = selected
+    template.name, selected = label, label
+    name:SetText(label)
+    name:ClearFocus()
+    relist()
+    page:Say(format("Renamed: \"%s\" is now \"%s\".", before, label))
+  end))
+  UI.Tip(rename, "Rename template", "Gives the chosen template the name in the box beside it. What is in it stays the same.",
+    "Click: rename it")
+
+  out = newCodeBox(page, "\"Copy code\" shows the code here", function()
+    note = nil
+    page:Refresh()
+  end)
+  page:Put(out, 4)
+  local status = page:Status()
+
+  local function showTip(row)
+    local template = row.item
+    GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
+    GameTooltip:SetText(template.name, 1, 0.82, 0)
+    GameTooltip:AddLine("The buttons above do something with the template that is chosen. What is in it is listed below.", 1, 1, 1,
+      true)
+    if template.name ~= selected then UI.Hint("Click: choose it") end
+    GameTooltip:Show()
+  end
+  list = UI.List(page, SETUP, function(row)
+    row.bar = row:CreateTexture(nil, "BORDER")
+    row.bar:SetTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.28)
+    row.bar:SetPoint("TOPLEFT", 0, -1)
+    row.bar:SetPoint("BOTTOMRIGHT", 0, 1)
+    row.name = UI.Text(row, "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", 8, -5)
+    row.name:SetPoint("RIGHT", -190, 0)
+    row.name:SetHeight(14)
+    row.state = UI.Text(row, "GameFontHighlightSmall", "RIGHT")
+    row.state:SetPoint("TOPRIGHT", -8, -6)
+    row.note = UI.Text(row, "GameFontDisableSmall")
+    row.note:SetPoint("TOPLEFT", 8, -21)
+    row.note:SetPoint("RIGHT", -8, 0)
+    row.note:SetHeight(12)
+    row:SetScript("OnClick", function(self)
+      PlaySound("igMainMenuOptionCheckBoxOn")
+      choose(self.item)
+      list:RefreshTip(showTip)
+    end)
+    row:SetScript("OnEnter", showTip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  end, function(row, template)
+    local has, names = partsIn(template.code), {}
+    for _, key in ipairs(ORDER) do
+      if has[key] then names[#names + 1] = parts[key].name end
+    end
+    UI.Show(row.bar, template.name == selected)
+    row.name:SetText(UI.ClassIcon(template.class, 14) .. " " .. UI.ClassName(template.name, template.class))
+    row.state:SetText(loadedText(template))
+    row.note:SetText(format("%s, saved %s: %s", className(template.class), UI.Ago(template.at), concat(names, ", ")))
+  end)
+  page:Fill(list, CONTENTS + 18 + UI.GAP)
+  local contents = newList(page)
+  contents:SetPoint("BOTTOMLEFT")
+  contents:SetPoint("BOTTOMRIGHT")
+  contents:SetHeight(CONTENTS)
+  local title = UI.Text(page, "GameFontNormal")
+  title:SetPoint("BOTTOMLEFT", contents, "TOPLEFT", 0, 4)
+
+  function choose(template)
+    selected, note, wrong, page.tries = template and template.name or nil, nil, nil, 0
+    out:Offer(nil)
+    name:SetText(selected or "")
+    name:ClearFocus()
+    page:Refresh()
+  end
+  function page:Say(text)
+    note, wrong = text, nil
+    out:Offer(nil)                       -- a code that is still there may be the one from before
+    if self:IsVisible() then self:Refresh() end
+  end
+  function page:Relist()
+    if self:IsVisible() then self:Refresh() end
+  end
+  function page:Refresh()
+    local rows = {}
+    for _, mine in ipairs({ true, false }) do              -- those of this class first
+      for _, template in ipairs(templates()) do
+        if (template.class == own) == mine then rows[#rows + 1] = template end
+      end
+    end
+    local template = chosen()
+    if not template and selected ~= (rows[1] and rows[1].name) then return choose(rows[1]) end
+    local mine = template ~= nil and template.class == own
+    load:SetActive(template)
+    update:SetActive(mine)
+    copy:SetActive(template)
+    delete:SetActive(template)
+    rename:SetActive(newName())
+    UI.Tip(update, "Update template", "Replaces what is in it with what this character has now. It takes the same parts as before, "
+      .. "whatever is checked on the tab \"Export\". Only which bars it takes is chosen there.", template and not mine
+      and "Only a character of the same class can update it." or "Click: replace what is in it, it asks before")
+    list:SetData(rows, true, "No template yet. You save one on the tab \"Export\".")
+    local found, why
+    if template then found, why = read(template.code) end
+    title:SetText(template and format("What is in \"%s\"", template.name) or "")
+    contents:SetParts(found, why and RED .. why .. "|r" or "")
+    status:SetText(wrong and RED .. wrong .. "|r" or note and GREEN .. note .. "|r" or "")
+    lookAgain(self, found, "templates.again")
+  end
+  function page:OnClose()
+    note, wrong, self.tries = nil, nil, 0
+    out:Offer(nil)
+    name:ClearFocus()
+    BE.Cancel("templates.again")
+  end
+  page.tries = 0
+  lists[#lists + 1] = page
+  manage = page
   return page
 end
 
@@ -568,7 +821,7 @@ local function addParts(button)
   end
 end
 
-local SETUP, LEAST, MANY = 38, 3, 6        -- the height of a row, and how many the window has room for before it scrolls
+local LEAST, MANY = 3, 6                -- so many rows the window has room for before it scrolls
 
 local function buildSetups(window, top, bottom)
   local tab = CreateFrame("Frame", nil, window)
@@ -608,14 +861,14 @@ local function buildSetups(window, top, bottom)
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   end, function(row, source)
-    local from, last = source[1], BE.db.share.taken[BE.me]
+    local from = source[1]
     local note
     if type(from) == "table" then
       note = GRAY .. "Template, saved " .. UI.Ago(from.at) .. "|r"
       if from.class ~= own then
         note = note .. GRAY .. ", of another class|r"
-      elseif last and last.name == from.name then
-        note = note .. (from.at > last.at and "  |cffffd100changed since you loaded it|r" or "  " .. GREEN .. "loaded|r")
+      else
+        note = note .. "  " .. loadedText(from)
       end
     else
       note = format("%sCharacter, level %d|r", GRAY, source.level)
@@ -640,7 +893,7 @@ local function buildSetups(window, top, bottom)
     list:SetData(sources, true, "No template yet, and none of your other characters of this class has a build.")
   end
   tab:SetScript("OnShow", tab.Relist)
-  imports[#imports + 1] = tab
+  lists[#lists + 1] = tab
   return tab
 end
 

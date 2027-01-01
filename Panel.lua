@@ -365,7 +365,9 @@ local TOPICS = {
     { "share", "Your setup as one code or as a template: echoes, banish list, talents, affix wishes, waystones and bars.",
       from("Share"), "Export" },
     { "import", "From a code, a template or another character of yours. You see what each part will do before anything changes.",
-      from("Share", "BuildImport"), "Import" } },
+      from("Share", "BuildImport"), "Import" },
+    { "templates", "All setups you have saved, for all of your characters. Click one to see what is in it.",
+      from("Share", "BuildManage"), "Templates" } },
 }
 
 local byKey, byName = {}, {}       -- the pages, the topics
@@ -694,6 +696,7 @@ local COMMANDS = {
   share = opener("share"),
   export = opener("share"),
   import = opener("import"),
+  templates = opener("templates"),
   always = function() BE.Always.Toggle() end,
   side = function() BE.Side.Toggle() end,
   twink = function() BE.Side.Toggle("twink") end,

@@ -31,7 +31,7 @@ local MANY = 300            -- a frame with more regions than this only has pict
 
 local PAGES = { "summary", "settings", "custom", "abandon", "twink", "talents", "echoes", "draws", "affixes", "plan", "copy",
   "bars", "clean", "destroy", "breakdown", "ways", "raids", "characters", "stats", "friends", "ranks", "messages", "notes", "options",
-  "windows", "colors", "info", "quick", "share", "import" }
+  "windows", "colors", "info", "quick", "share", "import", "templates" }
 local TABS = { "twink", "ways", "raids", "setups", "messages" }      -- of the side window: "side:twink" and so on
 local WINDOWS = { "win:info", "win:bars", "win:break", "win:menu", "win:setup", "win:friends", "win:quests", "win:map", "win:board",
   "win:echoes", "win:tree", "win:found" }                            -- see SCENES

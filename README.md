@@ -194,6 +194,7 @@ list: [Friends](#friends).
 | learn the affixes I miss, and put them on the right piece | [Affixes](#affixes) | `/be affixes`, `/be plan` |
 | have the same action bars on another character | [Action Bars](#action-bars) | `/be bars` |
 | give somebody my whole setup | [Export / Import](#export--import) | `/be share` |
+| rename, update or delete a setup I have saved | [Export / Import](#export--import), tab "Templates" | `/be templates` |
 | see what a node of the skill tree brings and costs | [Skill tree and Node Ranks](#skill-tree-and-node-ranks) | `/be ranks` |
 | **Everything else** | | |
 | know what I earn in an hour | [Statistics](#statistics) | `/be stats` |
@@ -252,7 +253,7 @@ Bars and windows can be dragged where you like. Three more bars are only there w
 | **BetterEbon** | | |
 | [Options](#options-and-colors) | General, Windows, Colors | everything to turn on and off |
 | [Info Bar](#info-bar) | Values, Quick Buttons | what the bar shows |
-| [Export / Import](#export--import) | Export, Import | your setup as a code or a template |
+| [Export / Import](#export--import) | Export, Import, Templates | your setup as a code or a template, and the list of your templates |
 
 ### In other windows
 
@@ -1031,7 +1032,7 @@ button by themselves once you have them, and "Undo" brings back what was there b
 
 ### Export / Import
 
-`/be share` and `/be import` · the tab "Setups" of the side window
+`/be share`, `/be import` and `/be templates` · the tab "Setups" of the side window
 
 One code for your whole setup: echo build, banish list, talents, affix wishes, waystones and action bars. Give it to somebody
 else, or keep it as a template for your own characters. You see what each part will do before anything changes.
@@ -1045,6 +1046,13 @@ else, or keep it as a template for your own characters. You see what each part w
 - "Export" writes the code, copy it with Ctrl+C. It is made short and has only letters and digits (Base64), so no chat or forum
   breaks it. Your macros are in it with all of their text.
 - "Save as template" keeps the same for all characters of your account, under a name you choose. No code is needed for that.
+- The tab "Templates" lists everything you have saved, of all classes, with what is in it. Click a template to choose it, then:
+  - "Load template" opens it on the tab "Import", where you can leave parts out before you take it.
+  - "Update template" replaces what is in it with what this character has now, after a question that names the parts. It takes the
+    same parts as before. Only a character of the same class can do that.
+  - "Rename template" gives it the name you have typed in the box beside it.
+  - "Copy code" shows its code, to send it to somebody.
+  - "Delete template" takes it off the list, after a question. What your characters have taken from it stays.
 - The tab "Setups" of the side window loads a template, or another character of the same class, with one click. Point at "Load" to
   see what each part of it will do. It also says when a template has changed since you loaded it.
 - On the tab "Import" choose where it comes from: a pasted code, a template, or another character of the same class. You see
@@ -1438,6 +1446,7 @@ Your nicknames for others, your notes about friends, players and characters, and
 | `/be ranks` | Node Ranks |
 | `/be share` | Export; `/be export` does the same |
 | `/be import` | Import |
+| `/be templates` | Templates: your saved setups |
 
 | Side window | |
 | --- | --- |

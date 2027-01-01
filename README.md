@@ -770,8 +770,8 @@ bars. When you log in with a new character, a setup offers to take over the buil
   - Action bars: new spells go to their button and come off any other, see [Action Bars](#action-bars). It is on from the start.
 - **A new character:** when you log in with one that was never played with BetterEbon, a setup comes up once. It takes over a
   template, the builds of another character of the same class, or a code (see [Export / Import](#export--import)), and shows before
-  what each part will do. It begins with your newest template for the class. Then it asks what shall go on by itself. `/be new` opens
-  it at any time, "Ask on a new character" turns it off.
+  what each part will do. It begins with your newest template for the class, and "Import and go on" takes it over. Then it asks what
+  shall go on by itself. `/be new` opens it at any time, "Ask on a new character" turns it off.
 
 </details>
 
@@ -1083,7 +1083,8 @@ else, or keep it as a template for your own characters. You see what each part w
 - The talents become your build, and your free points are learned by it right away. No point is taken back.
 - Another character gives you its builds and the bars it had when you played it last. BetterEbon knows these bars once you have logged
   in with it since version 1.36.0; until then you get one of your templates, and it says if that is not its own.
-- If a part cannot be loaded, the chat names it and says why.
+- Right after the login the server may not have sent everything yet. What waits for that follows by itself a moment after your click.
+  If a part cannot be loaded, the chat names it and says why.
 - The bars become a template of the page "Action Bars" with the name of the setup, unless you have one with the same buttons. It asks
   before it puts them on yours. In a fight it cannot, and Escape closes the question: then "Load action bars" asks again. If the code
   is from somebody else, read its macros on the page "Action Bars" before you use them; it warns you if one of them runs a script.

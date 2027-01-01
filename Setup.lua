@@ -2,7 +2,8 @@
 --   account   comes up by itself when BetterEbon runs on an account for the first time, and asks what shall be shown
 --   twink     comes up once for each character that was never played with BetterEbon, unless the player has turned that off:
 --             takes over the setup of another character, a template or a pasted code (ShareBuild.lua), and asks what shall go on by
---             itself while it levels
+--             itself while it levels. As long as something is chosen on its first page that was not imported, the button that goes
+--             on imports it, and is called like that
 -- The pages turn the same things on and off as the page "Options" (BE.Options in Panel.lua) and change nothing before a click.
 -- Core.lua sees whether the account or the character is new. /be setup and /be new open them again.
 
@@ -35,6 +36,7 @@ local PRESETS = {
 local window
 local steps                 -- the route that is open, see ROUTES
 local pages, current = {}, nil         -- pages: [step] = its page
+local ready = false         -- whether the button that goes on imports what is chosen on this page
 
 local function state() return BE.db.setup end
 
@@ -165,7 +167,25 @@ end
 
 -- ---------------------------------------------------- a new character --
 
-local function buildBuilds() return BE.Share.BuildImport(window, HEAD, true) end
+local function paintNext()
+  local last = current == #steps
+  local label = ready and "Import and go on" or last and "Done" or "Next"
+  window.next:SetLabel(label)
+  if ready then
+    UI.Tip(window.next, label, "Takes over every part that is checked in the list, each does what its row says. It asks before it "
+      .. "changes your bars.\n\nTo go on without it, choose \"a pasted code\" at \"From\" and leave the box empty.",
+      "Click: import what is checked, and one step on")
+  else
+    UI.Tip(window.next, label, "What you have chosen is saved already.", last and "Click: close this window" or "Click: one step on")
+  end
+end
+
+local function buildBuilds()
+  return BE.Share.BuildImport(window, HEAD, function(now)
+    ready = now and true or false
+    paintNext()
+  end)
+end
 
 local function buildLeveling()
   local page, o = UI.Page(window, HEAD, 2), BE.Options
@@ -212,7 +232,7 @@ local ROUTES = {
     { "All set", "That is all. /be setup opens these pages again.", buildReady },
   },
   twink = {
-    { "A new character", "Takes over the builds you have already, so that it can start at once. Nothing changes before a click.",
+    { "A new character", "Takes over the builds you have already, so that it can start at once. Leave out what you do not want.",
       buildBuilds },
     { "While it levels", "What helps on the way, for this character only. Point at a card to read more about it.", buildLeveling },
     { "All set", "That is all. /be new opens these pages again.", buildReadyTwink },
@@ -249,14 +269,13 @@ local function go(number)
       part:SetTexture(1, 1, 1, 0.12)
     end
   end
-  local first, last = number == 1, number == #steps
+  local first = number == 1
   window.back:SetLabel(first and "Skip" or "Back")
   UI.Tip(window.back, first and "Skip" or "Back", first and "You can answer these questions later, the lower edge of this window says "
     .. "how to open it again." or "The step before. What you have chosen stays.", first and "Click: close this window"
     or "Click: one step back")
-  window.next:SetLabel(last and "Done" or "Next")
-  UI.Tip(window.next, last and "Done" or "Next", "What you have chosen is saved already.", last and "Click: close this window"
-    or "Click: one step on")
+  ready = false                        -- the page says it, if it has something to import
+  paintNext()
   local page = pages[info]
   page:Show()
   if page.Refresh then page:Refresh() else page:Sync() end
@@ -290,6 +309,7 @@ local function build()
   for i = 1, max(#ROUTES.account, #ROUTES.twink) do window.parts[i] = window:CreateTexture(nil, "ARTWORK") end
 
   window.next = UI.Button(window, "", 110, function()
+    if ready then pages[steps[current]]:Import() end
     if current < #steps then go(current + 1) else window:Hide() end
   end)
   window.next:SetPoint("BOTTOMRIGHT", -UI.PAD, UI.FOOT)

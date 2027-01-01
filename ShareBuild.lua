@@ -44,7 +44,7 @@ local TRIES, AGAIN = 5, 2   -- how often a part that cannot be read yet is tried
 --   write(who) -> its piece and what that is in words, or nil and why there is none. who: another character of this class,
 --     nil for the one that is played,
 --   read(piece, class it was exported by) -> data with text = what is in it, effect = what importing it does and maybe
---     warning; or nil and why it cannot be used,
+--     warning; or nil, why it cannot be used, and true if that is only because the server has not sent something yet,
 --   from(who) -> data of another character, for a part that does not need the way through a piece,
 --   gone(old piece, new piece) -> the names of what is only in the old one, or nil; not every part can tell,
 --   take(data, the name of the template it comes from; nil for a code or a character) }
@@ -209,8 +209,8 @@ local function read(text)
   for key, piece in pieces:gmatch(":(%l+)=([^:]*)") do
     local part = parts[key]
     if part and not found[key] then
-      local data, why = part.read(piece, class)
-      found[key], any = { part = part, data = data, why = why }, true
+      local data, why, soon = part.read(piece, class)
+      found[key], any = { part = part, data = data, why = why, soon = soon }, true
     end
   end
   if not any then return nil, "There is nothing in this code that can be imported." end
@@ -222,31 +222,59 @@ function X.From(who)
   local found, class = {}, select(2, UnitClass("player"))
   for _, key in ipairs(ORDER) do
     local part = parts[key]
-    local data, why
+    local data, why, soon
     if part.from then
       data = part.from(who)
     else
       local piece = part.write(who)
-      if piece then data, why = part.read(piece, class) end
+      if piece then data, why, soon = part.read(piece, class) end
     end
-    if data or why then found[key] = { part = part, data = data, why = why } end
+    if data or why then found[key] = { part = part, data = data, why = why, soon = soon } end
   end
   return next(found) and found or nil
 end
 
--- Takes over what was found, without the parts in skipped. from: see listSources(). Returns the names of the parts, or nil if
--- there was nothing to take. The chat says which parts it could not take, and why.
-local function take(found, from, skipped)
-  local names, name = {}, type(from) == "table" and from.name or nil
+-- Takes over one part. name: of the template it comes from. Returns its name, or nil; the chat says why not.
+local function takeOne(item, name)
+  if item.data and BE.Safe(item.part.take, item.data, name) then return item.part.name end
+  BE.Print(format("%sNot loaded|r: %s. %s", RED, item.part.name, item.why or "Something went wrong, try it again."))
+end
+
+-- Right after the login the server has not sent everything yet. The click was for these parts as well, so they follow: looks for them
+-- again, a few times. again() -> what was found, as it is then.
+local function takeLater(keys, again, name, tries)
+  BE.After("share.later", AGAIN, function()
+    local found, left, names = again(), {}, {}
+    for _, key in ipairs(keys) do
+      local item = found and found[key]
+      if item and item.soon and tries < TRIES then
+        left[#left + 1] = key
+      elseif item then
+        names[#names + 1] = takeOne(item, name)
+      end
+    end
+    if #names > 0 then BE.Print("Loaded now as well: " .. concat(names, ", ") .. ".") end
+    if #left > 0 then takeLater(left, again, name, tries + 1) end
+  end)
+end
+
+-- Takes over what was found, without the parts in skipped. from: see listSources(), again: see takeLater(). Returns the names of the
+-- parts, or nil if there was nothing to take.
+local function take(found, from, skipped, again)
+  local names, later, waits, name = {}, {}, {}, type(from) == "table" and from.name or nil
   for _, key in ipairs(ORDER) do
     local item = found and found[key]
     if item and not (skipped and skipped[key]) then
-      if item.data and BE.Safe(item.part.take, item.data, name) then
-        names[#names + 1] = item.part.name
+      if item.soon then
+        later[#later + 1], waits[#waits + 1] = key, item.part.name
       else
-        BE.Print(format("%sNot loaded|r: %s. %s", RED, item.part.name, item.why or "Something went wrong, try it again."))
+        names[#names + 1] = takeOne(item, name)
       end
     end
+  end
+  if #later > 0 then
+    BE.Print("Follows as soon as the server has sent what it needs: " .. concat(waits, ", ") .. ".")
+    takeLater(later, again, name, 1)
   end
   if #names == 0 then return nil end
   if name then BE.db.share.taken[BE.me] = { name = name, at = time() } end
@@ -270,7 +298,7 @@ local function newList(page, changed)
     row.price:SetPoint("TOPRIGHT", -34, -19)
     row:SetScript("OnClick", function(self)
       local item = self.item
-      if not changed or not item or not item.data then return end
+      if not changed or not item or not (item.data or item.soon) then return end
       PlaySound("igMainMenuOptionCheckBoxOn")
       skipped[item.part.key] = not skipped[item.part.key] or nil
       changed()
@@ -284,7 +312,11 @@ local function newList(page, changed)
       if item.data then
         GameTooltip:AddLine(item.data.effect, 1, 1, 1, true)
         if item.data.warning then GameTooltip:AddLine(item.data.warning, 1, 0.38, 0.38, true) end
-        if changed then UI.Hint(skipped[item.part.key] and "Click: take it, too" or "Click: leave it out") end
+      elseif changed and item.soon then
+        GameTooltip:AddLine("If you import now, it follows by itself a moment later.", 1, 1, 1, true)
+      end
+      if changed and (item.data or item.soon) then
+        UI.Hint(skipped[item.part.key] and "Click: take it, too" or "Click: leave it out")
       end
       GameTooltip:Show()
     end)
@@ -293,14 +325,15 @@ local function newList(page, changed)
 
   local function updateRow(row, item)
     UI.FillItemRow(row, item)
-    local data, use = item.data, item.data and not skipped[item.part.key]
+    local data, can = item.data, item.data ~= nil or item.soon
+    local use = can and not skipped[item.part.key]
     row.icon:SetTexture(item.part.icon)
     row.icon:SetDesaturated(not use)
     row.name:SetText(format("%s%s|r%s", use and "|cffffd100" or GRAY, item.part.name, data and ": " .. data.text or ""))
     row.note:SetText(not data and RED .. item.why .. "|r" or data.warning and RED .. data.warning .. "|r" or data.effect)
     row.count:SetText("")
     row.price:SetText("")
-    UI.Show(row.mark, changed and data ~= nil)
+    UI.Show(row.mark, changed and can)
     row.mark:SetChecked(use and true or false)
   end
 
@@ -323,7 +356,7 @@ local function newList(page, changed)
   function list:TakeAll() wipe(skipped) end               -- for another text or another character
 
   -- Takes over what is checked. Returns the names of these parts, or nil without any.
-  function list:Take(from) return take(found, from, skipped) end
+  function list:Take(from, again) return take(found, from, skipped, again) end
   return list
 end
 
@@ -564,18 +597,19 @@ end
 
 local importPage                       -- the one of the window of /be
 
--- The page for it, also for Setup.lua. fresh: it begins with what listSources() proposes, not with an empty box.
+-- The page for it, also for Setup.lua. fresh(ready): given by that one. The page begins with what listSources() proposes then, not
+-- with an empty box, and tells it whenever there is something to import that was not imported yet: its button to go on does that.
 function X.BuildImport(parent, top, fresh)
   local page = UI.Page(parent, top, 4)
   local timer = fresh and "setup" or "share"
   local sources, from, pasted, note, touched = {}, false, nil, nil, not fresh
   local box, list
-  local listed = false
+  local listed, done = false, false      -- done: what is chosen was imported
   page.tries = 0
   sources[1] = { false, "a pasted code" }
 
   local function changed()
-    note = nil
+    note, done = nil, false
     list:TakeAll()
     page:Refresh()
   end
@@ -595,24 +629,32 @@ function X.BuildImport(parent, top, fresh)
     changed()
   end)
   page:Put(box, 2)
-  local import = page:Put(UI.Button(page, "Import", 0, function()
+  function page:Import()
+    local source, text = from, pasted
     list:SetParts((chosen()))
-    local names = list:Take(from)
-    if not names then return page:Refresh() end
-    note = "Imported: " .. names .. "."
+    local names = list:Take(source, function()
+      if source then return (look(source)) end
+      return (read(text))
+    end)
+    if not names then return self:Refresh() end
+    note, done = "Imported: " .. names .. ".", true
     BE.Print(note)
     if pasted then
       pasted = nil
       box:SetText("")
       box:ClearFocus()
     end
-    page:Refresh()
-  end))
+    self:Refresh()
+  end
+  local import = page:Put(UI.Button(page, "Import", 0, function() page:Import() end))
   UI.Tip(import, "Import", "Takes over every part that is checked in the list below, each does what its row says. The bars "
     .. "become a template of the page \"Action Bars\" first, and it asks before it puts them on yours.",
     "Click: import what is checked")
   local status = page:Status(2)
-  list = page:Fill(newList(page, function() page:Refresh() end))
+  list = page:Fill(newList(page, function()
+    done = false
+    page:Refresh()
+  end))
 
   function page:Relist()
     listed = false
@@ -629,7 +671,9 @@ function X.BuildImport(parent, top, fresh)
     end
     self:Sync()
     local found, why = chosen()
-    import:SetActive(list:SetParts(found, EMPTY))
+    local ready = list:SetParts(found, EMPTY)
+    import:SetActive(ready)
+    if fresh then fresh(ready and not done) end
     lookAgain(self, found, timer .. ".again")
     status:SetText(why and RED .. why .. "|r" or note and GREEN .. note .. "|r"
       or found and "Click a row to leave that part out." or #sources == 1 and "No template yet, and none of your other "
@@ -889,7 +933,7 @@ local function buildSetups(window, top, bottom)
     row.load = UI.Button(row, "Load", 82, function()
       local from = row.item[1]
       local found, why = look(from)
-      local names = take(found, from)
+      local names = take(found, from, nil, function() return (look(from)) end)
       BE.Print(names and format("Loaded \"%s\": %s.", row.label, names) or why or "There is nothing in it that can be loaded.")
       tab:Relist()
     end)

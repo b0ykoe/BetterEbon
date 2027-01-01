@@ -646,7 +646,7 @@ local function read(piece)
   local families, byId = A.Families(), {}
   if #families == 0 then
     A.Ensure()
-    return nil, "The server has not sent its list of affixes yet. Try again in a moment."
+    return nil, "The server has not sent its list of affixes yet. Try again in a moment.", true
   end
   for _, family in ipairs(families) do byId[tostring(family.id)] = family end
   local wishes, names, others, placed = {}, {}, 0, 0

@@ -3,6 +3,14 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.36.1 - 2027-01-01
+
+### Fixed
+- The setup for a new character took nothing over if you chose a template and clicked "Next": only "Import" did that, and nothing said
+  so. Now the button is called "Import and go on" as long as something is chosen that was not imported, and does just that.
+- Talents, affix wishes and waystones are no longer left out if you import or load right after the login, when the server has not sent
+  everything yet. They follow by themselves a moment later, and the chat says so.
+
 ## 1.36.0 - 2027-01-01
 
 ### Changed

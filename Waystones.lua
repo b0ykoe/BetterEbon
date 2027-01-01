@@ -235,7 +235,9 @@ end
 
 local function read(piece)
   local now = placesNow()
-  if not now or not belt().SetWaystone then return nil, "The server has not sent your Toolbelt yet. Try again in a moment." end
+  if not now or not belt().SetWaystone then
+    return nil, "The server has not sent your Toolbelt yet. Try again in a moment.", true
+  end
   local data, names, seen, unknown, changes = { places = {}, notes = {} }, {}, {}, 0, 0
   for slot, id, note in piece:gmatch("(%d+)=(%d+),([^;]*)") do
     slot, id = tonumber(slot), tonumber(id)

@@ -403,9 +403,9 @@ local function read(piece, who)
   local code, first = piece:match("^([%d%-]+),(%d?)$")
   if not code then return nil, "This part cannot be read." end
   local build, why = decode(code)
-  if not build then return nil, why end
+  if not build then return nil, why, trees == nil end
   local number = spec()
-  if not number then return nil, "The server has not said yet which specialization is active. Try again in a moment." end
+  if not number then return nil, "The server has not said yet which specialization is active. Try again in a moment.", true end
   local entry, free = saved(), unspent()
   return { code = code, first = trees[tonumber(first)] and tonumber(first), text = inWords(build),
     effect = format("Becomes the talent build of %s%s. %s It takes none back.", specName(number),

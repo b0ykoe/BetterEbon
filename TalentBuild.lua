@@ -345,8 +345,34 @@ end
 
 local function inWords(build) return format("%s, %s", concat(build.points, " / "), points(build.total)) end
 
--- For ShareBuild.lua: the build of this specialization, or without one what is learned. That depends on the level, which is
--- the third value.
+local asLearned = false      -- what is exported: false = the saved build, if there is one; true = what is learned now
+local sources = {}
+
+local function listSources()
+  local entry = saved()
+  wipe(sources)
+  if entry and entry.code then sources[1] = { false, "the saved build" } end
+  sources[#sources + 1] = { true, "as they are now" }
+end
+
+-- The button for that on the pages of ShareBuild.lua. changed() runs after the player has chosen.
+function T.NewSource(page, changed)
+  listSources()
+  local choice = UI.Choice(page, "Talents: ", 0, sources, function() return asLearned end, function(value)
+    asLearned = value
+    changed()
+  end, "What \"Export\", \"Save as template\" and \"Update template\" take: the build you have saved on the page \"Talents\" for "
+    .. "this specialization, like a link, or the talents you have learned right now. Points that are still free are not in those.")
+  local sync = choice.Sync
+  function choice:Sync()
+    listSources()
+    sync(self)
+  end
+  return choice
+end
+
+-- For ShareBuild.lua: the build of this specialization, or what is learned if the player wants that or there is none. That
+-- depends on the level, which is the third value.
 -- who: another character of this class; only a build it has saved, that of its first specialization with one.
 local function write(who)
   local entry = saved()
@@ -357,9 +383,11 @@ local function write(who)
       if not entry and other and other.code then entry = other end
     end
     if not entry then return nil, "no build." end
+  elseif asLearned then
+    entry = nil
   end
   local code = entry and entry.code or learnedCode()
-  if not code then return nil, "no build, and nothing is learned." end
+  if not code then return nil, asLearned and "nothing is learned." or "no build, and nothing is learned." end
   local build, why = decode(code)
   if not build then return nil, why end
   if entry and entry.code then return code .. "," .. (entry.first or ""), "the build, " .. inWords(build) end
@@ -382,7 +410,8 @@ local function read(piece, who)
 end
 
 BE.Share.Add({ key = "talents", name = "Talents", icon = "Interface\\Icons\\Ability_Marksmanship", write = write, read = read,
-  tip = "The talent build of the active specialization. If you have not pasted one, the talents you have learned.",
+  tip = "The talents of the active specialization: the build you have saved, or what you have learned. \"Talents:\" below "
+    .. "chooses which. Without a build it takes what you have learned.",
   take = function(data)
     local entry = saved(true)
     entry.code, entry.first = data.code, data.first

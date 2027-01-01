@@ -1089,13 +1089,14 @@ local function listSources()
   end
 end
 
--- The button for that on the page of ShareBuild.lua. changed() runs after the player has chosen.
+-- The button for that on the pages of ShareBuild.lua. changed() runs after the player has chosen.
 function B.NewSource(page, changed)
   listSources()
   local choice = UI.Choice(page, "Bars: ", 0, sources, function() return source end, function(value)
     source = value
     changed()
-  end, "Your bars as they are now, or one of the templates of the page \"Action Bars\".")
+  end, "What \"Export\", \"Save as template\" and \"Update template\" take: your bars as they are now, or one of the templates of "
+    .. "the page \"Action Bars\".")
   local sync = choice.Sync
   function choice:Sync()
     listSources()

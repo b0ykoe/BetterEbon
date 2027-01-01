@@ -95,7 +95,7 @@ None of them runs before you turn it on or start it, and BetterEbon works withou
 | --- | --- | --- |
 | [AutoHeroBoard](#autoheroboard) | accepts and turns in contracts | does that without a click for each contract, as long as it is on |
 | "Auto" of the [contract bar](#contract-bar) | searches in the Dungeon Finder and leaves a wrong dungeon | repeats that until the right one comes; only "Enter" is yours |
-| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes, also in a fight | decides for you and spends Orbs and rerolls, as many as you allow |
+| "Auto" of [Match run](#echo-build) | takes echo cards, redraws them and forgets echoes, also in a fight. Three options are newer than the assessment of the GMs: it can give up souvenirs, choose the specialization, and hide the cards meanwhile | decides for you and spends Orbs and rerolls, as many as you allow |
 | [Auto banish](#echo-draws) | banishes echoes that come up often and are not in your build | uses up banishes without a click, while "Auto" of Match run is on |
 | ["Disenchant all"](#loot-cards) | disenchants the loot cards of every choice that waits | one click and one question for any number of choices |
 | [Always on](#always-on) | puts new talent points into your build | spends them without a click, also after a logout |
@@ -875,8 +875,8 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
 - "Auto", on the bar that comes up with "Match run", does these steps by itself: it takes what your build needs, then
   upgrades, redraws other choices, and forgets what is wrong or overflow. "Orbs" and "Rerolls" beside it say how many it
   may spend each time you start it. While it runs, the bar counts its hits: the cards it took because your build needs
-  them or as an upgrade, but not one that is no better than the echo it has just forgotten for it. It leaves a souvenir and
-  the choice of your specialization to you, and a choice where nothing fits once it may not redraw any more. It stops when
+  them or as an upgrade, but not one that is no better than the echo it has just forgotten for it. Without the boxes
+  below it leaves a choice where nothing fits, a souvenir and the choice of your specialization to you. It stops when
   the build is complete, when the Orbs you allowed are spent at level 80, or when you take a step yourself or change the
   build, and it is off after a reload.
 - "Stop on next hit", on the same bar, lets "Auto" go on until it has taken the next of those cards, and stops it then. Another
@@ -886,8 +886,18 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
 - "Take the best card when nothing fits", on the same bar and on the page "Twink Helper", is for leveling: "Auto" then takes
   the card of the highest quality instead of waiting for you, and goes on up to level 80 even once your build is complete.
   With 0 Orbs it only takes cards and forgets nothing. Cards your build avoids are still left to you.
-- The rules of the server forbid automation. The GMs found "Auto" fine so far, in a first assessment that is not final. Use it at your
-  own risk.
+- "Decide about souvenirs", in the same two places: "Auto" keeps a souvenir your build needs, or that is an upgrade, and gives up any
+  other for the three hidden cards without asking. A souvenir that is given up is lost for this run, and only comes back once that
+  build is finished again. It is off until you check it.
+- "Choose the specialization", in the same two places: "Auto" takes the specialization your build is missing the most echoes of,
+  mandatory ones first. If a souvenir hides these cards, it gives that up without asking, even if your build needs it: a
+  specialization brings more than one echo. It waits for you if the souvenir is mandatory, if two specializations are equal, or if
+  your build needs none or avoids the echo on the card. The choice holds for the whole run. It is off until you check it.
+- "Hide this session", on the same bar, keeps the cards off your screen while "Auto" runs. It chooses all the same, and the chat says
+  what it takes, gives up or banishes. The cards come up when it is your turn, and when "Auto" ends.
+  It stays like this until you click again, reload or log out.
+- The rules of the server forbid automation. The GMs found "Auto" fine so far, in a first assessment that is not final. "Decide
+  about souvenirs", "Choose the specialization" and "Hide this session" are newer than that. Use it at your own risk.
 - "For" says whose build it is: all characters of your class share one, or this character has its own. Both are kept, so
   you can go back and forth. It stays saved, so there is no need to paste it again after a relog.
 
@@ -1049,15 +1059,17 @@ else, or keep it as a template for your own characters. You see what each part w
 <summary><b>All details</b></summary>
 
 - Check what you want in it: your echo build with your changes, the banish list with its setting, your talents, the wishlist
-  of your affix plan, the waystones of your Toolbelt with their notes, and your bars. The bars are those you have now or
-  one of your templates. Without a talent build it takes the talents you have learned.
+  of your affix plan, the waystones of your Toolbelt with their notes, and your bars.
+- "Talents:" chooses between the build you have saved, like a link, and your talents as they are now. "Bars:" chooses between your
+  bars as they are now and one of your templates. Without a talent build it takes the talents you have learned.
 - "Export" writes the code, copy it with Ctrl+C. It is made short and has only letters and digits (Base64), so no chat or forum
   breaks it. Your macros are in it with all of their text.
 - "Save as template" keeps the same for all characters of your account, under a name you choose. No code is needed for that.
 - The tab "Templates" lists everything you have saved, of all classes, with what is in it. Click a template to choose it, then:
   - "Load template" opens it on the tab "Import", where you can leave parts out before you take it.
-  - "Update template" replaces what is in it with what this character has now, after a question that names the parts. It takes the
-    same parts as before. Only a character of the same class can do that.
+  - "Update template" replaces what is in it with what this character has now, after a question that says what each part gets. It
+    takes the same parts as before, and "Talents:" and "Bars:" choose which ones, as on the tab "Export". Only a character of the same
+    class can do that.
   - "Rename template" gives it the name you have typed in the box beside it.
   - "Copy code" shows its code, to send it to somebody.
   - "Delete template" takes it off the list, after a question. What your characters have taken from it stays.
@@ -1394,7 +1406,7 @@ Most of BetterEbon waits for your click. These things do not, once you have star
 | "Scan prices" at the [auction house](#auction-house), which only reads | a click, each time | a click, or when it is done |
 | Spells of your [action bars](#action-bars) go to their button once you learn them, and new ones that are not in the template come off | you put a template on your bars | you uncheck the box beside "Action bars" in the Twink helper |
 | ⚠️ [Always on](#always-on) puts new talent points into your build | you turn it on for a character | `/be always` |
-| ⚠️ "Auto" of [Match run](#echo-build) picks cards and spends Orbs and rerolls, as many as you allow | a click, each time | a click, a step of your own, or a reload |
+| ⚠️ "Auto" of [Match run](#echo-build) picks cards and spends Orbs and rerolls, as many as you allow. It gives up souvenirs and chooses the specialization only with their boxes checked | a click, each time | a click, a step of your own, or a reload |
 | ⚠️ [Auto banish](#echo-draws) banishes what comes up often and is not in your build, while that runs | you check it for a character | you uncheck it |
 | ⚠️ ["Disenchant all"](#loot-cards) for your loot cards | a click and a question | "Stop", or your bags are full |
 

@@ -117,6 +117,10 @@ local function listOptions()
     stray = { "Auto: best card when nothing fits", "\"Match run\" takes a card your build does not need, too.",
       BE.Match.TakesStray, BE.Match.SetTakesStray, "For leveling: \"Auto\" does not wait for you "
         .. "when your build needs none of the cards, but takes the one of the highest quality. The bar has the same box." },
+    souvenir = { "Auto: decide about souvenirs", "Keeps one your build needs, gives up any other.", BE.Match.TakesSouvenirs,
+      BE.Match.SetTakesSouvenirs, BE.Match.SOUVENIR_TEXT },
+    spec = { "Auto: choose the specialization", "Takes the one your build needs the most echoes of.", BE.Match.TakesSpec,
+      BE.Match.SetTakesSpec, BE.Match.SPEC_TEXT },
     early = { "Prepare it after the login", "So the tree is not empty when you open it for the first time.", earlyGet, earlySet,
       "Builds the tree in the background. Used at the next login." },
   }
@@ -159,7 +163,7 @@ local function buildTwinkPage(top)
   })
   local right = cards(page, 2, {
     { "By itself, for this character", o.always },
-    { "Echo choices", o.bans, o.stray },
+    { "Echo choices", o.bans, o.stray, o.souvenir, o.spec },
   })
   page:Below(min(left, right) - 4)
   UI.Tip(page:Put(UI.Button(page, "Set up this character", 0, function() BE.Setup.Open("twink") end)), "Set up this character",

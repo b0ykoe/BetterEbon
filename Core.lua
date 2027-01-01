@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.34.1"
+BE.version = "1.35.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -78,7 +78,9 @@ local DEFAULTS = {
   marks = { fits = true, gone = true },        -- the marks of EchoMarks.lua
   match = { x = 0, y = -2,   -- the bar of EchoMatch.lua: its place from the top, above the cards of an echo choice,
     orbs = 5, rerolls = 5,   -- and what its auto mode may spend each time it is started
-    stray = false },         -- whether that mode takes the best card of a choice where nothing fits
+    stray = false,           -- whether that mode takes the best card of a choice where nothing fits,
+    souvenir = false,        -- takes a souvenir or gives it up, by what the build needs,
+    spec = false },          -- and chooses the specialization of the run
   loot = { x = 0, y = -180,  -- the bar of LootCards.lua
     mode = {} },             -- [character - realm] = the server's "Card Loot Setting" to go back to, while it runs
   colors = {},               -- [key of BE.COLORS] = { r, g, b }: only what the player has chosen

@@ -17,6 +17,9 @@
 -- of the account without a code. The tab "Setups" of the small window at the side (SideWindow.lua) loads a template or another
 -- character again with one click; making a code or a template is only on the page. Its tab "Templates" lists them all and does
 -- the rest with them: update, rename, copy the code, delete.
+--
+-- Which talents and which bars go into a code or a template is chosen with the buttons of T.NewSource (TalentBuild.lua) and
+-- B.NewSource (ActionBars.lua). They are on the tab "Export" and on "Templates" for "Update template", and say the same on both.
 
 local _, BE = ...
 local UI = BE.UI
@@ -141,14 +144,14 @@ end
 function X.OtherClass(class) return "It is for another class: " .. className(class) .. "." end
 
 -- Writes the setup of this character. only: { [key] = true } for each part to take, without it what is checked on the page. Returns
--- the code, or nil if there is nothing; the names of what is in it; and a line for each part there is nothing of, with why.
+-- the code, or nil if there is nothing; a line for each part that is in it; and one for each part there is nothing of, with why.
 local function write(only)
-  local pieces, class, names, none = {}, select(2, UnitClass("player")), {}, {}
+  local pieces, class, lines, none = {}, select(2, UnitClass("player")), {}, {}
   for _, key in ipairs(ORDER) do
     if (only or BE.db.share)[key] then
       local piece, text = parts[key].write()
       if piece then
-        pieces[#pieces + 1], names[#names + 1] = key .. "=" .. piece, parts[key].name
+        pieces[#pieces + 1], lines[#lines + 1] = key .. "=" .. piece, parts[key].name .. ": " .. text
       else
         none[#none + 1] = parts[key].name .. ": " .. text
       end
@@ -156,7 +159,7 @@ local function write(only)
   end
   if #pieces == 0 then return nil end
   local body = class .. ":" .. concat(pieces, ":")
-  return HEAD .. ":" .. sumOf(body) .. pack(body) .. "=", concat(names, ", "), concat(none, "\n")
+  return HEAD .. ":" .. sumOf(body) .. pack(body) .. "=", concat(lines, "\n"), concat(none, "\n")
 end
 
 local inCode = {}                       -- the code of a template -> what partsIn() has found in it
@@ -385,7 +388,7 @@ StaticPopupDialogs["BETTEREBON_SHARE_REPLACE"] = {
 }
 
 StaticPopupDialogs["BETTEREBON_SHARE_UPDATE"] = {
-  text = "Replace what is in the template \"%s\" with the setup of this character?\n\nIt gets: %s",
+  text = "Replace what is in the template \"%s\" with the setup of this character?\n\nIt gets:\n%s",
   button1 = YES, button2 = NO,
   OnAccept = function(_, data)
     if not find(data.name) then return end                -- it has been deleted or renamed in the meantime
@@ -416,11 +419,15 @@ function X.BuildPage(parent, top)
   local page = UI.Page(parent, top)
   local out, name, note                  -- note: what was done last
 
-  local function forget()                -- the code is not what is chosen any more
+  local function drop()                  -- the code is not what is chosen any more
     note = nil
     out:Offer(nil)
+  end
+  local function forget()
+    drop()
     page:Refresh()
   end
+  page.Drop = drop                       -- for the tab "Templates"
 
   page:Heading("What is in it")
   for _, key in ipairs(ORDER) do
@@ -430,6 +437,7 @@ function X.BuildPage(parent, top)
       forget()
     end, part.tip))
   end
+  page:Put(BE.Talents.NewSource(page, forget))
   page:Put(BE.Bars.NewSource(page, forget))
   local contents = page:Status(#ORDER)
 
@@ -645,12 +653,12 @@ function X.BuildManage(parent, top)
   local update = page:Put(UI.Button(page, "Update template", 0, function()
     local template = chosen()
     if not template or template.class ~= own then return end
-    local code, names, none = write(partsIn(template.code))
+    local code, gets, none = write(partsIn(template.code))
     if not code then
       note, wrong = nil, "This character has nothing of what is in this template."
       return page:Refresh()
     end
-    StaticPopup_Show("BETTEREBON_SHARE_UPDATE", selected, names .. (none ~= "" and "\n\nNo longer in it:\n" .. none or ""),
+    StaticPopup_Show("BETTEREBON_SHARE_UPDATE", selected, gets .. (none ~= "" and "\n\nNo longer in it:\n" .. none or ""),
       { name = selected, code = code })
   end))
   local copy = page:Put(UI.Button(page, "Copy code", 0, function()
@@ -667,6 +675,15 @@ function X.BuildManage(parent, top)
   end))
   UI.Tip(delete, "Delete template", "Takes the chosen template off the list. What your characters have taken from it stays.",
     "Click: delete it, it asks before")
+
+  -- What "Update template" takes. The tab "Export" goes by it as well, so a code that is still shown there is an old one.
+  local function rechoose()
+    note, wrong = nil, nil
+    if exports then exports.Drop() end
+    page:Refresh()
+  end
+  local talents = page:Put(BE.Talents.NewSource(page, rechoose), 2)
+  local bars = page:Put(BE.Bars.NewSource(page, rechoose), 2)
 
   name = UI.EditBox(page, 0, "New name of the template", function() rename:SetActive(newName()) end)
   name:SetMaxLetters(NAME)
@@ -772,13 +789,17 @@ function X.BuildManage(parent, top)
     local template = chosen()
     if not template and selected ~= (rows[1] and rows[1].name) then return choose(rows[1]) end
     local mine = template ~= nil and template.class == own
+    local has = mine and partsIn(template.code) or {}
+    self:Sync()
+    talents:SetActive(has.talents)
+    bars:SetActive(has.bars)
     load:SetActive(template)
     update:SetActive(mine)
     copy:SetActive(template)
     delete:SetActive(template)
     rename:SetActive(newName())
     UI.Tip(update, "Update template", "Replaces what is in it with what this character has now. It takes the same parts as before, "
-      .. "whatever is checked on the tab \"Export\". Only which bars it takes is chosen there.", template and not mine
+      .. "whatever is checked on the tab \"Export\". Which talents and which bars it takes, you choose below.", template and not mine
       and "Only a character of the same class can update it." or "Click: replace what is in it, it asks before")
     list:SetData(rows, true, "No template yet. You save one on the tab \"Export\".")
     local found, why

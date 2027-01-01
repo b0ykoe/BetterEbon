@@ -3,6 +3,24 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.35.0 - 2027-01-01
+
+### Added
+- Match run: "Decide about souvenirs", a box on the bar and on the page "Twink Helper". "Auto" then keeps a souvenir your build needs
+  and gives up any other for the three hidden cards, instead of waiting for you. It is off until you check it: a souvenir that is
+  given up is lost for this run.
+- Match run: "Hide this session" on the bar keeps the cards off your screen while "Auto" runs. It chooses all the same, and the chat
+  says what it takes. The cards come up when it is your turn, and when "Auto" ends.
+- Match run: "Choose the specialization", a box in the same two places. "Auto" then takes the specialization your build is missing the
+  most echoes of, and gives up a souvenir that hides them, unless it is mandatory. It waits for you if two of them are equal. It is
+  off until you check it: the choice holds for the whole run.
+- Export / Import: "Talents:" chooses which talents go into a code or a template: the build you have saved, like a link of the
+  talent calculator, or your talents as they are now. Before, it always took the saved build if there was one.
+- The tab "Templates" has the same choice for "Update template", and the one for the bars as well.
+
+### Changed
+- "Update template" says in its question what each part of the template gets, for example which talents and which bars.
+
 ## 1.34.1 - 2027-01-01
 
 ### Added

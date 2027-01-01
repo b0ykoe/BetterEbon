@@ -13,7 +13,12 @@
 -- Every step is a click of the player, and the button names it before. Only "Auto" on the bar does them by itself: it
 -- has to be started by hand, spends no more Orbs and rerolls than the player allows, does not survive a /reload, and
 -- stops when something is not as expected or the player takes a step. If the player wants it, it also takes the best card
--- of a choice where nothing fits, so that it does not wait at every level.
+-- of a choice where nothing fits, so that it does not wait at every level, and decides about souvenirs: it keeps one the build
+-- needs, and gives up any other for the hidden cards, without the question of the server's UI. With a box of its own it chooses
+-- the specialization as well, unless two of them are worth the same to the build.
+--
+-- "Hide this session" keeps the cards off the screen as long as "Auto" decides about them. They are only put away: nothing of the
+-- server's settings is changed, and its own PerkUI.Show() brings them back, as soon as the player has to decide or "Auto" ends.
 --
 -- "Auto" goes on in a fight as well. Should the server leave a step there without an answer, it rests until the fight is over
 -- instead of stopping. The server's UI takes no other reroll before it has the answer to the last one, so it is asked for the
@@ -47,6 +52,7 @@ local MIDDLE = 200 + ABOVE  -- from the middle of the screen to that of the midd
 local PITCH, GAP = 232, 30  -- from one card to the next, and the room that the souvenir has beside it in addition
 local HIDDEN = 3            -- places for hidden cards, left of the souvenir; cards carried over take the first ones
 local ASK_DRAW = "PROJECTEBONHOLD_MEMORY_DRAW"      -- the server's question before a souvenir is given up
+local ASK_SPEC = "PROJECTEBONHOLD_SPEC_CONFIRM"     -- and before a specialization is chosen
 
 local buttons = {}          -- number of the card frame -> our button above it
 local hidden                -- the button above the hidden cards
@@ -62,7 +68,10 @@ local bar                   -- what the auto mode may spend, and the button that
 local auto                  -- while it runs: { orbs, rerolls, hits, once, waits, rests, scene, unfolded, spared }; the first two are
                             -- what it may still spend, hits the cards it took for the build, once is true if the next of them
                             -- ends it, waits says what it waits for, rests is true after a step without an answer until the fight
-                            -- is over, the others are choices it has seen. spared = the one where a banish did not work
+                            -- is over, the others are choices it has seen. spared = the one where a banish did not work,
+                            -- open = the one that stays on the screen although the player hides the cards
+local hides = false         -- whether the player wants no cards on the screen while that mode runs, until the next /reload
+local concealed             -- the choice whose cards are put away for that, nil while they are where the server's UI has them
 local acting = false        -- true while the auto mode does a step, not the player
 local given                 -- { key, quality, missing } of an echo of the build that was forgotten to get it better, until its
                             -- place is filled again. missing = how many the build was missing before that
@@ -101,7 +110,8 @@ end
 -- answer to wait for. recount: it takes an echo away, so the list is asked for again. spends: "orbs" or "rerolls", one.
 -- gives: it forgets an echo of the build, see given. falls: takes something worse for its place than what was there. even: takes
 -- nothing better than that, so it is no hit of the auto mode. stray: takes a card the build has no use for, no hit either, nor is
--- banish. must: for an echo the player has marked as mandatory, it goes before all others.
+-- banish, nor blind: it gives a souvenir up for the hidden cards. must: for an echo the player has marked as mandatory, it goes
+-- before all others. lasting: it chooses the specialization of the run; told = that in short.
 
 local function areFolded()
   local frame = _G.ProjectEbonholdPerkFrame
@@ -121,7 +131,7 @@ local function takeStep(card, index, label, text)
   return {
     label = label, text = text, wanted = true,
     run = function()
-      local frame = not areFolded() and frameOf(index)
+      local frame = not (concealed or areFolded()) and frameOf(index)
       if not (frame and frame.DoSelect and frame._spellId == card.spellId) then
         return service().SelectPerk(card.spellId)
       end
@@ -261,6 +271,24 @@ local function hiddenStep(souvenir, state, needed, upgrade, choosing, special)
   }
 end
 
+-- The same as a step of the auto mode, without the question. The cards that are on the screen do it with their own animation; that
+-- would never end while they are put away, so the server is asked directly then. why: the end of the sentence that says it.
+local function giveUpStep(step, souvenir, why)
+  local text = format("Gives up the souvenir %s for three new cards: %s", E.NameOf(souvenir.spellId, souvenir.quality), why)
+  return with(drawStep(step.label, text, nil, function()
+    local question, request = StaticPopupDialogs[ASK_DRAW], ProjectEbonhold.CS.REQUEST_PERK_MEMORY_DRAW
+    if concealed and request then
+      ProjectEbonhold.sendToServer(request, "")
+    elseif not concealed and question and question.OnAccept then
+      StaticPopup_Hide(ASK_DRAW)               -- the player may have it open
+      question.OnAccept()
+    else
+      return false
+    end
+    return true
+  end), { blind = true })
+end
+
 -- When every card stands for a specialization: the one with the most echoes the build is missing.
 local function specSteps(choice, state)
   local steps, counts, musts, most, mostMust = {}, {}, {}, 0, 0
@@ -287,6 +315,8 @@ local function specSteps(choice, state)
       end
       steps[i] = {
         label = "Choose " .. spec, text = text .. " The server asks before.", asks = true,
+        told = format("Chooses %s for this run: your build is still missing %d of its echoes%s.", spec, count,
+          musts[i] > 0 and format(", %d of a mandatory one", musts[i]) or ""),
         note = format("|cffffd100Build needs %d%s|r", count, musts[i] > 0 and ", " .. musts[i] .. " mandatory" or ""),
         wanted = count > 0 and count == most and musts[i] == mostMust,
         run = function()
@@ -445,6 +475,25 @@ local function reveal()
   if button then button:Click() end
 end
 
+-- Puts the cards of this choice away. Without its "Select an Echo" the server's UI does not unfold them by itself either.
+local function conceal(choice)
+  local frame, choose = _G.ProjectEbonholdPerkFrame, _G.PerkChooseButton
+  if concealed == choice or not frame then return end
+  concealed = choice
+  frame:Hide()
+  if choose then choose:Hide() end
+end
+
+-- Brings them back, and they stay then.
+local function unconceal()
+  local choice = concealed
+  concealed = nil
+  if not choice or choice ~= choiceNow() then return end
+  if auto then auto.open = choice end
+  ProjectEbonhold.PerkUI.Show(choice)
+  reveal()
+end
+
 local function hitsOf(count) return BE.Count(count, "hit") end
 
 local function stopAuto(reason)
@@ -452,6 +501,7 @@ local function stopAuto(reason)
   BE.Print(format("Auto stopped after %s. %s", hitsOf(auto.hits), reason))
   auto = nil
   BE.Cancel("match.auto")
+  unconceal()
   M.Refresh()
 end
 
@@ -544,10 +594,11 @@ local function act(step, shown, byItself)
       BE.Print("The server's UI is busy, try again.")
     elseif not step.asks then
       if byItself and step.spends then auto[step.spends] = auto[step.spends] - 1 end
-      if step.banish then BE.Print(step.text) end
+      -- what cannot be taken back, and what nobody has seen; but not every redraw
+      if step.banish or step.blind or step.lasting or concealed and not step.spends then BE.Print(step.text) end
       if step.gives then given = step.gives end
       waiting = { done = step.done, reveal = step.reveal, recount = step.recount, till = GetTime() + ANSWER,
-        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.even or step.banish),
+        choice = choiceNow(), hit = byItself and not (step.spends or step.stray or step.even or step.banish or step.blind),
         banish = step.banish, fight = InCombatLockdown() }
       BE.After("match.wait", ANSWER, refresh)
     end
@@ -598,12 +649,47 @@ local function banishStep(choice, state)
   }
 end
 
+-- For the choice of the specialization: the one the build is missing the most echoes of, without the question of the server's UI.
+-- A souvenir that hides them goes first, as the mark above the cards has it: one echo is worth less than a specialization. Only a
+-- mandatory one is not given up like that. Or nil and what the player has to decide.
+local function autoSpec(choice, state)
+  local yours = "Your turn: choose your specialization"
+  if not settings().spec then return nil, yours end
+  local steps = cardSteps(choice, state)
+  local souvenir, place = souvenirOf(choice)
+  if souvenir then
+    local missing, keep = E.MissingOf(state), steps[place]
+    if missing == 0 and keep.wanted and keep.run then return keep end
+    if missing == 0 or not steps.hidden then return nil, yours end
+    if keep.must then return nil, "Your turn: mandatory souvenir, or the specs" end
+    return giveUpStep(steps.hidden, souvenir, format("they choose the specialization, and your build is missing %d of these "
+      .. "echoes.", missing))
+  end
+  local best
+  for i in ipairs(choice) do
+    if steps[i] and steps[i].wanted then
+      if best then return nil, "Your turn: two specializations are equal" end
+      best = i
+    end
+  end
+  local card = best and choice[best]
+  if not card or state.avoided[card.spellId] then return nil, yours end
+  local echo = state.byKey[E.KeyOf(card.spellId)]
+  local step = takeStep(card, best, steps[best].label, steps[best].told)
+  return with(step, { lasting = true, stray = not (echo and echo.missing > 0), run = function()
+    StaticPopup_Hide(ASK_SPEC)                 -- the player may have it open
+    return step.run()
+  end })
+end
+
 -- For a choice: first what is to be banished, then the best card the build needs, else the best upgrade, first for what is
--- lower than in the build, else a redraw, else any card if the player wants that. Or nil and what the player has to decide.
+-- lower than in the build, else a redraw or the hidden cards beside a souvenir, else any card if the player wants that. Or nil and
+-- what the player has to decide.
 local function autoCard(choice, state)
   local special = perks().currentSpecDraw
-  if special and special.chosen == 0 then return nil, "Your turn: choose your specialization" end
-  if souvenirOf(choice) then return nil, "Your turn: the souvenir, or the hidden cards" end
+  if special and special.chosen == 0 then return autoSpec(choice, state) end
+  local souvenir = souvenirOf(choice)
+  if souvenir and not settings().souvenir then return nil, "Your turn: the souvenir, or the hidden cards" end
   local steps, best, most, redraw, worse = cardSteps(choice, state), nil, nil, nil, nil
   local ban = BE.Draws.BansItself() and auto.spared ~= choice and banishStep(choice, state)
   if ban then return ban end
@@ -616,6 +702,9 @@ local function autoCard(choice, state)
   end
   if best then return best end
   if redraw and auto[redraw.spends] > 0 then return redraw end
+  if steps.hidden and steps.hidden.run then
+    return giveUpStep(steps.hidden, souvenir, "your build does not need it.")
+  end
   if worse then return worse end               -- still closer to the build than without it
   if not settings().stray then return nil, "Your turn: nothing here fits, take a card" end
   local stray = strayStep(choice, state)
@@ -668,6 +757,12 @@ local function drive(choice, state)
   if not step or auto.scene ~= scene then BE.Cancel("match.auto") end
   auto.waits, auto.scene = not step and why or nil, scene
   if step then BE.Once("match.auto", choice and AUTO_PAUSE or 0, autoStep) end
+  if not choice or auto.rests then return end
+  if not step then
+    unconceal()                                -- the player has to decide
+  elseif hides and auto.open ~= choice then
+    conceal(choice)
+  end
 end
 
 local function toggleAuto()
@@ -687,6 +782,30 @@ function M.TakesStray() return settings().stray end
 function M.SetTakesStray(value)
   settings().stray = value
   M.Refresh()               -- it may be waiting for the player with just such a choice
+end
+
+-- Whether it decides about a souvenir, for the same two.
+M.SOUVENIR_TEXT = "A souvenir is an echo of your last finished build, with three hidden cards beside it. \"Auto\" keeps it if your "
+  .. "build needs it or if it is an upgrade. Any other it gives up for the three cards, without asking you.\n\nA souvenir that is "
+  .. "given up is lost for this run, and only comes back once that build is finished again.\n\n|cffff9040The rules of the server "
+  .. "forbid automation. This is newer than what the GMs have looked at so far. Use it at your own risk.|r"
+function M.TakesSouvenirs() return settings().souvenir end
+function M.SetTakesSouvenirs(value)
+  settings().souvenir = value
+  M.Refresh()
+end
+
+-- And whether it chooses the specialization.
+M.SPEC_TEXT = "Once in a run every card stands for a specialization. \"Auto\" takes the one your build is missing the most echoes "
+  .. "of, mandatory ones first. If a souvenir hides these cards, it gives that up without asking, even if your build needs it: a "
+  .. "specialization brings more than one echo.\n\nIt waits for you if the souvenir is mandatory, if two specializations are equal, "
+  .. "or if your build needs none or avoids the echo on the card.\n\nThe choice holds for the whole run."
+  .. "\n\n|cffff9040The rules of the server forbid automation. This is newer than what the GMs have looked at so far. Use it at your "
+  .. "own risk.|r"
+function M.TakesSpec() return settings().spec end
+function M.SetTakesSpec(value)
+  settings().spec = value
+  M.Refresh()
 end
 
 -- The player takes, redraws or forgets something: the auto mode steps back, unless it waits for just that.
@@ -859,6 +978,13 @@ local function toggleOnce(button)
   if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end         -- its "Click: ..." has changed
 end
 
+local function toggleHides(button)
+  hides = not hides
+  if not hides then unconceal() end
+  refresh()
+  if GameTooltip:IsOwned(button) then button:GetScript("OnEnter")(button) end
+end
+
 -- A box for how many of something the auto mode may spend; empty is none.
 local function limitBox(key, label, width, tip)
   local box = UI.EditBox(bar, width, "0", function(text) settings()[key] = tonumber(text) or 0 end, label)
@@ -869,21 +995,23 @@ local function limitBox(key, label, width, tip)
   return box
 end
 
+-- No higher than this: below it stands the headline of the server's UI for the choice of a specialization.
 local function buildBar()
-  bar = UI.Bar(97, settings(), showHelp, closeBar, "Closes \"Match run\" and stops \"Auto\".")
+  bar = UI.Bar(120, settings(), showHelp, closeBar, "Closes \"Match run\" and stops \"Auto\".")
   bar:SetFrameStrata("FULLSCREEN")         -- above the cards: it can be stopped while they are there
   bar.text = UI.Text(bar, "GameFontHighlightSmall")
   bar.text:SetPoint("TOPLEFT", 8, -7)
   bar.text:SetPoint("TOPRIGHT", -44, -7)
   bar.text:SetHeight(12)
   bar.auto = UI.Button(bar, "", 62, toggleAuto)
-  bar.auto:SetPoint("BOTTOMLEFT", 8, 51)
+  bar.auto:SetPoint("BOTTOMLEFT", 8, 77)
   bar.auto.tip = "Takes the cards your build needs, then upgrades, and redraws a choice without either. Without a "
     .. "choice it forgets echoes that are wrong or overflow, the lowest quality first. Once there are none, it goes on with the "
-    .. "lowest ones your build wants better, as long as it may spend " .. RESERVE .. " Orbs or more. A souvenir and the choice of "
-    .. "your specialization are left to you. So is a choice where nothing fits, unless you check the box below.\n\nIt stops when "
-    .. "the build is complete, when it has spent what you allow, when you take a step yourself or change the build, or with "
-    .. "another click. With that box checked, a complete build only ends it at level 80. It goes on in a fight. Should the "
+    .. "lowest ones your build wants better, as long as it may spend " .. RESERVE .. " Orbs or more. A choice where "
+    .. "nothing fits, a souvenir and the choice of your specialization are left to you, unless you check the boxes below."
+    .. "\n\nIt stops when the build is complete, when it has spent what you allow, when you take a step yourself or change the "
+    .. "build, or with another click. If it takes the best card when nothing fits, a complete build only ends it at level "
+    .. MAX_LEVEL .. ". It goes on in a fight. Should the "
     .. "server not answer there, it waits until that is over." .. BE.Always.RISK
   bar.orbs = limitBox("orbs", "Orbs", 80, "So many Orbs of Lost Memories \"Auto\" may spend each time you start it, to forget "
     .. "echoes and to redraw what comes for them.")
@@ -896,12 +1024,18 @@ local function buildBar()
   bar.stray = UI.Check(bar, "Take the best card when nothing fits", M.TakesStray, M.SetTakesStray,
     "For leveling. When your build needs none of the cards and \"Auto\" may not redraw them any more, it takes the one of "
       .. "the highest quality instead of waiting for you. It goes on like that up to level " .. MAX_LEVEL .. ", even once "
-      .. "your build is complete.\n\nWith 0 Orbs it only takes cards and forgets nothing. A souvenir, the choice of your "
-      .. "specialization and cards your build avoids are still left to you.")
-  bar.stray:SetPoint("BOTTOMLEFT", 8, 26)
+      .. "your build is complete.\n\nWith 0 Orbs it only takes cards and forgets nothing. Cards your build avoids are still left "
+      .. "to you, and without the boxes below a souvenir and the choice of your specialization as well.")
+  bar.stray:SetPoint("BOTTOMLEFT", 8, 56)
+  bar.souvenir = UI.Check(bar, "Decide about souvenirs", M.TakesSouvenirs, M.SetTakesSouvenirs, M.SOUVENIR_TEXT)
+  bar.souvenir:SetPoint("BOTTOMLEFT", 8, 38)
+  bar.spec = UI.Check(bar, "Choose the specialization", M.TakesSpec, M.SetTakesSpec, M.SPEC_TEXT)
+  bar.spec:SetPoint("BOTTOMLEFT", 8, 20)
+  bar.hide = UI.Button(bar, "Hide this session", 112, toggleHides)
+  bar.hide:SetPoint("BOTTOMRIGHT", -8, 30)
   bar.ban = UI.Check(bar, "Auto banish what comes up most", BE.Draws.BansItself, BE.Draws.SetBansItself,
     BE.Draws.BAN_TEXT .. BE.Always.RISK)
-  bar.ban:SetPoint("BOTTOMLEFT", 8, 5)
+  bar.ban:SetPoint("BOTTOMLEFT", 8, 2)
   bar.once = UI.Button(bar, "Stop on next hit", 112, toggleOnce)
   bar.once:SetPoint("BOTTOMRIGHT", -8, 5)
 end
@@ -915,6 +1049,13 @@ local function paintBar()
   UI.Tip(bar.auto, auto and "Stop" or "Auto", bar.auto.tip, auto and "Click: stop it" or "Click: start it")
   bar.stray:Sync()
   bar.ban:Sync()
+  bar.souvenir:Sync()
+  bar.spec:Sync()
+  bar.hide:SetSelected(hides)
+  UI.Tip(bar.hide, "Hide this session", "Keeps the cards off your screen while \"Auto\" runs. It chooses all the same, and the chat "
+    .. "says what it takes, gives up or banishes. The cards come up when it is your turn, and when \"Auto\" ends. "
+    .. "It stays like this until you click again, reload or log out.", hides and "Click: show the cards again"
+    or "Click: hide the cards")
   bar.once:SetActive(auto)
   bar.once:SetSelected(auto and auto.once)
   UI.Tip(bar.once, "Stop on next hit", "\"Auto\" goes on until it has taken the next card your build needs, or an upgrade, and stops "
@@ -927,7 +1068,8 @@ local function paintBar()
     bar.text:SetText(format("|cff40ff40%s|r, left to spend: %s, %s", hitsOf(auto.hits),
       BE.Count(auto.orbs, "Orb"), BE.Count(auto.rerolls, "reroll")))
     bar.state:SetText(auto.waits and "|cffffd100" .. auto.waits .. "|r"
-      or auto.once and "Matching your run until the next hit ..." or "Matching your run ...")
+      or auto.once and "Matching your run until the next hit ..." or hides and "Matching your run, cards hidden ..."
+      or "Matching your run ...")
   else
     bar.text:SetText("|cffffd100Match run|r by itself, for at most:")
   end
@@ -977,6 +1119,7 @@ end
 function M.Open()
   if not E.FitsClass() then return end
   open()
+  unconceal()
   if choiceNow() then reveal() end
   refresh()
   window:Raise()
@@ -1058,6 +1201,14 @@ function M.Refresh() BE.Once("match.refresh", waiting and 0 or 0.1, refresh) end
 -- For new cards: with the next frame, so that they come up with their buttons.
 local function refreshCards() BE.Once("match.refresh", 0, refresh) end
 
+-- A new choice is about to come up, or the same one once more.
+local function onShow()
+  local choice = choiceNow()
+  concealed = nil
+  if auto and hides and choice and auto.open ~= choice then conceal(choice) end
+  refreshCards()
+end
+
 -- One card has changed, after a banish. If the cards are folded, the server's UI shows this one again without a picture: it
 -- could not be seen, but clicked.
 local function refreshCard(index)
@@ -1077,7 +1228,7 @@ BE.OnReady(function()
   -- a new list of echoes arrives through EchoBuild.lua, and a little sooner through the journal if a step waits for it
   local ui = ProjectEbonhold.PerkUI
   if type(ui) ~= "table" then return end
-  for name, update in pairs({ Show = refreshCards, UpdateSinglePerk = refreshCard, Hide = M.Refresh,
+  for name, update in pairs({ Show = onShow, UpdateSinglePerk = refreshCard, Hide = M.Refresh,
     RefreshBanishText = M.Refresh }) do
     if type(ui[name]) == "function" then hooksecurefunc(ui, name, update) end
   end

@@ -3,6 +3,28 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.37.0 - 2027-01-01
+
+### Added
+- Raids: "Announce" behind each raid writes to your group which one is next, for example "Next raid: Molten Core". It is a raid warning
+  if you may write one. The page "Waystones", tab "Raids", has a box for the text and one to use the normal chat instead.
+- Side window, tab "Raids": as long as you are in a group, it shows who is in the raid or dungeon already, for example "7 of 10 in
+  Molten Core", and for everybody else where they are or that they are offline. The name of whoever is in lights up, in a color you
+  can choose. Once the last one comes in, your screen says so.
+- The party and raid frames glow for whoever is in already, also without the side window. The light goes out in a fight, and ten
+  seconds after everybody is in. "Light up who is in" under "Options", on the tab "Windows", turns it off. Turn it on
+  again in a group, and all of them glow for a moment to show you how.
+- Each player there has a box for "Paid" and one for a note. They are the same as on the page "Messages & Notes". Click a name to
+  whisper.
+- "Paid" stands above the head of whoever you have marked as paid. Nameplates of other players have to be on for it: Shift + V, unless
+  you have another key for that. "Options", tab "Windows", turns it off, and the tab "Colors" has its color.
+- "Announce missing" beside that writes the names of those who are still missing to your group.
+- Side window: drag its lower edge, or its lower right corner down, to make it longer, so that more raids, players or setups fit in.
+  Each tab keeps its own length.
+
+### Changed
+- Side window: its lower right corner only makes everything larger or smaller when you drag it to the side.
+
 ## 1.36.1 - 2027-01-01
 
 ### Fixed

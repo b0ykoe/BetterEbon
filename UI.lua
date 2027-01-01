@@ -22,7 +22,7 @@ local UI = {}
 BE.UI = UI
 
 local _G, ipairs, pairs, type = _G, ipairs, pairs, type
-local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
+local floor, ceil, max, min, abs = math.floor, math.ceil, math.max, math.min, math.abs
 local format, time = string.format, time
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -45,6 +45,7 @@ local GEAR = "Interface\\Icons\\INV_Misc_Gear_01"
 local COLUMN = 150        -- the least width of a column of a page
 local TAB_ROOM = 28       -- around the label of a tab, at most
 local SMALLEST, LARGEST = 0.6, 1.4       -- how far the player can scale a window at the side
+local WAY = 6             -- how far the mouse has to go before an edge of it follows
 
 function UI.Show(widget, shown)
   if shown then widget:Show() else widget:Hide() end
@@ -1295,7 +1296,9 @@ function UI.Window(name, title, width, height, closeTip, onClose)
 end
 
 -- A small window that stays on the screen, below all others. saved: the settings that keep its place, x and top, from the
--- middle of the left edge to its upper left corner, and its scale. The player drags its lower right corner to change that.
+-- middle of the left edge to its upper left corner, and its scale. The player drags its lower right corner to the side to change that,
+-- and the corner or the lower edge down to make it longer. Whoever makes the window gives it window:Stretch(height) for that: the
+-- height that is wanted, or nil for as long as it needs to be.
 function UI.Aside(title, width, height, saved, onClose, closeTip)
   local window = UI.Window(nil, title, width, height, closeTip, onClose)
   window:SetFrameStrata("LOW")
@@ -1313,31 +1316,57 @@ function UI.Aside(title, width, height, saved, onClose, closeTip)
     place()
   end)
 
-  local grip = CreateFrame("Button", nil, window)
+  local function cursor()
+    local scale, x, y = UIParent:GetEffectiveScale(), GetCursorPosition()
+    return x / scale, y / scale
+  end
+  -- What is held follows the mouse, to the side and down. Each way only counts once the mouse has gone there: whoever pulls down
+  -- wants the window longer, not larger.
+  local function newHandle(sideways)
+    local handle, from = CreateFrame("Button", nil, window), {}
+    local function follow()
+      local x, y = cursor()
+      from.wide = from.wide or sideways and abs(x - from.x) > WAY
+      from.long = from.long or abs(y - from.y) > WAY
+      if from.wide then
+        saved.scale = max(SMALLEST, min(LARGEST, (from.width + x - from.x) / width))
+        place()
+      end
+      if from.long then window:Stretch((from.height + from.y - y) / saved.scale) end
+    end
+    local function stop(self) self:SetScript("OnUpdate", nil) end
+    handle:SetScript("OnMouseDown", function(self, mouse)
+      hideTip()
+      if mouse == "LeftButton" then
+        from.x, from.y = cursor()
+        from.width, from.height = width * saved.scale, window:GetHeight() * saved.scale
+        from.wide, from.long = nil, nil
+        return self:SetScript("OnUpdate", follow)          -- only while it is held
+      end
+      if sideways then
+        saved.scale = UI.ASIDE
+        place()
+      end
+      window:Stretch()
+    end)
+    handle:SetScript("OnMouseUp", stop)
+    handle:SetScript("OnHide", stop)
+    handle:SetScript("OnEnter", showTip)
+    handle:SetScript("OnLeave", hideTip)
+    return handle
+  end
+  local grip, edge = newHandle(true), newHandle(false)
   grip:SetSize(16, 16)
   grip:SetPoint("BOTTOMRIGHT", -2, 2)
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
-  UI.Tip(grip, "Size", nil, "Drag: make it smaller or larger\nRight click: its first size")
-  local function follow()                -- only while the corner is held
-    local x = GetCursorPosition() / UIParent:GetEffectiveScale() - UIParent:GetLeft()
-    saved.scale = max(SMALLEST, min(LARGEST, (x - saved.x) / width))
-    place()
-  end
-  local function stop(self) self:SetScript("OnUpdate", nil) end
-  grip:SetScript("OnMouseDown", function(self, mouse)
-    hideTip()
-    if mouse == "LeftButton" then
-      self:SetScript("OnUpdate", follow)
-    else
-      saved.scale = UI.ASIDE
-      place()
-    end
-  end)
-  grip:SetScript("OnMouseUp", stop)
-  grip:SetScript("OnHide", stop)
-  grip:SetScript("OnEnter", showTip)
-  grip:SetScript("OnLeave", hideTip)
+  UI.Tip(grip, "Size", nil, "Drag down: longer\nDrag to the side: all of it larger or smaller\nRight click: its first size")
+  edge:SetHeight(6)
+  edge:SetPoint("BOTTOMLEFT", 1, 1)
+  edge:SetPoint("BOTTOMRIGHT", -20, 1)
+  edge:SetHighlightTexture(WHITE)
+  edge:GetHighlightTexture():SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3], 0.5)
+  UI.Tip(edge, "Length", nil, "Drag: longer or shorter\nRight click: as long as it needs to be")
   place()
   return window
 end

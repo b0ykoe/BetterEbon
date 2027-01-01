@@ -982,7 +982,7 @@ local function buildSetups(window, top, bottom)
     if not self:IsVisible() then return end
     listSources(sources)
     table.remove(sources, 1)             -- the pasted code
-    BE.Side.Fit("setups", max(LEAST, min(MANY, #sources)) * SETUP + 4)
+    BE.Side.Fit("setups", max(LEAST, min(MANY, #sources)) * SETUP + 4, SETUP + 4)
     list:SetData(sources, true, "No template yet, and none of your other characters of this class has a build.")
   end
   tab:SetScript("OnShow", tab.Relist)

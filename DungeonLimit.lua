@@ -13,7 +13,7 @@
 -- Both are options. Nobody is asked and nothing is looked up before the mouse or a click is on the button.
 --
 -- ContractRun.lua asks Wait() before a search, by click or by its auto mode, InfoBar.lua shows Count(), and Messages.lua writes
--- how many are left.
+-- how many are left. GroupInside.lua takes the zones of the group and of the dungeons from here.
 
 local _, BE = ...
 local UI = BE.UI
@@ -121,11 +121,13 @@ for name in gmatch("Ahn'kahet: The Old Kingdom|Auchenai Crypts|Azjol-Nerub|Black
   ZONES[name] = true
 end
 
+function L.IsDungeon(zone) return ZONES[zone] == true end
+
 local zoneTip
 
 -- The zone of somebody in our party who is not near us. The client tells it nowhere but in the tooltip, in a line below
 -- the level.
-local function zoneOf(unit)
+local function zoneInTip(unit)
   zoneTip = zoneTip or CreateFrame("GameTooltip", "BetterEbonZoneTip", nil, "GameTooltipTemplate")
   zoneTip:SetOwner(UIParent, "ANCHOR_NONE")
   zoneTip:SetUnit(unit)
@@ -140,6 +142,14 @@ local function zoneOf(unit)
   return zone
 end
 
+-- The same for "party1" and "raid1"; nil if nobody can tell.
+function L.ZoneOf(unit)
+  local index = match(unit, "^raid(%d+)$")
+  if not index then return zoneInTip(unit) end
+  local _, _, _, _, _, _, zone = GetRaidRosterInfo(tonumber(index))
+  return zone ~= "" and zone or nil
+end
+
 -- The others of the group: those in a dungeon as { name, zone }, and the names of those nobody can tell it about. To be
 -- called outside: whoever is near us is outside, too.
 local function lookAround()
@@ -152,13 +162,7 @@ local function lookAround()
       if not UnitIsConnected(unit) then
         lost[#lost + 1] = name .. " (offline)"
       elseif not UnitIsVisible(unit) then
-        local zone
-        if raid > 0 then
-          local _, _, _, _, _, _, place = GetRaidRosterInfo(i)
-          zone = place ~= "" and place or nil
-        else
-          zone = zoneOf(unit)
-        end
+        local zone = L.ZoneOf(unit)
         if not zone then
           lost[#lost + 1] = name
         elseif ZONES[zone] and zone ~= here then         -- Azjol-Nerub is also the name of the pit in front of it

@@ -178,6 +178,7 @@ list: [Friends](#friends).
 | know how many dungeons I have left this hour | [Dungeon limit](#dungeon-limit) | comes up by itself |
 | find the nearest Demonic Portal | [Demonic Portals](#demonic-portals) | `/be portals` |
 | travel to a raid with one click | [Waystones and raids](#waystones-and-raids) | `/be waystones` |
+| announce a raid, and see who of my group is in it already | [Waystones and raids](#waystones-and-raids) | `/be side`, tab "Raids" |
 | see which bosses I can still loot | [Characters](#characters) | `/be chars` |
 | disenchant all my loot cards | [Loot cards](#loot-cards) | "Disenchant all" beside "Pass" |
 | **Gold and bags** | | |
@@ -533,7 +534,8 @@ that is open on your continent, also those you have not come across.
 `/be waystones` · the tabs "Waystones" and "Raids" of the side window
 
 The ten waystones of your Toolbelt, each with a note of your own, and **one click to each raid** that is open on the realm.
-Highlight a raid, and messages in the chat that name it get a color of their own.
+Announce the next raid to your group, and **see who is in it already**, so that you know when to start. Highlight a raid, and
+messages in the chat that name it get a color of their own.
 
 <details>
 <summary><b>All details</b></summary>
@@ -552,6 +554,27 @@ side window has the same two, `/be waystones` opens it there.
 
 - All raids that are open on the realm. A click travels to the waystone next to it, without a place in the Toolbelt. It is gray
   as long as you have not discovered that waystone. Point at a raid to see which bosses you have looted this week.
+- "Announce" behind a raid writes to your group which one is next, for example "Next raid: Molten Core". It is a raid warning if you
+  lead the raid or assist in it, else it goes into the normal chat of the group. The page has a box for the text, in which {raid}
+  becomes the name of the raid, and "As a raid warning" to always use the normal chat. One click is one message.
+- **Who is in already:** in a group, the tab "Raids" of the side window shows below the raids how many are in, for example "7 of 10 in
+  Molten Core", and a line for each member, those who are missing first: in which zone they are, near you, or offline. The name of
+  whoever is in lights up, the others are pale; the color is under "Options", on the tab "Colors". It works for dungeons, too. Once
+  the last one comes in, your screen says "Everybody is in".
+  - It is about the raid or dungeon you are in. Outside it is the raid you have announced or the next one of your leader's order, or
+    else the one where most of your group are.
+  - Each player has a box for "Paid" and one for a note, and the line above says how many have paid. Both are those of
+    [Messages & Notes](#messages--notes): whoever gets one is on the list there as well. Click a name to whisper.
+  - **"Paid" above heads:** whoever you have marked as paid has "Paid" above the head as well, for you alone. An addon can only write on
+    nameplates, so those of other players have to be on: Shift + V, unless you have another key for that. It works with the nameplates
+    of the server's UI, as far as they reach. "Paid above heads" under "Options", on the tab "Windows", turns it off.
+  - As long as the mouse is on the list or you write a note, nobody changes places.
+  - "Announce missing" writes the names of those who are still missing to your group.
+  - **Party and raid frames:** the frame of whoever is in glows in the same color, also without the side window. The light goes out as
+    long as you fight, and ten seconds after everybody is in. "Light up who is in" under "Options", on the tab "Windows", turns it off.
+  - It goes by the zone the game tells about each member, and looks every two seconds, in a group only, while the list is on your
+    screen or the frames wait for somebody. Somebody in another copy of the same raid or dungeon counts as well, and at Onyxia whoever
+    stands in front of the portal.
 - "Highlight" behind a raid: messages that name it get a color of their own, and the raid lights up in the list for a minute, so
   it is one click to go there. It is off until you pick a raid.
 - Each raid has the words it goes by, for example "naxx" or "ulda", and you can change them. A word counts on its own or with a
@@ -736,7 +759,7 @@ One small window at the side of the screen for what you want at hand while you p
 | --- | --- |
 | Twink | what is left to do for a character that levels, see [Twink Helper](#twink-helper) |
 | Waystones | the places of your Toolbelt with your notes, see [Waystones and raids](#waystones-and-raids) |
-| Raids | one click to each raid, and raids to highlight in the chat, see [Waystones and raids](#waystones-and-raids) |
+| Raids | one click to each raid, announcing it, who of your group is in already and who has paid, and raids to highlight in the chat, see [Waystones and raids](#waystones-and-raids) |
 | Setups | your templates and your other characters of this class. "Load" takes such a setup over again, see [Export / Import](#export--import) |
 | Messages | messages for the chat, and notes about the players you take along, see [Messages & Notes](#messages--notes) |
 
@@ -744,8 +767,9 @@ One small window at the side of the screen for what you want at hand while you p
 - It comes up by itself for every character below level 80. Its cross closes it for that character; `/be side`, the menu of the
   minimap button, or its icon on the info bar show and hide it at any level. `/be twink`, `/be waystones`
   and `/be messages` open it on that tab.
-- It has the same place for all of your characters, drag it where you like. Drag its lower right corner to make all of it smaller
-  or larger, a right click there brings back the first size. It is only as high as the open tab needs.
+- It has the same place for all of your characters, drag it where you like. It is as long as the open tab needs. Drag its
+  lower edge to make it longer or shorter, each tab keeps its own length. Its lower right corner does the same, and dragged to the
+  side it makes all of it larger or smaller. A right click there brings back the first size.
 - The gear leads to the page of the open tab.
 
 ### Twink Helper
@@ -1319,7 +1343,8 @@ them, and a list of the players with your notes and who has paid.
 - Each click posts one message once, nothing goes out by itself. After an ad the buttons for the channel rest for 10 seconds.
 - **Player Notes:** "Add group" puts everybody on the list who is in your raid or party. A target or a typed name works as well.
   Each has a note, for example "only Naxx", and a button that says "Paid" or "Not paid". Click a name to whisper. Gray names are
-  not in your group.
+  not in your group. Whoever has paid has "Paid" above the head, too, as long as nameplates of other players are on, see
+  [Waystones and raids](#waystones-and-raids).
 - The list is the same for all your characters and stays until you click "Clear list", which asks before.
 
 </details>
@@ -1377,7 +1402,8 @@ A thin bar along the upper or lower edge of the screen. It is off at first: `/be
 `/be options` · `/be colors`
 
 Everything BetterEbon shows or does is a card you turn on or off, with a line that says what it does. "General" has the bars,
-the map, the chat and the tooltips, "Windows" has the lists beside other windows and the skill tree.
+the map, the chat and the tooltips, "Windows" has the lists beside other windows, the skill tree and the frames of
+your group.
 
 <details>
 <summary><b>All details: colors</b></summary>
@@ -1388,8 +1414,8 @@ from a list, or any color there is.
 - The rings in the skill tree. A node has only one; if several fit, the upper one in the list counts.
 - The search in the skill tree: the glow of what was found, the node you picked, the dark background and the pulsing.
 - The marks in the server's Echoes window.
-- The main color of our windows, the picked Demonic Portal on the world map, what the auction house has too little of, and messages that name
-  a raid you have picked.
+- The main color of our windows, the picked Demonic Portal on the world map, what the auction house has too little of, messages that name
+  a raid you have picked, who of your group is in the raid already, and who has paid.
 
 </details>
 

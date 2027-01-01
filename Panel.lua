@@ -105,6 +105,13 @@ local function listOptions()
         .. "comes up by itself for every character below level 80, until you close it there. /be side shows and hides it." },
     sideNames = { "Names on its tabs", "Off: icons only, with the names in their tooltips.", BE.Side.HasNames, BE.Side.SetNames,
       "The button \"Aa\" beside the tabs of the side window does the same." },
+    frames = { "Light up who is in", "The party or raid frame of whoever is inside already glows.", BE.Inside.Lights,
+      BE.Inside.SetLights, "For a raid or dungeon your group goes to. The frames glow until everybody is in, but not while you "
+        .. "fight, and your screen says when the last one came in. The side window has the same as a list, on its tab \"Raids\". "
+        .. "The color is on the tab \"Colors\". In a group, all of them glow for a moment when you turn it on, to show you how." },
+    paid = { "\"Paid\" above heads", "On the nameplate of whoever you have marked as paid.", BE.PaidMark.IsOn, BE.PaidMark.SetOn,
+      "You mark them in the side window, on its tab \"Raids\" or \"Messages\", or on the page \"Messages & Notes\". Only you see it. "
+        .. BE.PaidMark.TEXT },
     asks = { "Ask on a new character", "The setup comes up when you log in with one.", function() return BE.db.setup.twinks end,
       function(on) BE.db.setup.twinks = on end, "Takes over the builds of another character, and asks what shall go on by itself. "
         .. "Once for each character. /be new opens it at any time." },
@@ -149,7 +156,10 @@ local function buildWindowsPage(top)
     { "Lists beside other windows", o.craft, o.vendor, o.clean, o.auction, o.bank, o.social },
     { "At the side of the screen", o.side, o.sideNames },
   })
-  cards(page, 2, { { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early } })
+  cards(page, 2, {
+    { "Skill tree", o.search, o.texts, o.results, o.ranks, o.early },
+    { "Your group", o.frames, o.paid },
+  })
   page.Refresh = page.Sync
   return page
 end
@@ -256,6 +266,11 @@ local function buildColorsPage(top)
       treeCard("artisan", "Costs Artisan Soul", "Nodes you pay for with Artisan Soul."),
       treeCard("shard", "Costs Soul Shards", "Nodes you pay for with Soul Shards."),
     },
+    { "Your group",
+      { "Is in already", "Name in the side window, party and raid frame.", nil, nil, nil, "inside" },
+      { "Has paid", "\"Paid\" above the head of whoever you have marked.", BE.PaidMark.IsOn, BE.PaidMark.SetOn,
+        BE.PaidMark.TEXT, "paid" },
+    },
   })
   cards(page, 2, {
     { "Search in the skill tree",
@@ -335,7 +350,7 @@ local TOPICS = {
       from("Clean", "BuildBreak"), "Break Down" } },
   { name = "Waystones", icon = ICONS .. "Spell_Arcane_PortalDalaran",
     { "ways", "The places of your Toolbelt. Click one to travel there, and note what it is good for.", from("Ways"), "Toolbelt" },
-    { "raids", "One click to each raid. Pick some, and messages that name them stand out in the chat.", from("RaidWays"),
+    { "raids", "One click to each raid, and one to announce it to your group. Pick some, and messages that name them stand out in the chat.", from("RaidWays"),
       "Raids" } },
 
   { name = "Characters", icon = ICONS .. "INV_Misc_GroupLooking", group = "Account",

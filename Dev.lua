@@ -102,6 +102,8 @@ local function known()
     note(player.note)
   end
   for _, text in pairs(BE.db.ways.notes) do note(text) end
+  for i = 1, GetNumRaidMembers() do add((UnitName("raid" .. i))) end
+  for i = 1, GetNumPartyMembers() do add((UnitName("party" .. i))) end
   for i = 1, GetNumFriends() do
     local name, _, _, _, _, _, text = GetFriendInfo(i)
     add(name)

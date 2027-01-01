@@ -17,6 +17,9 @@
 --
 -- It runs with each message of the chats that are checked, and only changes how it looks: nothing is sent or answered, and
 -- nobody travels without a click.
+--
+-- "Announce" writes to the group which raid is next, one message for one click. The tab at the side also shows who of the group is
+-- in it already: GroupInside.lua.
 
 local _, BE = ...
 local UI, R, C, W = BE.UI, BE.Raids, BE.Chars, BE.Ways
@@ -30,9 +33,12 @@ local remove, sort, GetTime = table.remove, table.sort, GetTime
 local LETTERS = 90          -- of the words of a raid
 local ROW = 26
 local MOST = 10             -- rows in the small window, then it scrolls
+local LEAST = 2             -- of each of its lists, if the player makes it short
 local LIT = 60              -- seconds a raid stays lit after somebody has named it
 local ANSWER = 30           -- seconds the leader has to say yes to a question
 local SHORT = 4             -- words a yes has at most: a longer message is about something else
+local BUTTON = 64           -- the width of the two buttons behind a raid
+local ANNOUNCE = "Next raid: {raid}"           -- what "Announce" writes, until the player changes it
 
 -- The waystone next to each raid, by map. There is none near the Vault of Archavon.
 local STONES = {
@@ -86,6 +92,7 @@ local named = {}            -- [map] = when somebody has named that raid
 local asked                 -- the last question of somebody else that names a raid: { maps, either, at = when }
 local route                 -- the order the leader has named: { maps, at = the place of the next one, inside = true while the
                             -- character is in that one, since = when it was named }
+local called                -- the map of the raid the player has announced, until the character is in it
 local refresh
 
 local function paintLists()
@@ -250,8 +257,22 @@ local function here()
   end
 end
 
+local function raidOf(map)
+  for _, raid in ipairs(R.All()) do
+    if raid.map == map then return raid end
+  end
+end
+
+-- For GroupInside.lua: the raid the character is in, and the one the group goes to next; nil without one.
+function H.Here() return raidOf(here()) end
+function H.Next() return raidOf(called or route and route.maps[route.at]) end
+
 -- After a loading screen: into a raid of the order, or out of it again. A ghost outside is going to go back in.
 local function moved()
+  if called and called == here() then
+    called = nil
+    repaint()
+  end
   if not route or UnitIsGhost("player") then return end
   local place = placeIn(route.maps, here())
   if place then
@@ -330,6 +351,18 @@ local function isLit(map, place)
   return at and GetTime() - at < LIT and not (place and at - route.since < 1) or false
 end
 
+-- ------------------------------------------------------------ announce --
+
+local function announceText(raid)
+  return (gsub(cfg().announce or ANNOUNCE, "{%s*[Rr]aid%s*}", function() return raid.name end))
+end
+
+local function announce(raid)
+  if not BE.Inside.Say(announceText(raid)) then return end
+  called = raid.map
+  refresh()
+end
+
 -- ---------------------------------------------------------------- list --
 
 local function stateOf(raid)
@@ -370,13 +403,15 @@ local function newList(parent, name, state, onPick)
       row.state:SetSize(state - 10, 12)
       before = row.state
     end
-    row.pick = UI.Button(row, "Highlight", 70, function()
+    row.call = UI.Button(row, "Announce", BUTTON, function() announce(row.item) end)
+    row.call:SetPoint("LEFT", before, "RIGHT", UI.GAP, 0)
+    row.pick = UI.Button(row, "Highlight", BUTTON, function()
       local on, map = cfg().on, row.item.map
       on[map] = not on[map] or nil
       forget()
       onPick()
     end)
-    row.pick:SetPoint("LEFT", before, "RIGHT", UI.GAP, 0)
+    row.pick:SetPoint("LEFT", row.call, "RIGHT", UI.GAP, 0)
     local box
     box = UI.EditBox(row, 100, "", function(text)
       local raid = box.raid
@@ -418,6 +453,11 @@ local function newList(parent, name, state, onPick)
     row.lit:SetTexture(color[1], color[2], color[3], 0.35)
     UI.Show(row.lit, lit)
     if row.state then row.state:SetText(stateOf(raid) or "|cff909090-|r") end
+    local chat = BE.Inside.Chat()
+    row.call:SetActive(chat ~= nil)
+    row.call:SetSelected(chat ~= nil and called == raid.map)
+    UI.Tip(row.call, "Announce", chat and format("Writes %s: \"%s\"\n\nThe text can be changed on the page \"Waystones\", on the tab "
+      .. "\"Raids\".", chat, announceText(raid)) or "Writes to your group which raid is next. You are in no group.", "Click: post it")
     row.pick:SetSelected(on)
     UI.Tip(row.pick, on and "Highlighted" or "Highlight", "Messages that name this raid get a color of their own, and the raid "
       .. "lights up in this list for a minute.", on and "Click: turn it off" or "Click: turn it on")
@@ -489,6 +529,21 @@ function H.BuildPage(parent, top)
     if not on then endRoute() end
   end, "These raids go to the top of the list with a number, and the next one stays lit until you were in it. A right click "
     .. "takes one off. It is forgotten once you leave the group."), 4)
+  local text = page:Put(UI.EditBox(page, 0, "", function(value)
+    value = BE.Trim(value)
+    cfg().announce = value ~= "" and value ~= ANNOUNCE and value or nil
+  end, "\"Announce\" writes:"), 3)
+  text:SetMaxLetters(150)
+  text:SetScript("OnEditFocusLost", function(self)                -- left empty: the usual one is back
+    self:SetText(cfg().announce or ANNOUNCE)
+    refresh()
+  end)
+  UI.Tip(text, "What \"Announce\" writes", "{raid} becomes the name of the raid. Empty it to get the usual text back.")
+  page:Put(UI.Check(page, "As a raid warning", function() return cfg().warn end, function(on)
+    cfg().warn = on
+    refresh()
+  end, "For \"Announce\" and \"Announce missing\", if you lead the raid or assist in it. Otherwise, and in a party, it goes into the "
+    .. "normal chat of the group."))
   page:Break()
 
   local heads, name, state = page.y, 200, 110
@@ -499,14 +554,16 @@ function H.BuildPage(parent, top)
   end
   head("Raid", 13)
   head("This week", name + 15)
-  head("In the chat", name + state + 11)
-  head("Words it goes by, with a comma between them", name + state + 95)
+  head("Your group", name + state + 11)
+  head("In the chat", name + state + BUTTON + UI.GAP + 11)
+  head("Words it goes by, with a comma between them", name + state + 2 * (BUTTON + UI.GAP) + 19)
   page.y = heads - 18
   local list = page:Fill(newList(page, name, state, refresh))
 
   function page:Refresh()
     self:Sync()
     all:Paint()
+    if not text:HasFocus() then text:SetText(cfg().announce or ANNOUNCE) end
     status:SetText("A message that names a picked raid looks " .. colorCode() .. "like this|r. The color is under \"Options\", on "
       .. "the tab \"Colors\".")
     list:Fill()
@@ -520,7 +577,9 @@ local function buildSide(window, top, bottom)
   side:Hide()
   local list = newList(side, 150, nil, refresh)
   list:SetPoint("TOPLEFT", UI.PAD, -top)
-  list:SetPoint("BOTTOMRIGHT", -UI.PAD, bottom)
+  local group = BE.Inside.Build(side)
+  group:SetPoint("BOTTOMLEFT", UI.PAD, bottom)
+  group:SetPoint("BOTTOMRIGHT", -UI.PAD, bottom)
   local width = (window.inner - UI.GAP) / 2
   local all = allButton(side, width, refresh)
   all:SetPoint("BOTTOMLEFT", UI.PAD, UI.FOOT)
@@ -528,12 +587,32 @@ local function buildSide(window, top, bottom)
   chats:SetPoint("LEFT", all, "RIGHT", UI.GAP, 0)
   UI.Tip(chats, "Choose the chats", "Channels, party, raid or guild: in which of them a raid is highlighted.",
     "Click: open that page")
+  local function rowsNow() return max(1, min(MOST, #R.Open())) * ROW + 4 end
+
+  -- Shares the room between the raids and the group. In a longer window everybody of the group comes first, then the raids get the
+  -- rest; in a shorter one the raids scroll first.
+  local function share()
+    local people, more = BE.Inside.Size(), 0
+    if people > 0 then
+      local room, height = BE.Side.Room("raids") - UI.GAP, BE.Inside.Height
+      more = max(height(LEAST), min(height(people), max(height(), room - rowsNow()), room - LEAST * ROW - 4))
+      group:SetHeight(more)
+      more = more + UI.GAP
+    end
+    list:SetPoint("BOTTOMRIGHT", -UI.PAD, bottom + more)
+  end
+
   function side:Refresh()
     all:Paint()
-    BE.Side.Fit("raids", max(1, min(MOST, #R.Open())) * ROW + 4)
+    local grouped = BE.Inside.Size() > 0
+    BE.Side.Fit("raids", rowsNow() + (grouped and UI.GAP + BE.Inside.Height() or 0),
+      LEAST * ROW + 4 + (grouped and UI.GAP + BE.Inside.Height(LEAST) or 0))
+    share()
     list:Fill()
+    UI.Show(group, grouped)
   end
   side:SetScript("OnShow", side.Refresh)
+  side:SetScript("OnSizeChanged", share)             -- the player drags it
   return side
 end
 
@@ -555,13 +634,16 @@ BE.OnReady(function()
   end
   for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_UNGHOST" }) do
     BE.On(event, function()
-      if route then BE.Once("raidways.moved", 1, moved) end
+      if route or called then BE.Once("raidways.moved", 1, moved) end
     end)
   end
   local function onGroup()
-    if route then
+    BE.Once("raidways.members", 0.3, refresh)
+    if route or called then
       BE.Once("raidways.group", 3, function()
-        if route and GetNumRaidMembers() == 0 and GetNumPartyMembers() == 0 then endRoute() end
+        if BE.Inside.Size() > 0 then return end
+        called = nil
+        endRoute()
       end)
     end
   end

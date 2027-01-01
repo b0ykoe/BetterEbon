@@ -108,6 +108,7 @@ local function paint()
   if notesPage and notesPage:IsVisible() then notesPage:Refresh() end
   if side and side:IsVisible() then side:Refresh() end
   if fill and fill:IsShown() then fill:Refresh() end
+  BE.PaidMark.Refresh()
 end
 
 -- ------------------------------------------------------------ channels --
@@ -140,6 +141,8 @@ local function groupChat(warning)
   end
   return GetNumPartyMembers() > 0 and "PARTY" or nil
 end
+
+M.GroupChat = groupChat      -- for GroupInside.lua
 
 -- ------------------------------------------------------------ messages --
 
@@ -526,6 +529,31 @@ local function add(name, class)
   if not has(name) then cfg().players[#cfg().players + 1] = { name = name, class = class } end
 end
 
+-- For GroupInside.lua, by the name of somebody in the group: what is kept about them, or nil. The list gets them once there is
+-- something to keep.
+M.LETTERS = LETTERS
+
+function M.PlayerOf(name)
+  local place = has(name)
+  return place and cfg().players[place] or nil
+end
+
+function M.SetPaid(name, class, on)
+  if on then add(name, class) end
+  local player = M.PlayerOf(name)
+  if player then player.paid = on and time() or nil end
+  paint()
+end
+
+function M.SetNote(name, class, text)
+  text = BE.Trim(text)
+  if text ~= "" then add(name, class) end
+  local player = M.PlayerOf(name)
+  if not player or (player.note or "") == text then return end
+  player.note = text ~= "" and text or nil
+  BE.Once("messages.notes", 0.3, paint)
+end
+
 local function addGroup()
   readGroup()
   for _, member in ipairs(members) do add(member[1], member[2]) end
@@ -884,7 +912,7 @@ local function buildSide(window, top, bottom)
     heads[3]:SetText("Players: " .. countPlayers())
     y = y + HEAD
     list:SetPoint("TOPLEFT", UI.PAD, -y)
-    BE.Side.Fit("messages", y - top + max(2, min(MOST, #cfg().players)) * ROW + 4)
+    BE.Side.Fit("messages", y - top + max(2, min(MOST, #cfg().players)) * ROW + 4, y - top + 2 * ROW + 4)
     group:Paint()
     clear:Paint()
     list:Fill()
@@ -921,7 +949,7 @@ end
 BE.OnReady(function()
   local old = BE.db.sales
   if old then
-    BE.db.messages = { channel = old.channel, players = old.buyers, texts = old.texts or {} }
+    BE.db.messages = { channel = old.channel, players = old.buyers, texts = old.texts or {}, heads = true }
     BE.db.sales = nil
     for _, message in ipairs(cfg().texts) do modernize(message) end
     addDefaults()

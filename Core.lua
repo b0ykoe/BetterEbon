@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.36.1"
+BE.version = "1.37.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -27,6 +27,7 @@ local DEFAULTS = {
     x = 20, top = 240,       -- its upper left corner from the middle of the left edge: below the player's portrait
     scale = 0.9,             -- the same as UI.ASIDE
     names = true,            -- on its tabs; false = only icons
+    long = {},               -- [tab] = how high the player has made it
     chars = {} },            -- [character - realm] = { shown = nil as long as nothing is decided, tab = the last one }
   minimap = { hide = false, angle = 200 },
   board = {
@@ -141,10 +142,13 @@ local DEFAULTS = {
     channels = true, party = true, raid = true, guild = true,
     leader = true,           -- in party and raid only what the leader writes
     route = true,            -- whether the list keeps the order the leader names
+    warn = true,             -- "Announce" is a raid warning, where the player may write one; announce = its text, if changed
+    frames = true,           -- the party and raid frames glow for whoever is in already (GroupInside.lua)
     on = {},                 -- [map of a raid] = true: its messages are highlighted
     words = {} },            -- [map of a raid] = what the player has written instead of the usual words
   messages = {               -- Messages.lua; texts = its messages, once they are there: { name, to, text, ask, vars, at }
     channel = "world",       -- where the ads go, in small letters
+    heads = true,            -- "Paid" above the head of whoever has (PaidMark.lua)
     players = {} },          -- { name, class, paid = when that was marked, note }
   runTimer = { x = 0, y = -206,                -- the bar of RunTimer.lua
     list = {} },             -- the timers that run: { name, ends = when }
@@ -256,6 +260,8 @@ BE.COLORS = {
   portal = { 0.30, 1, 0.30 },                                        -- the picked portal on the world map
   short = { 1, 0.55, 0.10 },                                         -- too few of it in the auction house
   raidchat = { 0.30, 0.95, 1 },                                      -- a message that names a picked raid
+  inside = { 0.25, 1, 0.25 },                                        -- who of the group is in the raid already
+  paid = { 1, 0.82, 0 },                                             -- who has paid, above the head
 }
 
 local colorWatchers = {}

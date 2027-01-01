@@ -3,6 +3,20 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.33.1 - 2027-01-01
+
+### Changed
+- Loading a setup names its bars after it: "Paladin v2" on the page "Action Bars", too, and no longer "Paladin 5". If you have a
+  template with the same buttons already, it takes that one and does not add another.
+- Twink helper: the line of the action bars says which template is on them.
+
+### Fixed
+- Action bars: "Load action bars" and the Twink helper put the oldest template of your class on a new character, and then said that
+  all of it is there, while the bars of the setup you had loaded were left out. They now take the one you have loaded last, or the
+  newest one.
+- If you load a setup in a fight, or close the question about its bars with Escape, "Load action bars" asks about them again. "No"
+  leaves your bars as they are.
+
 ## 1.33.0 - 2027-01-01
 
 ### Added

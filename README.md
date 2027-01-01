@@ -1023,7 +1023,8 @@ button by themselves once you have them, and "Undo" brings back what was there b
 - A macro this character does not have is made. There has to be room for it in your macro list.
 - "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
   up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have
-  put there yourself stays. The first time it asks whether to replace your bars.
+  put there yourself stays. The first time it asks whether to replace your bars. Without a template on them it takes the one you
+  have loaded last, or the newest for your class.
 - "Undo" brings back what was there before the last template, for each specialization. Another click changes it again.
 - The list shows every button of a template and what is missing, and why. A template of another class is of little use: its
   spells are nothing you can learn.
@@ -1057,8 +1058,9 @@ else, or keep it as a template for your own characters. You see what each part w
   see what each part of it will do. It also says when a template has changed since you loaded it.
 - On the tab "Import" choose where it comes from: a pasted code, a template, or another character of the same class. You see
   what is in it and what each part will do before anything changes. Click a row to leave that part out, then "Import".
-- The bars become a template of the page "Action Bars", and it asks before it puts them on yours. If the code is from somebody else, read its macros
-  on the page "Action Bars" before you use them; it warns you if one of them runs a script.
+- The bars become a template of the page "Action Bars" with the name of the setup, unless you have one with the same buttons. It asks
+  before it puts them on yours. In a fight it cannot, and Escape closes the question: then "Load action bars" asks again. If the code
+  is from somebody else, read its macros on the page "Action Bars" before you use them; it warns you if one of them runs a script.
 - Waystones you have not discovered yet are left out. The others are set one after the other, that takes a few seconds.
 - Echoes, banish list and talents are only taken by a character of the same class. A code that was cut off or changed is refused.
 

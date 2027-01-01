@@ -15,7 +15,8 @@
 --
 -- "Load action bars" (B.Load, an icon of the info bar, in the menu of the minimap button and in the Twink helper) brings the
 -- bars up to date with the template that is on them: it fills empty buttons and puts new ranks in the place of old ones, and
--- leaves everything alone that the player has put there. Only the first time it asks whether to replace the bars.
+-- leaves everything alone that the player has put there. Only the first time it asks whether to replace the bars, and again after
+-- another template was imported: until that question is answered, it is the one B.Load is about (BE.db.bars.next).
 --
 -- The game lets nobody change buttons in combat, and in a vehicle the bars are not ours. The server's UI keeps the bars as
 -- well (actionBarSaver.lua there): it puts what it has saved on empty buttons, so it is told to save the new ones.
@@ -517,6 +518,7 @@ local function putOn(template)
   if why then return BE.Print(why) end
   local own = mine(true)
   own.before = { slots = readAll(), open = own.open, from = own.from, saved = own.saved, shown = shownNow() }
+  BE.db.bars.next[character] = nil
   showBars(barsFor(template))                    -- first: the extra bar has no buttons before it is shown
   local changed, open, missing = apply(template.slots)
   own.open, own.from, own.saved, own.barsSet = next(open) and open or nil, template.name, nil, true
@@ -744,17 +746,56 @@ local function ask(template)
   StaticPopup_Show("BETTEREBON_BARS_PUT", template.name, concat(lines, "\n\n"), template.name)
 end
 
--- The template of this character: the one that is on its bars already, else the one that is shown or the first for its class.
--- The second value says whether it is on them.
+-- Of those for which fits(template) is true.
+local function newest(fits)
+  local best
+  for _, template in ipairs(BE.db.bars.list) do
+    if fits(template) and (not best or template.at >= best.at) then best = template end
+  end
+  return best
+end
+
+-- The template of this character: one that was imported and still waits for an answer, the one that is on its bars, the one that
+-- is shown, or the newest for its class. The second value says whether it is on them.
 local function current()
+  local waiting = find(BE.db.bars.next[character])
+  if waiting then return waiting, false end
   local own = mine()
   local template = own and own.from and find(own.from)
   if template then return template, true end
   template = find(chosen)
   if template and template.class == class then return template, false end
-  for _, other in ipairs(BE.db.bars.list) do
-    if other.class == class then return other, false end
+  return newest(function(other) return other.class == class end), false
+end
+
+local function isSame(a, b)
+  if a.class ~= b.class or a.shown ~= b.shown then return false end
+  for _, slot in ipairs(SLOTS) do
+    if a.slots[slot] ~= b.slots[slot] then return false end
   end
+  return true
+end
+
+-- The template that has just the same in it, if there is one: that on the bars, or the newest.
+local function twinOf(template)
+  local own = mine()
+  local used = own and own.from and find(own.from)
+  if used and isSame(template, used) then return used end
+  return newest(function(other) return isSame(template, other) end)
+end
+
+-- Asks about a template that was just imported. Without an answer, or if this is not the moment for it, B.Load asks again.
+local function offer(template)
+  local own, why, waits = mine(), B.WhyNot(), BE.db.bars.next
+  chosen = template.name
+  -- one for another class is no use to B.Load, and the one that is on the bars needs no second question from it
+  waits[character] = template.class == class and not (own and own.from == template.name) and template.name or nil
+  ask(template)                -- says why, if it cannot
+  if why then
+    BE.Print(format("\"%s\" is not put on your bars yet. %s on the page \"Action Bars\" does it later.", template.name,
+      waits[character] and "\"Load action bars\", or \"Put on my bars\"" or "\"Put on my bars\""))
+  end
+  B.Refresh()
 end
 
 local function partsOf(gaps)
@@ -847,8 +888,8 @@ function B.Look()
   elseif wait then
     return { text = BE.Count(#waits, "spell") .. " still to learn", more = wait }
   end
-  return { text = "All of it is there", more = format("Your bars have all of \"%s\" that you can use.", template.name),
-    done = true }
+  return { text = format("All of \"%s\" is there", BE.Cut(template.name, 16)), done = true,
+    more = format("Your bars have all of \"%s\" that you can use.", template.name) }
 end
 
 BE.Twink.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Book_09", page = "bars", calm = true,
@@ -864,7 +905,12 @@ StaticPopupDialogs["BETTEREBON_BARS_PUT"] = {
     local template = find(name)
     if template then putOn(template) end
   end,
-  timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
+  OnCancel = function(_, name, reason)           -- "No" only: Escape leaves it for later
+    if reason ~= "clicked" or BE.db.bars.next[character] ~= name then return end
+    BE.db.bars.next[character] = nil
+    B.Refresh()
+  end,
+  timeout = 0, whileDead = 1, hideOnEscape = 1, noCancelOnEscape = 1, showAlert = 1,
 }
 
 StaticPopupDialogs["BETTEREBON_BARS_REPLACE"] = {
@@ -983,7 +1029,10 @@ local function listChoices()
     if a.own ~= b.own then return a.own end
     return a[1]:lower() < b[1]:lower()
   end)
-  if not find(chosen) then chosen = choices[1] and choices[1][1] end
+  if not find(chosen) then
+    local template = current()
+    chosen = template and template.name or choices[1] and choices[1][1]
+  end
   if #choices == 0 then choices[1] = { false, "none yet" } end
 end
 
@@ -1083,8 +1132,10 @@ local function readText(text)
       BE.Count(now.make, "macro"), now.scripts > 0 and ", with a script in it (/run)" or "",
       namesOf(now.macros, 8), now.make == 1 and "it" or "them", now.make == 1 and "it" or "them")
   end
+  local twin = twinOf(template)
   return { template = template, warning = warning, text = format("%s, you can have %d of them now", buttons(now.all), now.ready),
-    effect = "Becomes a new template. Then it asks whether to put it on your bars." }
+    effect = twin and format("You have them as the template \"%s\" already. It asks whether to put it on your bars.", twin.name)
+      or "Becomes a new template. Then it asks whether to put it on your bars." }
 end
 
 -- Another character of this class: the template it has saved last, or any other for the class. They are there for all
@@ -1110,12 +1161,14 @@ BE.Share.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Boo
   from = templateOf,
   tip = "What lies on your bars, with your macros. The button beside it chooses between the bars as they are now and one of "
     .. "your templates.",
-  take = function(data)
-    if not data.isThere then
-      data.template.name = freeName(data.template.name)
-      add(data.template)
+  take = function(data, setup)
+    local template = data.isThere and data.template or twinOf(data.template)
+    if not template then
+      template = data.template
+      template.name = freeName(setup or template.name)
+      add(template)
     end
-    ask(data.template)
+    offer(template)
   end })
 
 -- ----------------------------------------------------------------- page --

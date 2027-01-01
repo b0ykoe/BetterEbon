@@ -43,7 +43,7 @@ local TRIES, AGAIN = 5, 2   -- how often a part that cannot be read yet is tried
 --   read(piece, class it was exported by) -> data with text = what is in it, effect = what importing it does and maybe
 --     warning; or nil and why it cannot be used,
 --   from(who) -> data of another character, for a part that does not need the way through a piece,
---   take(data) }
+--   take(data, the name of the template it comes from; nil for a code or a character) }
 local parts = {}
 
 function X.Add(part) parts[part.key] = part end
@@ -218,15 +218,15 @@ end
 -- Takes over what was found, without the parts in skipped. from: see listSources(). Returns the names of the parts, or nil if
 -- there was nothing to take.
 local function take(found, from, skipped)
-  local names = {}
+  local names, name = {}, type(from) == "table" and from.name or nil
   for _, key in ipairs(ORDER) do
     local item = found and found[key]
-    if item and item.data and not (skipped and skipped[key]) and BE.Safe(item.part.take, item.data) then
+    if item and item.data and not (skipped and skipped[key]) and BE.Safe(item.part.take, item.data, name) then
       names[#names + 1] = item.part.name
     end
   end
   if #names == 0 then return nil end
-  if type(from) == "table" then BE.db.share.taken[BE.me] = { name = from.name, at = time() } end
+  if name then BE.db.share.taken[BE.me] = { name = name, at = time() } end
   return concat(names, ", ")
 end
 

@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.37.1"
+BE.version = "1.38.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -143,6 +143,7 @@ local DEFAULTS = {
     leader = true,           -- in party and raid only what the leader writes
     route = true,            -- whether the list keeps the order the leader names
     warn = true,             -- "Announce" is a raid warning, where the player may write one; announce = its text, if changed
+    dangers = {},            -- [map of a raid] = what is dangerous there, as the player has written it
     frames = true,           -- the party and raid frames glow for whoever is in already (GroupInside.lua)
     on = {},                 -- [map of a raid] = true: its messages are highlighted
     words = {} },            -- [map of a raid] = what the player has written instead of the usual words

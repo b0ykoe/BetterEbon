@@ -3,6 +3,16 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.38.0 - 2027-01-02
+
+### Added
+- Side window, tab "Raids": "Announce next raid with dangers" writes to your group which raid comes next and what is dangerous there,
+  for example "Next raid: The Eye of Eternity. Careful: Malygos can oneshot you, please use Divine Shield or Last Resort". It goes by
+  the order you have named as the leader, or by the raid you have announced last. A right click on "Announce" does the same for any
+  raid.
+- The page "Waystones", tab "Raids": with "Dangers of" you write what is dangerous in each raid. Only The Eye of Eternity has a text
+  from the start.
+
 ## 1.37.1 - 2027-01-02
 
 ### Changed

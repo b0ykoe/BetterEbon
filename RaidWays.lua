@@ -18,7 +18,8 @@
 -- It runs with each message of the chats that are checked, and only changes how it looks: nothing is sent or answered, and
 -- nobody travels without a click.
 --
--- "Announce" writes to the group which raid is next, one message for one click. The tab at the side also shows who of the group is
+-- "Announce" writes to the group which raid is next, one message for one click, and "Announce next raid with dangers" what is
+-- dangerous there as well (DANGERS, or what the player has written instead). The tab at the side also shows who of the group is
 -- in it already: GroupInside.lua.
 
 local _, BE = ...
@@ -39,6 +40,8 @@ local ANSWER = 30           -- seconds the leader has to say yes to a question
 local SHORT = 4             -- words a yes has at most: a longer message is about something else
 local BUTTON = 64           -- the width of the two buttons behind a raid
 local ANNOUNCE = "Next raid: {raid}"           -- what "Announce" writes, until the player changes it
+local LINE = 250            -- letters of a message, the game takes 255
+local WARNING = 150         -- of the dangers of a raid
 
 -- The waystone next to each raid, by map. There is none near the Vault of Archavon.
 local STONES = {
@@ -58,6 +61,12 @@ local WORDS = {
   [534] = "hyjal, mount hyjal", [564] = "bt, black temple, illidan", [509] = "aq20, aq 20, ruins of ahn'qiraj",
   [531] = "aq40, aq 40, temple of ahn'qiraj", [724] = "rs, ruby sanctum, halion", [580] = "swp, sunwell",
   [624] = "voa, vault of archavon, archavon",
+}
+
+-- What is dangerous there, by map, until the player writes something else. It stands behind "Careful: ". The maintainer wants
+-- only this one from the start (2027-01-02), the others are for the player to write.
+local DANGERS = {
+  [616] = "Malygos can oneshot you, please use Divine Shield or Last Resort",
 }
 
 -- How a leader says yes or no, as the first word of a short answer. YES_LIKE is for "yeees" and "jaaa".
@@ -364,9 +373,26 @@ local function announceText(raid)
   return (gsub(cfg().announce or ANNOUNCE, "{%s*[Rr]aid%s*}", function() return raid.name end))
 end
 
--- In an order of raids the announced one is the next as well.
-local function announce(raid)
-  if not BE.Inside.Say(announceText(raid)) then return end
+local function dangersOf(raid) return cfg().dangers[raid.map] or DANGERS[raid.map] or "" end
+
+-- "Next raid: The Eye of Eternity. Careful: Malygos can oneshot you"; without "Careful" if nothing is written for the raid.
+local function dangerText(raid)
+  local text, dangers, letters = announceText(raid), dangersOf(raid), LINE
+  if dangers ~= "" then text = text .. (find(text, "%p%s*$") and " " or ". ") .. "Careful: " .. dangers end
+  while #text > LINE do                      -- a letter can take more than one place
+    text, letters = BE.Cut(text, letters), letters - 1
+  end
+  return text
+end
+
+-- The raid that comes next: that of the order, or without one the raid that was announced; nil if nobody knows.
+local function upcoming()
+  return raidOf(route and route.maps[route.inside and route.at + 1 or route.at] or not route and called or nil)
+end
+
+-- In an order of raids the announced one is the next as well. dangers: what is dangerous there is said, too.
+local function announce(raid, dangers)
+  if not BE.Inside.Say(dangers and dangerText(raid) or announceText(raid)) then return end
   called = raid.map
   local place = route and placeIn(route.maps, raid.map)
   if place then route.at, route.inside = place, raid.map == here() or nil end
@@ -413,7 +439,8 @@ local function newList(parent, name, state, onPick)
       row.state:SetSize(state - 10, 12)
       before = row.state
     end
-    row.call = UI.Button(row, "Announce", BUTTON, function() announce(row.item) end)
+    row.call = UI.Button(row, "Announce", BUTTON, function(_, mouse) announce(row.item, mouse == "RightButton") end)
+    row.call:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.call:SetPoint("LEFT", before, "RIGHT", UI.GAP, 0)
     row.pick = UI.Button(row, "Highlight", BUTTON, function()
       local on, map = cfg().on, row.item.map
@@ -466,8 +493,11 @@ local function newList(parent, name, state, onPick)
     local chat = BE.Inside.Chat()
     row.call:SetActive(chat ~= nil)
     row.call:SetSelected(chat ~= nil and called == raid.map)
-    UI.Tip(row.call, "Announce", chat and format("Writes %s: \"%s\"\n\nThe text can be changed on the page \"Waystones\", on the tab "
-      .. "\"Raids\".", chat, announceText(raid)) or "Writes to your group which raid is next. You are in no group.", "Click: post it")
+    local careful = dangersOf(raid) ~= ""
+    UI.Tip(row.call, "Announce", chat and format("Writes %s: \"%s\"\n\n%s\n\nBoth texts can be changed on the page \"Waystones\", on "
+      .. "the tab \"Raids\".", chat, announceText(raid), careful and format("With its dangers: \"%s\"", dangerText(raid))
+      or "No dangers are written for it yet.") or "Writes to your group which raid is next. You are in no group.",
+      careful and "Click: post it\nRight click: post it with its dangers" or "Click: post it")
     row.pick:SetSelected(on)
     UI.Tip(row.pick, on and "Highlighted" or "Highlight", "Messages that name this raid get a color of their own, and the raid "
       .. "lights up in this list for a minute.", on and "Click: turn it off" or "Click: turn it on")
@@ -501,6 +531,28 @@ local function allButton(parent, width, onPick)
     self:SetLabel(any and "Highlight none" or "Highlight all")
     UI.Tip(self, any and "Highlight none" or "Highlight all", "For all raids at once.",
       any and "Click: turn all of them off" or "Click: turn all of them on")
+  end
+  return button
+end
+
+-- The button for the raid that comes next, with what is dangerous there.
+local NEXT = "Announce next raid with dangers"
+
+local function nextButton(parent, width)
+  local button = UI.Button(parent, NEXT, width, function(self)
+    if self.raid then announce(self.raid, true) end
+  end)
+  function button:Paint()
+    local raid, chat = upcoming(), BE.Inside.Chat()
+    local ready = raid ~= nil and chat ~= nil
+    self.raid = raid
+    self:SetLabel(raid and format(ready and "%s: |cffffd100%s|r" or "%s: %s", NEXT, raid.name) or NEXT)
+    self:SetActive(ready)
+    UI.Tip(self, NEXT, not chat and "Writes to your group which raid is next, and what is dangerous there. You are in no group."
+      or not raid and "Nobody knows yet which raid is next. As the leader write the order into the chat of your group, like "
+        .. "\"naxx -> kara -> mc\" or the message \"Route\", or announce a raid below."
+      or format("Writes %s: \"%s\"\n\nThe dangers of each raid can be changed on the page \"Waystones\", on the tab \"Raids\".%s",
+        chat, dangerText(raid), dangersOf(raid) == "" and " There are none for this one yet." or ""), "Click: post it")
   end
   return button
 end
@@ -554,6 +606,26 @@ function H.BuildPage(parent, top)
     refresh()
   end, "For \"Announce\" and \"Announce missing\", if you lead the raid or assist in it. Otherwise, and in a party, it goes into the "
     .. "normal chat of the group."))
+  -- What is dangerous in a raid: a button to choose which one, and its text.
+  local picks, about, dangers = { { 0, "no raid yet" } }, 0, nil
+  page:Put(UI.Choice(page, "Dangers of: ", 0, picks, function() return about end, function(map)
+    about = map
+    page:Refresh()
+  end, "Of which raid you see and change the dangers beside it."))
+  dangers = page:Put(UI.EditBox(page, 0, "What is dangerous there", function(value)
+    local raid = dangers.raid
+    if not raid then return end
+    value = BE.Trim(value)
+    cfg().dangers[raid.map] = value ~= "" and value ~= DANGERS[raid.map] and value or nil
+  end), 3)
+  dangers:SetMaxLetters(WARNING)
+  dangers:SetScript("OnEscapePressed", dangers.ClearFocus)        -- it must not empty the text
+  dangers:SetScript("OnEditFocusLost", function(self)             -- left empty: the usual one is back
+    if self.raid then self:SetText(dangersOf(self.raid)) end
+    refresh()
+  end)
+  UI.Tip(dangers, "The dangers of this raid", "\"" .. NEXT .. "\" in the side window puts this behind the raid, after \"Careful:\". "
+    .. "A right click on \"Announce\" does the same for any raid. Empty it to get the usual text back, if there is one.")
   page:Break()
 
   local heads, name, state = page.y, 200, 110
@@ -571,8 +643,18 @@ function H.BuildPage(parent, top)
   local list = page:Fill(newList(page, name, state, refresh))
 
   function page:Refresh()
+    wipe(picks)
+    for _, raid in ipairs(R.Open()) do picks[#picks + 1] = { raid.map, raid.name } end
+    if not picks[1] then picks[1] = { 0, "no raid yet" } end
+    if not openRaid(about) then about = picks[1][1] end
     self:Sync()
     all:Paint()
+    local raid = openRaid(about)
+    if dangers.raid ~= raid then
+      dangers:ClearFocus()
+      dangers.raid = raid
+    end
+    if not dangers:HasFocus() then dangers:SetText(raid and dangersOf(raid) or "") end
     if not text:HasFocus() then text:SetText(cfg().announce or ANNOUNCE) end
     status:SetText("A message that names a picked raid looks " .. colorCode() .. "like this|r. The color is under \"Options\", on "
       .. "the tab \"Colors\".")
@@ -585,8 +667,10 @@ local function buildSide(window, top, bottom)
   side = CreateFrame("Frame", nil, window)
   side:SetAllPoints()
   side:Hide()
+  local ahead = nextButton(side, window.inner)
+  ahead:SetPoint("TOPLEFT", UI.PAD, -top)
   local list = newList(side, 150, nil, refresh)
-  list:SetPoint("TOPLEFT", UI.PAD, -top)
+  list:SetPoint("TOPLEFT", UI.PAD, -top - UI.LINE)
   local group = BE.Inside.Build(side)
   group:SetPoint("BOTTOMLEFT", UI.PAD, bottom)
   group:SetPoint("BOTTOMRIGHT", -UI.PAD, bottom)
@@ -604,7 +688,7 @@ local function buildSide(window, top, bottom)
   local function share()
     local people, more = BE.Inside.Size(), 0
     if people > 0 then
-      local room, height = BE.Side.Room("raids") - UI.GAP, BE.Inside.Height
+      local room, height = BE.Side.Room("raids") - UI.LINE - UI.GAP, BE.Inside.Height
       more = max(height(LEAST), min(height(people), max(height(), room - rowsNow()), room - LEAST * ROW - 4))
       group:SetHeight(more)
       more = more + UI.GAP
@@ -614,9 +698,10 @@ local function buildSide(window, top, bottom)
 
   function side:Refresh()
     all:Paint()
+    ahead:Paint()
     local grouped = BE.Inside.Size() > 0
-    BE.Side.Fit("raids", rowsNow() + (grouped and UI.GAP + BE.Inside.Height() or 0),
-      LEAST * ROW + 4 + (grouped and UI.GAP + BE.Inside.Height(LEAST) or 0))
+    BE.Side.Fit("raids", UI.LINE + rowsNow() + (grouped and UI.GAP + BE.Inside.Height() or 0),
+      UI.LINE + LEAST * ROW + 4 + (grouped and UI.GAP + BE.Inside.Height(LEAST) or 0))
     share()
     list:Fill()
     UI.Show(group, grouped)

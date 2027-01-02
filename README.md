@@ -557,6 +557,11 @@ side window has the same two, `/be waystones` opens it there.
 - "Announce" behind a raid writes to your group which one is next, for example "Next raid: Molten Core". It is a raid warning if you
   lead the raid or assist in it, else it goes into the normal chat of the group. The page has a box for the text, in which {raid}
   becomes the name of the raid, and "As a raid warning" to always use the normal chat. One click is one message.
+- **"Announce next raid with dangers"** at the top of the tab in the side window says what is dangerous there as well, for example "Next
+  raid: The Eye of Eternity. Careful: Malygos can oneshot you, please use Divine Shield or Last Resort". The next raid is that of the
+  order (see below), or the one you have announced last; the button names it, and its tooltip has the whole message. A right click on
+  "Announce" does the same for any raid. You write the dangers of each raid on the page, with "Dangers of". Only The Eye of Eternity
+  has a text from the start; a raid without one is announced without dangers.
 - **Who is in already:** in a group, the tab "Raids" of the side window shows below the raids how many are in, for example "7 of 10 in
   Molten Core", and a line for each member, those who are missing first: in which zone they are, near you, or offline. The name of
   whoever is in lights up, the others are pale; the color is under "Options", on the tab "Colors". It works for dungeons, too. Once

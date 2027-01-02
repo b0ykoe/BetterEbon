@@ -18,6 +18,9 @@
 -- character again with one click; making a code or a template is only on the page. Its tab "Templates" lists them all and does
 -- the rest with them: update, rename, copy the code, delete.
 --
+-- A part that has templates of its own, like the bars, keeps them in step with ours: it hears of every save and update (kept), and
+-- is told which template of ours it reads or takes a piece from.
+--
 -- Which talents and which bars go into a code or a template is chosen with the buttons of T.NewSource (TalentBuild.lua) and
 -- B.NewSource (ActionBars.lua). They are on the tab "Export" and on "Templates" for "Update template", and say the same on both.
 
@@ -43,11 +46,13 @@ local TRIES, AGAIN = 5, 2   -- how often a part that cannot be read yet is tried
 -- { key, name, icon, tip,
 --   write(who) -> its piece and what that is in words, or nil and why there is none. who: another character of this class,
 --     nil for the one that is played,
---   read(piece, class it was exported by) -> data with text = what is in it, effect = what importing it does and maybe
+--   read(piece, class it was exported by, template) -> data with text = what is in it, effect = what importing it does and maybe
 --     warning; or nil, why it cannot be used, and true if that is only because the server has not sent something yet,
 --   from(who) -> data of another character, for a part that does not need the way through a piece,
 --   gone(old piece, new piece) -> the names of what is only in the old one, or nil; not every part can tell,
---   take(data, the name of the template it comes from; nil for a code or a character) }
+--   kept(piece, template): a template was saved with this piece; only for a part that wants to know,
+--   take(data, template) }
+-- template: the one of ours the piece is from, nil for a pasted code or another character.
 local parts = {}
 
 function X.Add(part) parts[part.key] = part end
@@ -177,12 +182,14 @@ local function partsIn(code)
   return has
 end
 
+-- The piece of one part in a code of ours, or nil.
+local function pieceOf(code, key)
+  local body = bodyOf(code:match(HEAD .. ":([%w%+/]+)=") or "")
+  return body and body:match(":" .. key .. "=([^:]*)")
+end
+
 -- What a code of ours has that another one, made of the same parts, does not have any more: a line for each part that can tell.
 local function lostIn(old, new)
-  local function pieceOf(code, key)
-    local body = bodyOf(code:match(HEAD .. ":([%w%+/]+)=") or "")
-    return body and body:match(":" .. key .. "=([^:]*)")
-  end
   local lines = {}
   for _, key in ipairs(ORDER) do
     local part, before, after = parts[key], pieceOf(old, key), pieceOf(new, key)
@@ -192,8 +199,8 @@ local function lostIn(old, new)
   return concat(lines, "\n")
 end
 
--- What the player has pasted -> { [key] = { part, data or why } }, or nil and why not.
-local function read(text)
+-- What the player has pasted -> { [key] = { part, data or why } }, or nil and why not. template: the one of ours it is from, if any.
+local function read(text, template)
   text = gsub(text, "%s", "")
   local code = text:match(HEAD .. ":([%w%+/]+)=")
   if not code then
@@ -209,7 +216,7 @@ local function read(text)
   for key, piece in pieces:gmatch(":(%l+)=([^:]*)") do
     local part = parts[key]
     if part and not found[key] then
-      local data, why, soon = part.read(piece, class)
+      local data, why, soon = part.read(piece, class, template)
       found[key], any = { part = part, data = data, why = why, soon = soon }, true
     end
   end
@@ -234,15 +241,15 @@ function X.From(who)
   return next(found) and found or nil
 end
 
--- Takes over one part. name: of the template it comes from. Returns its name, or nil; the chat says why not.
-local function takeOne(item, name)
-  if item.data and BE.Safe(item.part.take, item.data, name) then return item.part.name end
+-- Takes over one part. template: the one it comes from, if any. Returns its name, or nil; the chat says why not.
+local function takeOne(item, template)
+  if item.data and BE.Safe(item.part.take, item.data, template) then return item.part.name end
   BE.Print(format("%sNot loaded|r: %s. %s", RED, item.part.name, item.why or "Something went wrong, try it again."))
 end
 
 -- Right after the login the server has not sent everything yet. The click was for these parts as well, so they follow: looks for them
 -- again, a few times. again() -> what was found, as it is then.
-local function takeLater(keys, again, name, tries)
+local function takeLater(keys, again, template, tries)
   BE.After("share.later", AGAIN, function()
     local found, left, names = again(), {}, {}
     for _, key in ipairs(keys) do
@@ -250,34 +257,34 @@ local function takeLater(keys, again, name, tries)
       if item and item.soon and tries < TRIES then
         left[#left + 1] = key
       elseif item then
-        names[#names + 1] = takeOne(item, name)
+        names[#names + 1] = takeOne(item, template)
       end
     end
     if #names > 0 then BE.Print("Loaded now as well: " .. concat(names, ", ") .. ".") end
-    if #left > 0 then takeLater(left, again, name, tries + 1) end
+    if #left > 0 then takeLater(left, again, template, tries + 1) end
   end)
 end
 
 -- Takes over what was found, without the parts in skipped. from: see listSources(), again: see takeLater(). Returns the names of the
 -- parts, or nil if there was nothing to take.
 local function take(found, from, skipped, again)
-  local names, later, waits, name = {}, {}, {}, type(from) == "table" and from.name or nil
+  local names, later, waits, template = {}, {}, {}, type(from) == "table" and from or nil
   for _, key in ipairs(ORDER) do
     local item = found and found[key]
     if item and not (skipped and skipped[key]) then
       if item.soon then
         later[#later + 1], waits[#waits + 1] = key, item.part.name
       else
-        names[#names + 1] = takeOne(item, name)
+        names[#names + 1] = takeOne(item, template)
       end
     end
   end
   if #later > 0 then
     BE.Print("Follows as soon as the server has sent what it needs: " .. concat(waits, ", ") .. ".")
-    takeLater(later, again, name, 1)
+    takeLater(later, again, template, 1)
   end
   if #names == 0 then return nil end
-  if name then BE.db.share.taken[BE.me] = { name = name, at = time() } end
+  if template then BE.db.share.taken[BE.me] = { name = template.name, at = time() } end
   return concat(names, ", ")
 end
 
@@ -420,6 +427,11 @@ local function keep(name, code)
   template.class, template.code, template.at = select(2, UnitClass("player")), code, time()
   local last = BE.db.share.taken[BE.me]
   if last and last.name == name then last.at = time() end         -- it is the setup of this character, so nothing new for it
+  for _, key in ipairs(ORDER) do
+    local part = parts[key]
+    local piece = part.kept and pieceOf(code, key)
+    if piece then BE.Safe(part.kept, piece, template) end
+  end
   relist()
 end
 
@@ -591,7 +603,7 @@ end
 
 -- What there is in a source: { [key] = { part, data or why } }, or nil and why not.
 local function look(from)
-  if type(from) == "table" then return read(from.code) end
+  if type(from) == "table" then return read(from.code, from) end
   return X.From(from)
 end
 
@@ -648,7 +660,8 @@ function X.BuildImport(parent, top, fresh)
   end
   local import = page:Put(UI.Button(page, "Import", 0, function() page:Import() end))
   UI.Tip(import, "Import", "Takes over every part that is checked in the list below, each does what its row says. The bars "
-    .. "become a template of the page \"Action Bars\" first, and it asks before it puts them on yours.",
+    .. "become a template of the page \"Action Bars\" first, or a version of the one you have, and it asks before it puts them on "
+    .. "yours.",
     "Click: import what is checked")
   local status = page:Status(2)
   list = page:Fill(newList(page, function()
@@ -871,11 +884,12 @@ function X.BuildManage(parent, top)
     delete:SetActive(template)
     rename:SetActive(newName())
     UI.Tip(update, "Update template", "Replaces what is in it with what this character has now. It takes the same parts as before, "
-      .. "whatever is checked on the tab \"Export\". Which talents and which bars it takes, you choose below.", template and not mine
+      .. "whatever is checked on the tab \"Export\". Which talents and which bars it takes, you choose below. The bars become a new "
+      .. "version of their template, the page \"Action Bars\" keeps the older ones.", template and not mine
       and "Only a character of the same class can update it." or "Click: replace what is in it, it asks before")
     list:SetData(rows, true, "No template yet. You save one on the tab \"Export\".")
     local found, why
-    if template then found, why = read(template.code) end
+    if template then found, why = read(template.code, template) end
     title:SetText(template and format("What is in \"%s\"", template.name) or "")
     contents:SetParts(found, why and RED .. why .. "|r" or "")
     status:SetText(wrong and RED .. wrong .. "|r" or note and GREEN .. note .. "|r" or "")

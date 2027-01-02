@@ -3,6 +3,26 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.39.0 - 2027-01-02
+
+### Added
+- Action bars: a template has versions now. Each character gets the newest one. With "Version" on the page "Action Bars" a character
+  can keep an older one instead, until you choose something else. The last 10 versions are kept.
+- Action bars: when there is a new version of the template on your bars, the Twink helper says so, and "Load" puts it there after a
+  question.
+- Echo Draws: all your characters of a class share their numbers. "Count" has "all characters of this class" for that, and what you
+  have counted so far is in it.
+
+### Changed
+- Export / Import: "Update template" makes a new version of its action bars, and loading it on another character no longer adds
+  "Name 2", "Name 3" and so on. Those you have from before become versions of the first, in the order they were made.
+- Action bars: "Save my bars" with the name of a template you have adds a version and keeps the old one. Before, it replaced it.
+- "Auto banish" and "Best to banish" go by the numbers of all your characters of the class, so a new character begins with a full list.
+  Whether "Auto banish" is on and how long its list is stays with each character. Echo numbers from a code count for the whole class,
+  and numbers of your own characters never count twice.
+- Messages: the message "Route" now ends with MC -> Gruul -> Mag -> Obsidian Sanctum. If yours still ends with "Gruul -> Obsidian
+  Sanctum -> Mag", these two are swapped once; the rest of it stays as you wrote it.
+
 ## 1.38.0 - 2027-01-02
 
 ### Added

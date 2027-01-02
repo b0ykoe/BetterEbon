@@ -6,6 +6,11 @@
 --   pet (by its spell), e = an equipment set (by its name), m = a macro with its name, its icon and its text.
 -- The page "Export / Import" (ShareBuild.lua) has them in its code, and adds the template of a pasted one.
 --
+-- A template has versions: saving the bars under its name again, or updating a setup of ShareBuild.lua it belongs to, adds one and
+-- keeps the older ones (addVersion). The template itself is the newest, and that is what every character gets. One that wants an
+-- older one keeps it until the player says something else (wanted). A character that has another version on its bars than it
+-- should have gets it with B.Load, after the same question as for a new template.
+--
 -- It also says which of the bars are shown, as the interface options of the game have it.
 --
 -- The bars of every character are remembered a moment after they have changed, so that another one can take them over as they are
@@ -48,6 +53,7 @@ local GREEN, RED, GRAY = "|cff40ff40", "|cffff6060", "|cff909090"
 local LAST = 144                               -- the last slot of the game
 local CALM = 3                                 -- seconds until the spells and bars of a specialization have all arrived
 local REST = 5                                 -- seconds after a change until the bars are remembered
+local KEPT = 10                                -- so many versions of a template are kept
 
 -- { first slot, last slot, name }, in the order of the list
 local BARS = {
@@ -397,9 +403,10 @@ local function locked(reading)
 end
 
 -- Each specialization has bars of its own, so what belongs to them is kept for each.
--- { open = [slot] = what waits for its spell, from = the name of its template, saved = true: that was saved from these bars,
--- not put on them, barsSet = true: the bars it has are shown, before = { slots, open, from, saved, shown } for "Undo",
--- last = { slots, shown, at }: what was on them when they were last looked at, for the other characters }
+-- { open = [slot] = what waits for its spell, from = the name of its template, version = which one of it, none = 1, saved = true:
+-- that was saved from these bars, not put on them, barsSet = true: the bars it has are shown, before = { slots, open, from,
+-- version, saved, shown } for "Undo", last = { slots, shown, at }: what was on them when they were last looked at, for the other
+-- characters }
 local function mine(create)
   local key = character .. " - " .. (BE.Talents.Spec() or 0)
   local own = BE.db.bars.mine[key]
@@ -459,7 +466,7 @@ local function takeStock()
   known = next(names) and { spec = BE.Talents.Spec(), names = names, slots = slots } or nil
 end
 
--- Takes off what was learned since then and lies where the template has something else, or nothing.
+-- Takes off what was learned since then and lies where the version of the template on these bars has something else, or nothing.
 local function takeOff(template)
   local off = {}
   if not known or known.spec ~= BE.Talents.Spec() then return off end
@@ -535,6 +542,87 @@ local function find(name)
   end
 end
 
+-- ------------------------------------------------------------ versions --
+
+local function numberOf(version) return version.number or 1 end
+
+local function isSame(a, b)
+  if a.shown ~= b.shown then return false end
+  for _, slot in ipairs(SLOTS) do
+    if a.slots[slot] ~= b.slots[slot] then return false end
+  end
+  return true
+end
+
+-- All versions of a template, the newest first: that one is the template itself.
+local function versionsOf(template)
+  local all = { template }
+  for _, version in ipairs(template.older or {}) do all[#all + 1] = version end
+  return all
+end
+
+-- The version with this number, or the newest if that one is not kept any more.
+local function versionOf(template, number)
+  for _, version in ipairs(versionsOf(template)) do
+    if numberOf(version) == number then return version end
+  end
+  return template
+end
+
+-- The version this character keeps, nil if it always gets the newest.
+local function pinOf(name) return (BE.db.bars.pins[character] or {})[name] end
+
+local function setPin(name, number)
+  local pins = BE.db.bars.pins
+  local own = pins[character] or {}
+  own[name] = number
+  pins[character] = next(own) and own or nil
+end
+
+-- The version this character is to have.
+local function wanted(template)
+  local pin = pinOf(template.name)
+  return pin and versionOf(template, pin) or template
+end
+
+-- "Name" in quotes, with the version if there is more than one.
+local function titleOf(template, version)
+  return format(template.older and "\"%s\", version %d" or "\"%s\"", template.name, numberOf(version))
+end
+
+-- "Saved by Somebody, 3 min ago". small: within a sentence.
+local function originOf(version, small)
+  local text = format("%s, %s", version.pasted and "From a pasted code" or version.from and "Saved by " .. version.from
+    or "From a setup", UI.Ago(version.at))
+  return small and (gsub(text, "^%u", string.lower)) or text
+end
+
+-- Takes over what is in another version. The template stays the same table, and so does its name.
+local function fill(version, new)
+  version.at, version.from, version.pasted, version.slots, version.shown = new.at, new.from, new.pasted, new.slots, new.shown
+  return version
+end
+
+-- Drops the oldest versions above KEPT, but none that a character keeps.
+local function trim(template)
+  local older = template.older
+  for i = #older, 1, -1 do
+    if #older < KEPT then return end
+    local used = false
+    for _, pins in pairs(BE.db.bars.pins) do used = used or pins[template.name] == numberOf(older[i]) end
+    if not used then table.remove(older, i) end
+  end
+end
+
+-- Makes new the newest version of a template, unless that is the same already.
+local function addVersion(template, new)
+  if isSame(template, new) then return end
+  template.older = template.older or {}
+  table.insert(template.older, 1, fill({ number = numberOf(template) }, template))
+  fill(template, new).number = numberOf(template) + 1
+  trim(template)
+end
+
 -- How a spell that is not learned yet gets to its button.
 local function laterText()
   return BE.db.bars.follow and "by itself once you have" or "with \"Load action bars\" once you have"
@@ -543,13 +631,14 @@ end
 local function putOn(template)
   local why = B.WhyNot()
   if why then return BE.Print(why) end
-  local own = mine(true)
-  own.before = { slots = readAll(), open = own.open, from = own.from, saved = own.saved, shown = shownNow() }
+  local own, version = mine(true), wanted(template)
+  own.before = { slots = readAll(), open = own.open, from = own.from, version = own.version, saved = own.saved, shown = shownNow() }
   BE.db.bars.next[character] = nil
-  showBars(barsFor(template))                    -- first: the extra bar has no buttons before it is shown
-  local changed, open, missing = apply(template.slots)
-  own.open, own.from, own.saved, own.barsSet = next(open) and open or nil, template.name, nil, true
-  BE.Print(format("The template \"%s\" is on your bars, %s changed. \"Undo\" on /be bars takes it back.", template.name,
+  showBars(barsFor(version))                     -- first: the extra bar has no buttons before it is shown
+  local changed, open, missing = apply(version.slots)
+  own.open, own.from, own.version = next(open) and open or nil, template.name, numberOf(version)
+  own.saved, own.barsSet = nil, true
+  BE.Print(format("The template %s is on your bars, %s changed. \"Undo\" on /be bars takes it back.", titleOf(template, version),
     buttons(changed)))
   if own.open then
     BE.Print(format("%s wait for a spell you have not learned yet. It comes %s.", buttons(count(open)), laterText()))
@@ -563,10 +652,10 @@ local function undo()
   if why then return BE.Print(why) end
   if not (own and own.before) then return end
   local before = own.before
-  own.before = { slots = readAll(), open = own.open, from = own.from, saved = own.saved, shown = shownNow() }
+  own.before = { slots = readAll(), open = own.open, from = own.from, version = own.version, saved = own.saved, shown = shownNow() }
   if before.shown then showBars(before.shown) end
   apply(before.slots)
-  own.open, own.from, own.saved = before.open, before.from, before.saved
+  own.open, own.from, own.version, own.saved = before.open, before.from, before.version, before.saved
   BE.Print("Your bars are as they were before. \"Undo\" again brings the others back.")
   B.Refresh()
 end
@@ -603,7 +692,7 @@ local function follow()
     return BE.After("bars.open", 3, follow)
   end
   local template = isFollowing(own) and find(own.from)
-  local off = template and takeOff(template) or {}
+  local off = template and takeOff(versionOf(template, own.version or 1)) or {}
   local done = fillOpen(own)
   takeStock()
   if #off + #done == 0 then return end
@@ -693,33 +782,50 @@ local function freeName(name)
   return new
 end
 
-local function add(template)
-  local _, place = find(template.name)
-  local list = BE.db.bars.list
-  list[place or #list + 1] = template
-  chosen = template.name
-  B.Refresh()
+-- Keeps new as the newest version of home, or as a template of its own with this name if there is no home. Returns the template.
+local function store(new, home, name)
+  if home then
+    addVersion(home, new)
+  else
+    new.name = freeName(name)
+    BE.db.bars.list[#BE.db.bars.list + 1] = new
+  end
+  home = home or new
+  chosen = home.name
+  return home
+end
+
+-- The newest version of this template was made from these bars: it is on them already.
+local function settle(template)
+  setPin(template.name, nil)
+  if not BE.Talents.IsSure() then return end
+  local own = mine(true)
+  if own.from ~= template.name and not own.open then own.from, own.saved = template.name, true end
+  if own.from == template.name then own.version = numberOf(template) end
 end
 
 -- Saves the bars as they are now; asks before if there is a template with this name.
 local function save(name, sure)
   local why = locked(true)
   if why then return BE.Print(why) end
-  if find(name) and not sure then return StaticPopup_Show("BETTEREBON_BARS_REPLACE", name, nil, name) end
-  local slots = barsNow()
+  local slots, home = barsNow(), find(name)
   if not next(slots) then return BE.Print("There is nothing on your bars to save.") end
-  if BE.Talents.IsSure() then
-    local own = mine(true)
-    if not own.open then own.from, own.saved = name, true end         -- it is on them already
+  if home and home.class ~= class then
+    return BE.Print(format("There is a template \"%s\" of another class already. Type another name.", name))
   end
-  add({ name = name, class = class, from = UnitName("player"), at = time(), slots = slots,
-    shown = sub(shownNow(), 1, RIGHT_TWO) })
-  BE.Print(format("The template \"%s\" is saved: %s.", name, buttons(count(slots))))
+  local new = { class = class, from = UnitName("player"), at = time(), slots = slots, shown = sub(shownNow(), 1, RIGHT_TWO) }
+  if home and not sure and not isSame(home, new) then
+    return StaticPopup_Show("BETTEREBON_BARS_VERSION", name, numberOf(home) + 1, name)
+  end
+  home = store(new, home, name)
+  settle(home)
+  BE.Print(format("The template %s is saved: %s.", titleOf(home, home), buttons(count(slots))))
+  B.Refresh()
 end
 
 -- ------------------------------------------------------------- questions --
 
--- What a click would do with this template now: { all, ready, open, missing, make, scripts = numbers, macros = the parts it
+-- What a click would do with this version now: { all, ready, open, missing, make, scripts = numbers, macros = the parts it
 -- has to make a macro for }.
 local function preview(template)
   local result, new = { all = 0, ready = 0, open = 0, missing = 0, make = 0, scripts = 0, macros = {} }, {}
@@ -751,22 +857,28 @@ end
 local function ask(template)
   local why = B.WhyNot()
   if why then return BE.Print(why) end
-  local now = preview(template)
-  local lines = { format("%d of its %s can be filled now. It replaces everything on the bars of this specialization, "
-    .. "\"Undo\" brings that back.", now.ready, buttons(now.all)) }
+  local version, lines = wanted(template), {}
+  local now = preview(version)
+  if pinOf(template.name) then
+    lines[1] = format("Version %d, the one this character keeps. The newest is %d.", numberOf(version), numberOf(template))
+  elseif template.older then
+    lines[1] = format("Version %d, the newest.", numberOf(version))
+  end
+  lines[#lines + 1] = format("%d of its %s can be filled now. It replaces everything on the bars of this specialization, "
+    .. "\"Undo\" brings that back.", now.ready, buttons(now.all))
   if now.open > 0 then
     lines[#lines + 1] = format("%s wait until you have learned the spell.", buttons(now.open))
   end
-  local others = strangersOf(template)
+  local others = strangersOf(version)
   if #others > 0 then lines[#lines + 1] = "Comes off your bars: " .. namesOf(others, 8) .. "." end
-  local on, off = barChanges(barsFor(template))
+  local on, off = barChanges(barsFor(version))
   if #on + #off > 0 then
     lines[#lines + 1] = format("In your interface options it %s%s%s.", #on > 0 and "turns on: " .. concat(on, ", ") or "",
       #on > 0 and #off > 0 and ". It turns off: " or #off > 0 and "turns off: " or "", concat(off, ", "))
   end
   if now.make > 0 then
     lines[#lines + 1] = format("It makes %s you do not have yet: %s.", BE.Count(now.make, "macro"), namesOf(now.macros, 8))
-    if template.pasted then
+    if version.pasted then
       lines[#lines + 1] = format("%sSomebody else may have written %s: read the text in the list before you use it.%s|r", RED,
         now.make == 1 and "that macro" or "those macros", now.scripts > 0 and " There is a script in it (/run)." or "")
     end
@@ -784,44 +896,43 @@ local function newest(fits)
 end
 
 -- The template of this character: one that was imported and still waits for an answer, the one that is on its bars, the one that
--- is shown, or the newest for its class. The second value says whether it is on them.
+-- is shown, or the newest for its class. The second value says whether it is on them, in the version it should have; the third is
+-- the number of another version that is on them.
 local function current()
   local waiting = find(BE.db.bars.next[character])
   if waiting then return waiting, false end
   local own = mine()
   local template = own and own.from and find(own.from)
-  if template then return template, true end
+  if template then
+    local number = own.version or 1
+    if number == numberOf(wanted(template)) then return template, true end
+    return template, false, number
+  end
   template = find(chosen)
   if template and template.class == class then return template, false end
   return newest(function(other) return other.class == class end), false
 end
 
-local function isSame(a, b)
-  if a.class ~= b.class or a.shown ~= b.shown then return false end
-  for _, slot in ipairs(SLOTS) do
-    if a.slots[slot] ~= b.slots[slot] then return false end
-  end
-  return true
-end
-
--- The template that has just the same in it, if there is one: that on the bars, or the newest.
-local function twinOf(template)
+-- The template that has just the same in its newest version, if there is one: that on the bars, or the newest.
+local function twinOf(new)
   local own = mine()
   local used = own and own.from and find(own.from)
-  if used and isSame(template, used) then return used end
-  return newest(function(other) return isSame(template, other) end)
+  local function fits(other) return other.class == new.class and isSame(new, other) end
+  if used and fits(used) then return used end
+  return newest(fits)
 end
 
 -- Asks about a template that was just imported. Without an answer, or if this is not the moment for it, B.Load asks again.
 local function offer(template)
   local own, why, waits = mine(), B.WhyNot(), BE.db.bars.next
   chosen = template.name
-  -- one for another class is no use to B.Load, and the one that is on the bars needs no second question from it
+  -- one for another class is no use to B.Load, and for the one that is on the bars it knows by itself whether to ask
   waits[character] = template.class == class and not (own and own.from == template.name) and template.name or nil
   ask(template)                -- says why, if it cannot
   if why then
+    local _, used = current()
     BE.Print(format("\"%s\" is not put on your bars yet. %s on the page \"Action Bars\" does it later.", template.name,
-      waits[character] and "\"Load action bars\", or \"Put on my bars\"" or "\"Put on my bars\""))
+      not used and template.class == class and "\"Load action bars\", or \"Put on my bars\"" or "\"Put on my bars\""))
   end
   B.Refresh()
 end
@@ -833,8 +944,9 @@ local function partsOf(gaps)
 end
 
 B.LOAD_TEXT = "Brings your bars up to date with your template: fills the buttons that are still empty and puts new ranks in the "
-  .. "place of old ones. What you have put there yourself stays. The first time it asks whether to replace your bars, and turns on "
-  .. "the bars the template has. The page \"Action Bars\" has the templates. /be load does it, too."
+  .. "place of old ones. What you have put there yourself stays. The first time, and when there is a new version of the template, "
+  .. "it asks whether to replace your bars, and turns on the bars the template has. The page \"Action Bars\" has the templates. "
+  .. "/be load does it, too."
 
 function B.Load()
   local why = B.WhyNot()
@@ -845,18 +957,18 @@ function B.Load()
     return BE.OpenPage("bars")
   end
   if not used then return ask(template) end
-  local own, done = mine(true), {}
-  local hidden, all = hiddenOf(template, own)
+  local own, done, version = mine(true), {}, wanted(template)
+  local hidden, all = hiddenOf(version, own)
   if #hidden > 0 then showBars(all) end
   own.barsSet = isFollowing(own) or nil
-  for _, gap in ipairs((gapsOf(template))) do
+  for _, gap in ipairs((gapsOf(version))) do
     if put(gap.slot, gap.part) then
       done[#done + 1] = gap.part
       if own.open then own.open[gap.slot] = nil end
     end
   end
   if own.open and not next(own.open) then own.open = nil end
-  local others = #done == 0 and isFollowing(own) and #strangersOf(template) or 0
+  local others = #done == 0 and isFollowing(own) and #strangersOf(version) or 0
   if others > 0 then
     BE.Print(format("%s on your bars %s something else than \"%s\". \"Put on my bars\" on the page \"Action Bars\" changes "
       .. "that.", buttons(others), others == 1 and "has" or "have", template.name))
@@ -890,14 +1002,18 @@ function B.Choose()
   sort(fitting, function(a, b) return a.at > b.at end)
   for i = 1, math.min(MOST, #fitting) do
     local template = fitting[i]
-    local now = preview(template)
-    entries[i] = { template.name .. (own and own.from == template.name and "  " .. GREEN .. "on your bars|r" or ""),
-      function() ask(template) end, format("%s, you can have %d of them now. %s %s.", buttons(now.all), now.ready,
-        template.pasted and "Imported" or "Saved by " .. (template.from or "?"), UI.Ago(template.at)),
+    local version = wanted(template)
+    local now, mark = preview(version), ""
+    if own and own.from == template.name then
+      local number = own.version or 1
+      mark = number == numberOf(version) and "  " .. GREEN .. "on your bars|r" or format("  %sversion %d on your bars|r", GRAY, number)
+    end
+    entries[i] = { template.name .. mark, function() ask(template) end, format("%s%s, you can have %d of them now. %s.",
+      template.older and format("Version %d: ", numberOf(version)) or "", buttons(now.all), now.ready, originOf(version)),
       "Click: put it on your bars, it asks before" }
   end
   entries[#entries + 1] = { "|cffffd100All templates|r", function() BE.OpenPage("bars") end, "The page \"Action Bars\" shows "
-    .. "what is in each of them, and saves your bars as a new one.", "Click: open the page" }
+    .. "what is in each of them, has their older versions, and saves your bars as a new one.", "Click: open the page" }
   menu = menu or UI.Menu("BetterEbonBarsMenu", "Load a template", 260)
   menu:Fill(entries)
   local x, y = GetCursorPosition()
@@ -912,18 +1028,27 @@ end
 function B.Look()
   local why = B.WhyNot()
   if why then return { text = "Not right now", more = why } end
-  local template, used = current()
+  local template, used, number = current()
   if not template then
     return { text = "No template yet", more = "There is no template for your class yet. Save the bars of another character as "
       .. "one, or import a code.", label = "Open page", hint = "open the page for it", run = function() BE.OpenPage("bars") end }
+  end
+  local version = wanted(template)
+  if number then
+    local pinned = pinOf(template.name) ~= nil
+    return { text = format(pinned and "Keeps version %d" or "Version %d is new", numberOf(version)), label = "Load", now = true,
+      more = format("%s version %d of \"%s\", %s. Your bars have version %d. %s", pinned and "This character keeps" or "There is",
+        numberOf(version), template.name, originOf(version, true), number, pinned and "The page \"Action Bars\" changes that."
+        or "To stay with an older one, choose it on the page \"Action Bars\"."),
+      hint = "see what it changes, it asks before", run = B.Load, right = true }
   end
   if not used then
     return { text = "\"" .. template.name .. "\"", more = format("The template \"%s\" is not on your bars yet. What you have not "
       .. "learned by now follows as you level.", template.name), label = "Load", now = true, hint = "see what it does, it asks "
       .. "before", run = B.Load, right = true }
   end
-  local own, ready, waits = mine(), gapsOf(template)
-  local hidden = hiddenOf(template, own)
+  local own, ready, waits = mine(), gapsOf(version)
+  local hidden = hiddenOf(version, own)
   if #ready + #hidden > 0 then
     local texts, more = {}, {}
     if #ready > 0 then
@@ -939,7 +1064,7 @@ function B.Look()
       now = true, hint = #ready == 0 and "turn them on in your interface options" or #hidden == 0 and "put them on your bars"
       or "put them on your bars, and turn these bars on", run = B.Load, right = true }
   end
-  local others = isFollowing(own) and strangersOf(template) or {}
+  local others = isFollowing(own) and strangersOf(version) or {}
   local wait = #waits > 0 and format("From \"%s\", as soon as you have learned them: %s.", template.name, namesOf(waits, 12))
   if #others > 0 then
     return { text = #waits > 0 and format("%d wait, %d not in it", #waits, #others) or #others .. " not in your template",
@@ -977,19 +1102,28 @@ StaticPopupDialogs["BETTEREBON_BARS_PUT"] = {
   timeout = 0, whileDead = 1, hideOnEscape = 1, noCancelOnEscape = 1, showAlert = 1,
 }
 
-StaticPopupDialogs["BETTEREBON_BARS_REPLACE"] = {
-  text = "There is a template \"%s\" already.\n\nReplace it with your bars as they are now?",
+StaticPopupDialogs["BETTEREBON_BARS_VERSION"] = {
+  text = "There is a template \"%s\" already.\n\nSave your bars as they are now as its version %s? Your characters get that one from "
+    .. "then on, the versions before it stay.",
   button1 = YES, button2 = NO,
   OnAccept = function(_, name) save(name, true) end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
 }
 
 StaticPopupDialogs["BETTEREBON_BARS_DELETE"] = {
-  text = "Delete the template \"%s\"?\n\nWhat is on your bars stays there.",
+  text = "Delete the template \"%s\"%s?\n\nWhat is on your bars stays there.",
   button1 = YES, button2 = NO,
   OnAccept = function(_, name)
     local _, place = find(name)
     if place then table.remove(BE.db.bars.list, place) end
+    -- another one may get that name later
+    for who, pins in pairs(BE.db.bars.pins) do
+      pins[name] = nil
+      if not next(pins) then BE.db.bars.pins[who] = nil end
+    end
+    for _, setup in ipairs(BE.db.share.list) do
+      if setup.bars == name then setup.bars = nil end
+    end
     B.Refresh()
   end,
   timeout = 0, whileDead = 1, hideOnEscape = 1,
@@ -1059,10 +1193,10 @@ local function collect(template)
   return rows
 end
 
-local function summary(template)
-  local now, own = preview(template), mine()
-  local text = format("%s, %s: %s, you can have %d of them now.", template.pasted and "From a pasted code"
-    or "Saved by " .. (template.from or "?"), UI.Ago(template.at), buttons(now.all), now.ready)
+local function summary(template, version)
+  local now, own = preview(version), mine()
+  local text = format("%s%s: %s, you can have %d of them now.", template.older and format("Version %d, %s. ", numberOf(version),
+    pinOf(template.name) and "which this character keeps" or "the newest") or "", originOf(version), buttons(now.all), now.ready)
   if template.class ~= class then
     text = format("%s\n%sIt is for another class: %s. Most of its spells are nothing you can learn.|r", text, RED,
       LOCALIZED_CLASS_NAMES_MALE[template.class] or template.class)
@@ -1100,6 +1234,18 @@ local function listChoices()
   if #choices == 0 then choices[1] = { false, "none yet" } end
 end
 
+-- The same for the versions of the one that is shown, the newest first.
+local versions = {}
+local function listVersions()
+  local template = find(chosen)
+  wipe(versions)
+  versions[1] = { false, template and format("always the newest (%d)", numberOf(template)) or "always the newest" }
+  for _, version in ipairs(template and versionsOf(template) or {}) do
+    local number = numberOf(version)
+    versions[#versions + 1] = { number, format("keep %d, %s", number, originOf(version, true)) }
+  end
+end
+
 -- ------------------------------------------------------ export and import --
 
 local source = false        -- what is exported: false = the bars as they are now, or the name of a template
@@ -1121,8 +1267,8 @@ function B.NewSource(page, changed)
   local choice = UI.Choice(page, "Bars: ", 0, sources, function() return source end, function(value)
     source = value
     changed()
-  end, "What \"Export\", \"Save as template\" and \"Update template\" take: your bars as they are now, or one of the templates of "
-    .. "the page \"Action Bars\".")
+  end, "What \"Export\", \"Save as template\" and \"Update template\" take: your bars as they are now, or the newest version of one "
+    .. "of the templates of the page \"Action Bars\".")
   local sync = choice.Sync
   function choice:Sync()
     listSources()
@@ -1176,7 +1322,41 @@ local function readPiece(kind, rest)
   return kind:find("[srpic]") and rest:find("^%d+$") and #rest < 8 and kind .. rest or nil
 end
 
-local function readText(text)
+-- Where bars that come from somewhere else belong: the template they are a version of, and whether that has them already, so that
+-- there is nothing to add. nil: they become a new one. setup: the template of ShareBuild.lua they come with, who: the name of our
+-- character they are from, neither for a pasted code.
+local function homeOf(new, setup, who)
+  local linked = setup and find(setup.bars)
+  if linked then return linked, true end         -- they were added when the setup was saved, see keepSetup()
+  local named = find(setup and setup.name or who)
+  if named and (named.class ~= new.class or who and named.from ~= who) then named = nil end
+  if named and isSame(named, new) then return named, true end
+  local twin = twinOf(new)
+  if twin then return twin, true end
+  for _, version in ipairs(setup and named and named.older or {}) do
+    if isSame(version, new) then return named, true end
+  end
+  return named, false
+end
+
+-- What the list of ShareBuild.lua says about them. Returns that, and preview() of what would be put on the bars.
+local function describe(new, setup, who)
+  local home, isThere = homeOf(new, setup, who)
+  local version = home and (isThere or pinOf(home.name)) and wanted(home) or new
+  local now, effect = preview(version), "Becomes a new template."
+  if isThere then
+    effect = format("It is the template %s%s.", titleOf(home, version), not home.older and "" or pinOf(home.name)
+      and ", which this character keeps" or ", the newest")
+  elseif home then
+    effect = format("Becomes version %d of your template \"%s\", the ones before it stay.", numberOf(home) + 1, home.name)
+    if pinOf(home.name) then effect = format("%s This character keeps version %d.", effect, pinOf(home.name)) end
+  end
+  return { template = new, home = home, isThere = isThere, effect = effect .. " Then it asks whether to put it on your bars.",
+    text = format("%s, you can have %d of them now", buttons(now.all), now.ready) }, now
+end
+
+-- The third value is the template of ShareBuild.lua this piece is from, nil for a pasted code.
+local function readText(text, _, setup)
   local who, name, total, rest = text:match("^(%u+);([^;]*);(%d+);(.+)$")
   if not who or not RAID_CLASS_COLORS[who] then return nil, "This part cannot be read." end
   local slots, found = {}, 0
@@ -1190,20 +1370,38 @@ local function readText(text)
   end
   if found ~= tonumber(total) then return nil, "This part cannot be read." end
   name = BE.Cut(BE.Share.Plain(BE.Share.Unescape(name)), LETTERS)
-  local template = { name = name ~= "" and name or "Template", class = who, at = time(), pasted = true, slots = slots,
-    shown = rest:match(";shown%.([01][01][01][01])$") }
-  local now, warning = preview(template), nil
+  local data, now = describe({ name = name ~= "" and name or "Template", class = who, at = time(), pasted = not setup or nil,
+    slots = slots, shown = rest:match(";shown%.([01][01][01][01])$") }, setup)
   if who ~= class then
-    warning = BE.Share.OtherClass(who) .. " Most of its spells are nothing you can learn."
+    data.warning = BE.Share.OtherClass(who) .. " Most of its spells are nothing you can learn."
   elseif now.make > 0 then
-    warning = format("It brings %s you do not have%s: %s. Read %s on the page \"Action Bars\" before you use %s.",
+    data.warning = format("It brings %s you do not have%s: %s. Read %s on the page \"Action Bars\" before you use %s.",
       BE.Count(now.make, "macro"), now.scripts > 0 and ", with a script in it (/run)" or "",
       namesOf(now.macros, 8), now.make == 1 and "it" or "them", now.make == 1 and "it" or "them")
   end
-  local twin = twinOf(template)
-  return { template = template, warning = warning, text = format("%s, you can have %d of them now", buttons(now.all), now.ready),
-    effect = twin and format("You have them as the template \"%s\" already. It asks whether to put it on your bars.", twin.name)
-      or "Becomes a new template. Then it asks whether to put it on your bars." }
+  return data
+end
+
+-- A setup of ShareBuild.lua was saved or updated with this piece: its bars are a template here, and get a new version.
+local function keepSetup(piece, setup)
+  local data, used = readText(piece, nil, setup), find(source)
+  if not data then return end
+  local new, home = data.template, find(setup.bars) or find(setup.name)
+  new.from = UnitName("player")
+  if home and home.class ~= new.class then home = nil end
+  if used and used.class == new.class and isSame(used, new) then
+    home = used                                  -- "Bars:" says that it is to have this template
+  else
+    home = home or twinOf(new)
+  end
+  local before = home and numberOf(home)
+  home = store(new, home, setup.name)
+  setup.bars = home.name
+  if not used then settle(home) end
+  if before ~= numberOf(home) then
+    BE.Print(format("Your bars are kept as the template %s. Your characters get it with \"Load action bars\".", titleOf(home, home)))
+  end
+  B.Refresh()
 end
 
 -- What is on the bars of one piece, but nowhere on those of another: names, or nil if that is nothing.
@@ -1238,11 +1436,7 @@ local function templateOf(who)
   if last then
     local char = BE.Chars.All()[who]
     local name = char and char.name or "Template"
-    local template = { name = name, class = class, from = name, at = time(), slots = last.slots, shown = last.shown }
-    local now, twin = preview(template), twinOf(template)
-    return { template = template, text = format("%s, you can have %d of them now", buttons(now.all), now.ready),
-      effect = twin and format("You have them as the template \"%s\" already. It asks whether to put it on your bars.", twin.name)
-        or "Becomes a new template. Then it asks whether to put it on your bars." }
+    return (describe({ name = name, class = class, from = name, at = time(), slots = last.slots, shown = last.shown }, nil, name))
   end
   local isOwn = best ~= nil
   for _, template in ipairs(isOwn and {} or BE.db.bars.list) do
@@ -1252,9 +1446,10 @@ local function templateOf(who)
     end
   end
   if not best then return nil end
-  local now = preview(best)
-  return { template = best, isThere = true,
-    text = format("\"%s\", %s, you can have %d of them now", best.name, buttons(now.all), now.ready),
+  local version = wanted(best)
+  local now = preview(version)
+  return { template = best, home = best, isThere = true,
+    text = format("%s, %s, you can have %d of them now", titleOf(best, version), buttons(now.all), now.ready),
     effect = "Asks whether to put this template on your bars. What you have not learned yet follows by itself.",
     warning = not isOwn and "Not the bars of this character: they are known once you have logged in with it again. This is your "
       .. "newest template." or nil }
@@ -1265,13 +1460,11 @@ BE.Share.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Boo
   gone = goneFrom,
   tip = "What lies on your bars, with your macros. The button beside it chooses between the bars as they are now and one of "
     .. "your templates.",
+  kept = keepSetup,
   take = function(data, setup)
-    local template = data.isThere and data.template or twinOf(data.template)
-    if not template then
-      template = data.template
-      template.name = freeName(setup or template.name)
-      add(template)
-    end
+    local template = data.isThere and data.home
+    if not template then template = store(data.template, data.home, setup and setup.name or data.template.name) end
+    if setup then setup.bars = template.name end
     offer(template)
   end })
 
@@ -1279,14 +1472,14 @@ BE.Share.Add({ key = "bars", name = "Action bars", icon = ICONS .. "INV_Misc_Boo
 
 function B.BuildPage(parent, top)
   local page = UI.Page(parent, top)
-  local name
+  local wide, name = max(1, page.columns - 3), nil
   listChoices()
+  listVersions()
 
   page:Put(UI.Choice(page, "Template: ", 0, choices, function() return chosen or false end, function(value)
     chosen = value or nil
     page:Refresh()
-  end, "The templates of all your characters, those for this class first. The list below shows what is in it."),
-    max(1, page.columns - 3))
+  end, "The templates of all your characters, those for this class first. The list below shows what is in it."), wide)
   local use = page:Put(UI.Button(page, "Put on my bars", 0, function()
     local template = find(chosen)
     if template then ask(template) end
@@ -1299,37 +1492,53 @@ function B.BuildPage(parent, top)
     .. "specialization. Another click "
     .. "changes it again. Macros that were made stay in your macro list.", "Click: change your bars back")
   local delete = page:Put(UI.Button(page, "Delete template", 0, function()
-    if find(chosen) then StaticPopup_Show("BETTEREBON_BARS_DELETE", chosen, nil, chosen) end
+    local template = find(chosen)
+    if not template then return end
+    StaticPopup_Show("BETTEREBON_BARS_DELETE", chosen, template.older and format(" with all of its %d versions",
+      #versionsOf(template)) or "", chosen)
   end))
-  UI.Tip(delete, "Delete template", "Takes this template off the list. Your bars stay as they are.", "Click: delete it, it asks before")
+  UI.Tip(delete, "Delete template", "Takes this template off the list, with all of its versions. Your bars stay as they are.",
+    "Click: delete it, it asks before")
 
-  name = UI.EditBox(page, 0, "Name of a new template", function() end)
+  local keeps = page:Put(UI.Choice(page, "Version: ", 0, versions, function()
+    return chosen and pinOf(chosen) or false
+  end, function(value)
+    if find(chosen) then setPin(chosen, value or nil) end
+    B.Refresh()
+  end, format("Which version of this template this character gets. \"Always the newest\" is right for most. An older one is kept "
+    .. "for this character alone, until you choose something else here. The list below shows what is in it, and \"Put on my "
+    .. "bars\" takes it.\n\nSaving your bars under the same name, or updating a setup they belong to, makes a new version. The "
+    .. "last %d are kept.", KEPT)), wide)
+  name = UI.EditBox(page, 0, "Name of a template, a new one or one you have", function() end)
   name:SetMaxLetters(LETTERS)
-  page:Put(name, max(1, page.columns - 1))
-  local store = page:Put(UI.Button(page, "Save my bars", 0, function()
+  page:Put(name, max(1, page.columns - 1 - wide))
+  local saving = page:Put(UI.Button(page, "Save my bars", 0, function()
     local text = BE.Share.Plain(name:GetText())
-    save(text ~= "" and text or freeName(UnitName("player")))
+    save(text ~= "" and text or UnitName("player"))
     name:SetText("")
     name:ClearFocus()
   end))
-  UI.Tip(store, "Save my bars", "Keeps what is on all of your bars now, also those of your stances and forms, and which bars "
-    .. "are shown, as a template for all characters. With the name of one you have it asks whether to replace that. Key bindings "
-    .. "are not in it.",
-    "Click: save them")
+  UI.Tip(saving, "Save my bars", "Keeps what is on all of your bars now, also those of your stances and forms, and which bars "
+    .. "are shown, as a template for all characters. With the name of one you have it becomes a new version of that. Without a name "
+    .. "it gets that of this character. Key bindings are not in it.",
+    "Click: save them, it asks before it adds a version")
 
   local status = page:Status(3)
   local list = page:Fill(UI.List(page, 34, createRow, updateRow))
 
   function page:Refresh()
     listChoices()
+    listVersions()
     self:Sync()
     local template, own = find(chosen), mine()
+    local version = template and wanted(template)
     use:SetActive(template ~= nil)
     delete:SetActive(template ~= nil)
+    keeps:SetActive(template ~= nil)
     back:SetActive(own ~= nil and own.before ~= nil)
-    list:SetData(template and collect(template) or {}, list.shown == chosen, EMPTY)
+    list:SetData(template and collect(version) or {}, list.shown == chosen, EMPTY)
     list.shown = chosen
-    status:SetText(template and summary(template) or "")
+    status:SetText(template and summary(template, version) or "")
   end
   page:SetScript("OnShow", page.Refresh)
   view = page
@@ -1338,9 +1547,51 @@ end
 
 -- ---------------------------------------------------------------- start --
 
+-- Before there were versions, every update of a setup made another template: "Name", "Name 2", "Name 3". Once, these become the
+-- versions of the first, in the order they were made.
+local function mergeOld()
+  local bars, setups, groups, moved = BE.db.bars, {}, {}, {}
+  if bars.merged then return end
+  bars.merged = true
+  for _, setup in ipairs(BE.db.share.list) do setups[setup.name] = true end
+  for i = #bars.list, 1, -1 do
+    local template = bars.list[i]
+    local name = template.pasted and not setups[template.name] and template.name:match("^(.+) %d+$")
+    local home = name and setups[name] and find(name)
+    if home and home.class == template.class then
+      groups[home] = groups[home] or { { name = name, version = fill({}, home) } }
+      table.insert(groups[home], { name = template.name, version = fill({}, template) })
+      table.remove(bars.list, i)
+    end
+  end
+  for home, all in pairs(groups) do
+    sort(all, function(a, b) return a.version.at < b.version.at end)
+    home.older = {}
+    for number, one in ipairs(all) do
+      one.version.number = number
+      moved[one.name] = { home.name, number }
+      if number < #all then table.insert(home.older, 1, one.version) end
+    end
+    fill(home, all[#all].version).number = #all
+    trim(home)
+    BE.Print(format("Your action bars \"%s\" are one template with %d versions now, and no longer one for each update.", home.name,
+      #all))
+  end
+  for _, own in pairs(bars.mine) do
+    for _, one in ipairs({ own, own.before }) do
+      local to = one.from and moved[one.from]
+      if to then one.from, one.version = to[1], to[2] end
+    end
+  end
+  for who, name in pairs(bars.next) do
+    if moved[name] then bars.next[who] = moved[name][1] end
+  end
+end
+
 BE.OnReady(function()
   character = BE.me
   class = select(2, UnitClass("player"))
+  mergeOld()
   calm = GetTime() + CALM
   BE.On("SPELLS_CHANGED", onSpells)
   BE.On("LEARNED_SPELL_IN_TAB", onSpells)

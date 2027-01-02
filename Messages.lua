@@ -73,6 +73,9 @@ local USUAL = { runs = "runs", minutes = "timer", timer = "timer" }
 -- Where a message goes to: { key, name }.
 local PLACES = { { "channel", "the channel" }, { "group", "raid or party" }, { "warning", "raid warning" } }
 
+-- How the message "Route" ended before 1.39.0, and how it ends now.
+local OLD_END, NEW_END = "Gruul -> Obsidian Sanctum -> Mag", "Gruul -> Mag -> Obsidian Sanctum"
+
 -- The messages everybody begins with. { name, to, text, ask = its window comes up before it is posted, vars = [name of a variable
 -- in small letters] = { value, kind = its type if the player has chosen one } }
 local DEFAULTS = {
@@ -82,7 +85,7 @@ local DEFAULTS = {
   { name = "Free World Tour", to = "channel", text = "World Tour T30 for free", vars = {} },
   { name = "Route", to = "group", vars = {}, text = "Route: Maly (can skip - careful, it can oneshot you, please use Divine "
     .. "Shield or Last Resort) -> Nax (waiting for contract) -> Kara (waiting for contract) -> MC (waiting for contract) -> "
-    .. "Gruul -> Obsidian Sanctum -> Mag" },
+    .. NEW_END },
   { name = "Entrances", to = "group", vars = {}, text = "Maly = Eye of Eternity, Coldarra in Borean Tundra. Nax = Naxxramas, "
     .. "Dragonblight. OS = Obsidian Sanctum, below Wyrmrest Temple in Dragonblight.\nKara = Karazhan, Deadwind Pass. MC = Molten Core: "
     .. "Blackrock Spire, jump into the lava and take the pathway up.\nGruul = Gruul's Lair, Blade's Edge Mountains. Mag = "
@@ -956,6 +959,13 @@ BE.OnReady(function()
   elseif type(cfg().texts) ~= "table" then
     cfg().texts = {}
     addDefaults()
+  end
+  if not cfg().routed then                     -- once, and only that end: what the player has written before it stays
+    cfg().routed = true
+    for _, message in ipairs(cfg().texts) do
+      local text = BE.Trim(message.text)
+      if sub(text, -#OLD_END) == OLD_END then message.text = sub(text, 1, -#OLD_END - 1) .. NEW_END end
+    end
   end
   -- The runs that are left change with an answer of the server, and when a dungeon is an hour ago.
   local function count()

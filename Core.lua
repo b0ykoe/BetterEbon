@@ -15,7 +15,7 @@ local GetTime, debugprofilestop = GetTime, debugprofilestop
 
 -- Written here and not read from the .toc: the client keeps the .toc it saw at its start, so
 -- after a /reload it would name a version that is not the one running.
-BE.version = "1.38.0"
+BE.version = "1.39.0"
 
 -- ------------------------------------------------------------- settings --
 
@@ -129,14 +129,17 @@ local DEFAULTS = {
                              -- tree that comes first }, see TalentBuild.lua
   bars = {                   -- see ActionBars.lua
     follow = true,           -- whether new spells go to their button, and off the others, by themselves
-    list = {},               -- the templates: { name, class, from, at, slots = { [slot] = what lies there }, pasted,
-                             -- shown = which bars are shown }
+    list = {},               -- the templates: { name, class, number = of this version, none = 1, from, at, slots = { [slot] =
+                             -- what lies there }, pasted, shown = which bars are shown, older = { the versions before it,
+                             -- the newest first, with the same from number on } }; merged = those of before versions are
+    pins = {},               -- [character - realm][name of a template] = the version it keeps; none = always the newest
     next = {},               -- [character - realm] = the name of one that was imported, but is not on its bars yet
-    mine = {} },             -- [character - realm - specialization] = what waits for its spell, what "Undo" brings back, and what
+    mine = {} },             -- [character - realm - specialization] = its template and which version, what waits for its spell,
+                             -- what "Undo" brings back, and what
                              -- was on them last
   share = {                  -- what "Export" of ShareBuild.lua takes
     echoes = true, bans = true, talents = true, affixes = true, ways = true, bars = true,
-    list = {},               -- the templates: { name, class, code, at }
+    list = {},               -- the templates: { name, class, code, at, bars = the name of its template in bars.list }
     taken = {} },            -- [character - realm] = { name, at }: the one it has loaded last
   raidChat = {               -- the chats RaidWays.lua looks at
     channels = true, party = true, raid = true, guild = true,
@@ -149,7 +152,7 @@ local DEFAULTS = {
     words = {} },            -- [map of a raid] = what the player has written instead of the usual words
   messages = {               -- Messages.lua; texts = its messages, once they are there: { name, to, text, ask, vars, at }
     channel = "world",       -- where the ads go, in small letters
-    heads = true,            -- "Paid" above the head of whoever has (PaidMark.lua)
+    heads = true,            -- "Paid" above the head of whoever has (PaidMark.lua); routed = the route has its new order
     players = {} },          -- { name, class, paid = when that was marked, note }
   runTimer = { x = 0, y = -206,                -- the bar of RunTimer.lua
     list = {} },             -- the timers that run: { name, ends = when }
@@ -162,9 +165,10 @@ local DEFAULTS = {
   echoMust = {},             -- [the same][that code][spellId] = true: mandatory for the player, in any quality
   echoOwn = {},              -- [character - realm] = true: it has a build of its own, false: the one of its class
   draws = {                  -- EchoDraws.lua
-    span = "now",            -- "now" = this run | "all" = all runs
+    span = "now",            -- "now" = this run | "all" = all runs | "class" = of all characters of the class
     show = "all",            -- "all" | "out" = not in the build | "build" | "banished"
-    chars = {} },            -- [character - realm] = how often it was offered each echo, and its "Auto banish"
+    given = {},              -- [class] = the numbers that were imported for it
+    chars = {} },            -- [character - realm] = its class, how often it was offered each echo, and its "Auto banish"
   friends = {
     notify = true,           -- say in the chat who is online; name = what the player wants to be called, if set
     findable = true,         -- others can add the player by that name

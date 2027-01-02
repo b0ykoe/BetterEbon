@@ -194,6 +194,7 @@ list: [Friends](#friends).
 | know which echo is worth a banish | [Echo Draws](#echo-draws) | `/be draws` |
 | learn the affixes I miss, and put them on the right piece | [Affixes](#affixes) | `/be affixes`, `/be plan` |
 | have the same action bars on another character | [Action Bars](#action-bars) | `/be bars` |
+| go back to older action bars on one character | [Action Bars](#action-bars), "Version" | `/be bars` |
 | give somebody my whole setup | [Export / Import](#export--import) | `/be share` |
 | rename, update or delete a setup I have saved | [Export / Import](#export--import), tab "Templates" | `/be templates` |
 | see what a node of the skill tree brings and costs | [Skill tree and Node Ranks](#skill-tree-and-node-ranks) | `/be ranks` |
@@ -939,8 +940,8 @@ turns what does not fit into new choices, one Orb for each click, or by itself w
 
 `/be draws`
 
-Which echoes keep coming up? This page counts every card you are offered, so you know what is worth a banish, and names the best
-three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
+Which echoes keep coming up? This page counts every card you are offered, with all your characters of a class together, so you know
+what is worth a banish, and names the best three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
 <sup>[at your own risk](#could-this-count-as-automation)</sup>
 
 <details>
@@ -950,19 +951,21 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
   build makes of it, and whether you have banished it. A click on the head of a column sorts by it.
 - "Best to banish" names the three that came up most and are not in your build. It needs a build on the page "Echo
   Build". "Show" lists only what is in the build, not in it, or banished.
-- "Count" switches between this run and all runs of the character. It begins with the first choice after you have
-  installed this version; earlier ones are not known.
+- "Count" switches between this run, all runs of the character, and all your characters of this class. It begins with the first
+  choice after you have installed BetterEbon; earlier ones are not known.
+- "Best to banish" and "Auto banish" always go by all your characters of the class, so a new one does not begin at nothing. Other
+  classes do not count, they are offered other echoes.
 - Point at the server's "Banish" button on a card to see the numbers of that echo right there.
 - Cards from levels, rerolls and Orbs count, and the one that comes for a banished one. A frozen card that comes back and
   a souvenir do not.
 - The server does not say whether a banish takes every quality of an echo, so the qualities are listed one by one.
 - "Auto banish" lets "Auto" of "Match run" banish by these numbers: an echo that is offered, is among those
-  that came up most in all runs of this character, and is not in your build. Another card comes in its place. "List" says
+  that came up most for all your characters of this class, and is not in your build. Another card comes in its place. "List" says
   whether it takes the top 5, 10, 20 or 40, and the table marks them.
   - It uses the banishes of the run until there are none left. Frozen cards, souvenirs and the choice of your specialization
     are left alone.
-  - It is off until you check it, here or on the bar of "Match run", for each character. "Export / Import" takes the numbers
-    to another character of the class, so that it does not begin at nothing.
+  - It is off until you check it, here or on the bar of "Match run", for each character. So is the length of the list. "Export /
+    Import" takes the numbers to another account or to somebody else, where they count for the class as well.
   - The rules of the server forbid automation. The GMs found this fine so far, in a first assessment that is not final. Use it at
     your own risk.
 - Without that it only counts. Nothing is banished without you.
@@ -1049,8 +1052,9 @@ three. "Auto banish" can do it for you while "Auto" of "Match run" runs.
 
 `/be bars` · `/be load` brings your bars up to date
 
-Your bars as templates, for all of your characters, with the extra bars that are shown. Spells you have not learned yet go to their
-button by themselves once you have them, and "Undo" brings back what was there before.
+Your bars as templates, for all of your characters, with the extra bars that are shown. A template keeps its older versions, and every
+character gets the newest. Spells you have not learned yet go to their button by themselves once you have them, and "Undo" brings back
+what was there before.
 
 <details>
 <summary><b>All details</b></summary>
@@ -1060,6 +1064,11 @@ button by themselves once you have them, and "Undo" brings back what was there b
   learned are in it as well. Key bindings are not.
 - "Put on my bars" makes the bars of a character look like that. It says before how many buttons it can fill and what comes off,
   and asks once. It works out of combat and not in a vehicle.
+- A template has versions. Saving your bars under its name again makes a new one, and so does "Update template" for a setup it belongs
+  to (see [Export / Import](#export--import)). The last 10 are kept.
+  - Every character gets the newest. If another one is on its bars, the Twink helper says so, and "Load" changes it after a question.
+  - With "Version" a character keeps an older one instead. That is for this character alone, until you choose "always the newest"
+    again.
 - A template also knows which bars are shown: the boxes for the bottom left, bottom right and the two right bars in the interface
   options of the game are set the same way. One that was saved before version 1.29.1 turns on every bar it has buttons for.
 - Spells come in the highest rank you have, unless you had put a lower one on your bars on purpose. What you have not
@@ -1073,8 +1082,8 @@ button by themselves once you have them, and "Undo" brings back what was there b
 - A macro this character does not have is made. There has to be room for it in your macro list.
 - "Load action bars" (`/be load`, an icon on the info bar, the menu of the minimap button, or the Twink helper) brings your bars
   up to date with the template: it fills buttons that are empty and puts new ranks in the place of old ones. What you have
-  put there yourself stays. The first time it asks whether to replace your bars. Without a template on them it takes the one you
-  have loaded last, or the newest for your class.
+  put there yourself stays. The first time, and when there is a new version, it asks whether to replace your bars. Without a template
+  on them it takes the one you have loaded last, or the newest for your class.
 - "Undo" brings back what was there before the last template, for each specialization. Another click changes it again.
 - The list shows every button of a template and what is missing, and why. A template of another class is of little use: its
   spells are nothing you can learn.
@@ -1102,7 +1111,8 @@ else, or keep it as a template for your own characters. You see what each part w
   - "Load template" opens it on the tab "Import", where you can leave parts out before you take it.
   - "Update template" replaces what is in it with what this character has now, after a question that says what each part gets, and what
     will no longer be on its bars. It takes the same parts as before, and "Talents:" and "Bars:" choose which ones, as on the tab
-    "Export". Only a character of the same class can do that.
+    "Export". Only a character of the same class can do that. The bars become a new version of their template, the older ones stay
+    on the page "Action Bars".
   - "Rename template" gives it the name you have typed in the box beside it.
   - "Copy code" shows its code, to send it to somebody.
   - "Delete template" takes it off the list, after a question. What your characters have taken from it stays.
@@ -1115,8 +1125,9 @@ else, or keep it as a template for your own characters. You see what each part w
   in with it since version 1.36.0; until then you get one of your templates, and it says if that is not its own.
 - Right after the login the server may not have sent everything yet. What waits for that follows by itself a moment after your click.
   If a part cannot be loaded, the chat names it and says why.
-- The bars become a template of the page "Action Bars" with the name of the setup, unless you have one with the same buttons. It asks
-  before it puts them on yours. In a fight it cannot, and Escape closes the question: then "Load action bars" asks again. If the code
+- The bars of a setup are one template of the page "Action Bars", with a version for each update. Loading the setup takes the newest, or
+  the one this character keeps. Bars from a code become a new template, unless you have one with the same buttons. It asks before it
+  puts them on yours. In a fight it cannot, and Escape closes the question: then "Load action bars" asks again. If the code
   is from somebody else, read its macros on the page "Action Bars" before you use them; it warns you if one of them runs a script.
 - Waystones you have not discovered yet are left out. The others are set one after the other, that takes a few seconds.
 - Echoes, banish list and talents are only taken by a character of the same class. A code that was cut off or changed is refused.

@@ -3,6 +3,16 @@
 All notable changes to BetterEbon. The newest version comes first; the section of a version is also
 the text of its GitHub release.
 
+## 1.37.1 - 2027-01-02
+
+### Changed
+- Raids: "Announce" makes its raid the next one in the order of the evening as well.
+
+### Fixed
+- Raids: the list takes over the order of a route with an "or" in it that is not about raids, like "Maly (use Divine Shield or Last
+  Resort) -> Nax -> Kara". Before, the list stayed as it was, also for the message "Route" that is there from the start.
+- Raids: a message that explains where the raids are, like "Entrances", no longer changes that order.
+
 ## 1.37.0 - 2027-01-01
 
 ### Added

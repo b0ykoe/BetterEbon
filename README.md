@@ -586,8 +586,9 @@ side window has the same two, `/be waystones` opens it there.
   as if the leader had named the raid.
 - **The order of the evening:** when the leader writes "mc -> gruul -> mag", these raids go to the top of the list with a number, and
   the next one stays lit. Once you come out of it, the one after that is lit, and the chat names it. Point at a raid for its place, a
-  right click takes one off. The order is gone once you leave the group or reload. The last box on the page turns it off. You still
-  travel with a click of your own.
+  right click takes one off. "Announce" makes its raid the next one. The message "Route" of
+  [Messages & Notes](#messages--notes) is such an order, too, if you lead the group, but "mc or gruul" is none. The order is gone once
+  you leave the group or reload. A box on the page turns it off. You still travel with a click of your own.
 
 </details>
 

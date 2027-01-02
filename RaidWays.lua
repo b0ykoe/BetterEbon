@@ -152,11 +152,18 @@ local function mapsIn(text)
   return maps
 end
 
--- "mc or gruul": that is no order.
+-- "mc or gruul": that is no order. Only an "or" between two raids counts, not one about something else, as in "Maly (use this or
+-- that) -> Nax".
 local function isEither(text)
-  text = plain(text)
-  return (placeOf(text, "or") or placeOf(text, "oder")) ~= nil
+  text = gsub(gsub(plain(text), "%b()", " "), "\226\134\146", ">")          -- an arrow in one sign
+  for part in gmatch(text .. ">", "([^>]*)>") do
+    if (placeOf(part, "or") or placeOf(part, "oder")) and #mapsIn(part) > 1 then return true end
+  end
+  return false
 end
+
+-- "Nax = Naxxramas, Dragonblight. OS = ...": that says where the raids are, and not in which order.
+local function isExplained(text) return find(gsub(text, "=+>", ">"), "=", 1, true) ~= nil end
 
 -- Whether a message begins with a yes or a no: true, false or nil. Only a short one can be an answer.
 local function answerOf(text)
@@ -320,7 +327,7 @@ local function hear(event, text, author)
   elseif answerOf(text) == false then
     asked = nil
   end
-  follow(maps, either)
+  if not isExplained(text) then follow(maps, either) end
 end
 
 -- Takes a raid off the order: it is left out, or done already.
@@ -357,9 +364,12 @@ local function announceText(raid)
   return (gsub(cfg().announce or ANNOUNCE, "{%s*[Rr]aid%s*}", function() return raid.name end))
 end
 
+-- In an order of raids the announced one is the next as well.
 local function announce(raid)
   if not BE.Inside.Say(announceText(raid)) then return end
   called = raid.map
+  local place = route and placeIn(route.maps, raid.map)
+  if place then route.at, route.inside = place, raid.map == here() or nil end
   refresh()
 end
 
